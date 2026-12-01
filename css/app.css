@@ -861,3 +861,18 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .aud-btns a.btn { text-decoration: none; color: inherit; }
 .fup-kop { overflow: auto; max-height: 64vh; background: var(--bg, #f6f7fa); border-radius: 12px; padding: 8px; color: var(--text); }
 .fup-kop svg { display: block; }
+.calc-dlg.dlg { width: min(860px, 100%); }
+.calc-root { display: grid; gap: 10px; }
+.calc-tabs { flex-wrap: wrap; }
+.calc-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+@media (max-width: 680px) { .calc-cols { grid-template-columns: 1fr; } }
+.calc-form { display: grid; gap: 8px; }
+.calc-f { display: grid; gap: 3px; font-size: 13px; color: var(--text-2); }
+.calc-f small { color: var(--text-3); font-size: 11.5px; }
+.calc-iu { display: flex; align-items: center; gap: 6px; }
+.calc-iu .inp { flex: 1; }
+.calc-iu em { font-style: normal; color: var(--text-3); min-width: 28px; }
+.calc-res { display: grid; gap: 6px; padding: 12px; border-radius: 14px; background: var(--accent-soft); }
+.calc-r { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; }
+.calc-r span { color: var(--text-2); }
+.calc-r b { text-align: right; font-variant-numeric: tabular-nums; }

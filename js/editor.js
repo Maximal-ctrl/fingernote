@@ -1451,6 +1451,24 @@ export class Editor {
     toast('Bild eingefügt – ziehen zum Verschieben, Ecke ziehen zum Skalieren');
   }
 
+  /** Mehrzeiligen Text (z. B. Rechnerergebnis) in der Bildmitte einfügen */
+  insertTextBlock(text) {
+    const L = this.currentLayout();
+    const page = L.page;
+    const c = this.toPage(L, this.W / 2, this.H / 2);
+    const size = this.toolState.text.size || 20;
+    const w = Math.min(620, page.infinite ? 620 : page.w - 60);
+    const x = page.infinite ? c.x - w / 2 : clamp(c.x - w / 2, 20, page.w - w - 20);
+    const t = { id: uid(), x: round2(x), y: round2(c.y - size * 2), w: round2(w), size, c: this.textColor(), text };
+    const before = this.snap(page);
+    page.texts = [...page.texts, t];
+    this.pushContent(page, before);
+    this.tool = 'lasso';
+    this.ui.refreshTool();
+    this.setSelection(L, new Set([t.id]));
+    toast('Ergebnis eingefügt');
+  }
+
   /** Schaltzeichen (FingerNote-Symbolformat) als bearbeitbare Striche einfügen – Anschlüsse liegen auf dem 5-mm-Raster */
   insertSymbol(def, scale = 1) {
     const L = this.currentLayout();

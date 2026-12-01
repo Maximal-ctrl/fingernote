@@ -2713,6 +2713,7 @@ export class SchematicEditor {
       { label: 'Neues Blatt', icon: 'plus', run: () => this.addSheet() },
       ...(this.kind === 'schematic' || this.kind === 'install' ? [{ label: 'Schaltungsvorlage einfügen …', icon: 'book', run: () => this.circuitDialog() }] : []),
       { label: 'Plan prüfen', icon: 'checkCircle', run: () => this.checkDialog() },
+      { label: 'Elektro-Rechner …', icon: 'wand', run: async () => { const { openCalculator } = await import('./calc.js'); openCalculator(); } },
       { sep: true },
       { label: 'Alles auswählen', icon: 'grid', run: () => { this.sh.parts.forEach((p) => this.sel.parts.add(p.id)); this.sh.wires.forEach((w) => this.sel.wires.add(w.id)); this.sh.texts.forEach((t) => this.sel.texts.add(t.id)); this.updateCtx(); this.draw(); } },
       { label: 'Hilfe', icon: 'info', run: () => schematicHelp() },
