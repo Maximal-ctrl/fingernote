@@ -22,7 +22,7 @@ const COLORS = { L1: '#8b4513', L2: '#1d1d1f', L3: '#7d7f86', N: '#1f5eff', '+':
 export const potColor = (p) => (p ? COLORS[p.ph] || '#e5383b' : null);
 
 const MOMENTARY = new Set(['pb_no', 'pb_nc']);
-const TOGGLE = new Set(['switch', 'limit', 'pressure', 'thermo', 'float', 'sensor', 'estop', 'sensor3', 'sensor3_opt']);
+const TOGGLE = new Set(['switch', 'switch_co', 'switch_cross', 'limit', 'pressure', 'thermo', 'float', 'sensor', 'estop', 'sensor3', 'sensor3_opt']);
 const PROTECT = new Set(['fuse', 'breaker', 'mpcb', 'rcd', 'overload']);
 const LOADS = new Set(['lamp', 'motor', 'motor3', 'buzzer', 'heater', 'bell', 'gong', 'speaker', 'fluor', 'led', 'voltmeter', 'block', 'valve', 'brake', 'pump', 'fan', 'motor_brake']);
 const THREE_PH = new Set(['motor3', 'motor_brake']);
@@ -119,6 +119,7 @@ export class Simulator {
     if (k === 'no') return act ? [[0, 1]] : [];
     if (k === 'nc') return act ? [] : [[0, 1]];
     if (k === 'co') return act ? [[0, 2]] : [[0, 1]];
+    if (k === 'cross') return act ? [[0, 3], [1, 2]] : [[0, 2], [1, 3]];
     if (t === 'sensor') return act ? [[0, 1]] : [];
     if (['terminal', 'plug', 'ammeter', 'inductor', 'resistor', 'ptc', 'ntc', 'ldr', 'meter'].includes(t)) return [[0, 1]];
     if (t === 'transformer') return [];

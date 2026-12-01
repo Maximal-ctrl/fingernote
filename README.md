@@ -71,6 +71,10 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
 - **Simulation im Stromlaufplan**: Taster/Schalter antippen, Spulen ziehen an, Selbsthaltung/Verriegelung,
   Zeitrelais, Stromstoß- und Treppenlichtschalter, Leuchten leuchten, Motoren drehen, Strompfade farbig,
   Kurzschluss löst die Sicherung aus
+- **Schaltungsvorlagen** (Mehr → „Schaltungsvorlage einfügen“): Selbsthaltung, Tipp-/Dauerbetrieb, Wendeschaltung mit
+  Verriegelung, Stern-Dreieck automatisch (Zeitrelais), Folgeschaltung, Treppenlicht, Stromstoß, Wechsel- und
+  Kreuzschaltung, LOGO! mit fertigem FUP-Programm – fertig verdrahtet, sofort simulierbar, BMK werden automatisch
+  fortlaufend nummeriert; neue Symbole **Wechselschalter** und **Kreuzschalter** für den Stromlaufplan
 - **Fehlersuche-Übung in der Simulation:** „Fehlersuche → Zufälligen Fehler einbauen“ versteckt einen Fehler
   (Kontakt abgebrannt/verschweißt, Spule unterbrochen, Klemme lose, Sicherung durch, Verbraucher defekt);
   mit **Messen** (rote/schwarze Prüfspitze) die Spannung zwischen zwei Punkten prüfen (0/24/230/400 V) und dann

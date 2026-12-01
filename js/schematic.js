@@ -320,7 +320,7 @@ export function analyze(sheets) {
     }
   });
   for (const pi of pinInfo) {
-    if (!pi.connected && !['net', 'gnd'].includes(getSym(pi.part.type).kind) && !String(getSym(pi.part.type).cat).startsWith('Installation')) issues.push({ s: pi.s, part: pi.part, text: `${pi.part.ref || getSym(pi.part.type).name}: Anschluss ${pinLabels.get(pi.part.id)?.[pi.pin.i] || pi.pin.name || pi.pin.i + 1} ist nicht verbunden` });
+    if (!pi.connected && !['net', 'gnd', 'plc'].includes(getSym(pi.part.type).kind) && !String(getSym(pi.part.type).cat).startsWith('Installation')) issues.push({ s: pi.s, part: pi.part, text: `${pi.part.ref || getSym(pi.part.type).name}: Anschluss ${pinLabels.get(pi.part.id)?.[pi.pin.i] || pi.pin.name || pi.pin.i + 1} ist nicht verbunden` });
   }
   dangling.forEach((list, s) => list.forEach(([x, y]) => issues.push({ s, at: [x, y], text: 'Offenes Leitungsende' })));
   return { junctions, nets, pinLabels, mirror, xref, issues, loc };
@@ -1301,6 +1301,53 @@ export class SchematicEditor {
     toast(`${placed} Geräte bestückt${left.length ? ` · kein Platz mehr für: ${[...new Set(left)].slice(0, 6).join(', ')} (Schiene hinzufügen)` : ''}${field.length ? ` · Feldgeräte: ${field.slice(0, 6).join(', ')}` : ''}`, { ms: 6000 });
   }
 
+  /** Grundschaltungen aus der Fachkunde als neues Blatt einfügen */
+  async circuitDialog() {
+    const { CIRCUITS } = await import('./circuits.js');
+    const cats = [...new Set(CIRCUITS.map((c) => c.cat))];
+    const list = el('div', { class: 'circ-list' }, cats.map((cat) => el('div', null, el('div', { class: 'nav-h' }, cat),
+      ...CIRCUITS.filter((c) => c.cat === cat).map((c) => el('button', { class: 'circ-card', dataset: { id: c.id } }, el('b', null, c.name), el('span', null, c.desc))))));
+    const id = await dialog({ title: 'Schaltungsvorlage einfügen', wide: true, body: el('div', null, el('p', { class: 'field-hint' }, 'Kommt als neues Blatt in den Plan – fertig verdrahtet und sofort mit ▶ simulierbar. Danach frei änderbar.'), list),
+      buttons: [{ label: 'Abbrechen', value: null }], onOpen: (box, close) => list.addEventListener('click', (e) => { const b = e.target.closest('.circ-card'); if (b) close(b.dataset.id); }) });
+    if (!id) return;
+    const c = CIRCUITS.find((q) => q.id === id);
+    const b = c.build();
+    // BMK, die es im Plan schon gibt, fortlaufend umnummerieren (z. B. -Q2 → -Q5)
+    const used = new Set(this.pages.flatMap((pg) => pg.sch.parts.filter((q) => getSym(q.type)?.kind !== 'net').map((q) => (q.ref || '').trim())));
+    const map = new Map();
+    for (const q of b.parts) {
+      const r = (q.ref || '').trim();
+      if (!r || getSym(q.type)?.kind === 'net' || map.has(r)) continue;
+      if (!used.has(r)) { map.set(r, r); continue; }
+      const m = r.match(/^(-?[A-Z]+)(\d+)$/);
+      if (!m) { map.set(r, r); continue; }
+      let n = 1; while (used.has(m[1] + n) || [...map.values()].includes(m[1] + n)) n++;
+      map.set(r, m[1] + n);
+    }
+    for (const q of b.parts) if (map.has((q.ref || '').trim())) q.ref = map.get(q.ref.trim());
+    for (const t of b.texts) t.text = t.text.replace(/-[A-Z]+\d+/g, (r) => map.get(r) || r);
+    for (const r of map.values()) used.add(r);
+    // Hilfsnetze (keine Versorgungspotentiale) dürfen nicht mit gleichnamigen Netzen anderer Blätter verschmelzen
+    const POT = /^(L1|L2|L3|L|N|PE|PEN|\+24V|0V|L\+|M)$/;
+    const netsUsed = new Set(this.pages.flatMap((pg) => pg.sch.parts.filter((q) => getSym(q.type)?.kind === 'net').map((q) => (q.ref || '').trim())));
+    const nmap = new Map();
+    for (const q of b.parts) {
+      if (getSym(q.type)?.kind !== 'net') continue;
+      const r = (q.ref || '').trim();
+      if (POT.test(r) || !netsUsed.has(r)) continue;
+      if (!nmap.has(r)) { let k = 2; while (netsUsed.has(`${r}_${k}`)) k++; nmap.set(r, `${r}_${k}`); }
+      q.ref = nmap.get(r);
+    }    // leeres aktuelles Blatt wiederverwenden, sonst neues Blatt
+    if (this.sh.parts.length || this.sh.wires.length || this.sh.texts.length) this.addSheet();
+    const before = this.snap();
+    this.sh.parts.push(...b.parts); this.sh.wires.push(...b.wires); this.sh.texts.push(...b.texts);
+    this.sh.meta.title = c.name;
+    this.commit(before);
+    this.refreshSheet();
+    this.action('fit');
+    toast(`${c.name} eingefügt – ▶ oben startet die Simulation`, { ms: 4500 });
+  }
+
   async plantLink(key, mode, title, hint) {
     const items = (await store.listItems()).filter((i) => i.kind === 'notebook' && !i.deleted && i.mode === mode);
     if (!items.length) { toast(mode === 'cabinet' ? 'Lege zuerst einen Schaltschrank-Aufbauplan an.' : 'Lege zuerst einen Stromlaufplan an.', { ms: 4000 }); return; }
@@ -1576,6 +1623,7 @@ export class SchematicEditor {
     this.pages.forEach((p, i) => items.push({ label: `${i + 1}: ${p.sch.meta.title || 'Blatt'}`, icon: 'file', checked: i === this.idx, run: () => this.goSheet(i) }));
     items.push({ sep: true },
       { label: 'Neues Blatt', icon: 'plus', run: () => this.addSheet() },
+      ...(this.kind === 'schematic' || this.kind === 'install' ? [{ label: 'Schaltungsvorlage einfügen …', icon: 'book', run: () => this.circuitDialog() }] : []),
       { label: 'Blatt duplizieren', icon: 'duplicate', run: () => this.addSheet(true) },
       { label: 'Schriftfeld bearbeiten …', icon: 'pencil', run: () => this.titleDialog() },
       { label: 'Blatt nach vorne', icon: 'arrowUp', disabled: this.idx === 0, run: () => this.moveSheet(-1) },
@@ -2662,6 +2710,7 @@ export class SchematicEditor {
         { sep: true }] : []),
       { label: 'Schriftfeld bearbeiten …', icon: 'pencil', run: () => this.titleDialog() },
       { label: 'Neues Blatt', icon: 'plus', run: () => this.addSheet() },
+      ...(this.kind === 'schematic' || this.kind === 'install' ? [{ label: 'Schaltungsvorlage einfügen …', icon: 'book', run: () => this.circuitDialog() }] : []),
       { label: 'Plan prüfen', icon: 'checkCircle', run: () => this.checkDialog() },
       { sep: true },
       { label: 'Alles auswählen', icon: 'grid', run: () => { this.sh.parts.forEach((p) => this.sel.parts.add(p.id)); this.sh.wires.forEach((w) => this.sel.wires.add(w.id)); this.sh.texts.forEach((t) => this.sel.texts.add(t.id)); this.updateCtx(); this.draw(); } },
