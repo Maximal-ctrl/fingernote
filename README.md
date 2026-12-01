@@ -39,7 +39,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   Verbindungspunkte nur an T-Abzweigen, **automatische BMK** (-K1, -S2 …), **Kontaktspiegel** und **Querverweise**
   (/Blatt.Spalte), Potentiale (L1, N, PE, +24V – auch über Blätter), **Planprüfung**,
   Export als PDF, SVG, PNG, **Stückliste**, **Netzliste** und **Klemmenplan** (CSV); **Verbindungsnummern** an den
-  Leitungen einblendbar (Mehr → Verbindungsnummern anzeigen).
+  Leitungen einblendbar (Mehr → Verbindungsnummern anzeigen); **BMK neu nummerieren** in Strompfad-Reihenfolge
+  (Kontakte folgen ihrer Spule, Rückgängig über alle Blätter).
   Über 100 Symbole (Umfang wie im Fachkunde-Elektrotechnik-Buch), **eigene Bauteile** im Baukasten,
   Bauteile **sperren** (Schloss), **Lasso**, **Stift & Radierer** zum Hineinzeichnen, Kontaktnummern frei änderbar,
   Schriftfeld per Antippen bearbeiten, 2/3-Finger-Tippen = Rückgängig/Wiederholen

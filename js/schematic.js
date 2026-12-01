@@ -962,17 +962,20 @@ export class SchematicEditor {
     this.updateCtx();
   }
   snap() { return JSON.stringify({ idx: this.idx, sch: this.sh }); }
+  /** Schnappschuss aller Blätter (für Änderungen über mehrere Blätter) */
+  snapAll() { return JSON.stringify({ idx: this.idx, all: this.pages.map((p) => p.sch) }); }
   restore(json) {
     const o = JSON.parse(json);
     this.idx = Math.min(o.idx, this.pages.length - 1);
-    this.pages[this.idx].sch = o.sch;
+    if (o.all) o.all.forEach((sch, i) => { if (this.pages[i]) this.pages[i].sch = sch; });
+    else this.pages[this.idx].sch = o.sch;
     this.clearSel();
     this.A = null;
     this.saveSoon();
     this.refreshSheet();
   }
-  undo() { const s = this.hist.pop(); if (!s) { toast('Nichts zum Rückgängigmachen'); return; } this.redoStack.push(this.snap()); this.restore(s); }
-  redo() { const s = this.redoStack.pop(); if (!s) { toast('Nichts zum Wiederholen'); return; } this.hist.push(this.snap()); this.restore(s); }
+  undo() { const s = this.hist.pop(); if (!s) { toast('Nichts zum Rückgängigmachen'); return; } this.redoStack.push(s.includes('"all":[') ? this.snapAll() : this.snap()); this.restore(s); }
+  redo() { const s = this.redoStack.pop(); if (!s) { toast('Nichts zum Wiederholen'); return; } this.hist.push(s.includes('"all":[') ? this.snapAll() : this.snap()); this.restore(s); }
 
   analysis() { if (!this.A) this.A = analyze(this.sheets()); return this.A; }
   /** Pläne mit Bauteilen in echten Maßen (Schaltschrank, Anlage) */
@@ -1341,7 +1344,7 @@ export class SchematicEditor {
     if (!todo.length) { toast(field.length ? `Alles bestückt · Feldgeräte (außerhalb des Schranks): ${field.slice(0, 8).join(', ')}` : 'Alle Geräte des Stromlaufplans sind schon im Schrank.', { ms: 4500 }); return; }
     const plateIdx = this.faceIndex('plate');
     if (plateIdx >= 0 && plateIdx !== this.idx) this.goSheet(plateIdx);
-    const before = this.snap();
+    const before = this.snapAll();
     let placed = 0; const left = [];
     // --- Montageplatte: Hutschienen von oben nach unten füllen
     const plateSh = plateIdx >= 0 ? this.pages[plateIdx].sch : this.sh;
@@ -1404,6 +1407,37 @@ export class SchematicEditor {
     this.commit(before);
     this.draw();
     toast(`${placed} Geräte bestückt${left.length ? ` · kein Platz mehr für: ${[...new Set(left)].slice(0, 6).join(', ')} (Schiene hinzufügen)` : ''}${field.length ? ` · Feldgeräte: ${field.slice(0, 6).join(', ')}` : ''}`, { ms: 6000 });
+  }
+
+  /** BMK neu nummerieren: Reihenfolge Blatt → Spalte (Strompfad) → von oben nach unten; Kontakte folgen ihrer Spule */
+  async renumber() {
+    const ok = await confirm('BMK neu nummerieren?', `Alle Kennzeichen werden je Kennbuchstabe fortlaufend vergeben (z. B. -K1, -K2 …) – in der Reihenfolge der Strompfade.${this.nb.linkCab ? ' Achtung: Ein verknüpfter Schaltschrank verwendet noch die alten BMK.' : ''} Rückgängig ist möglich.`, 'Neu nummerieren');
+    if (!ok) return;
+    const order = [];
+    this.pages.forEach((pg, si) => pg.sch.parts.forEach((p) => {
+      const sym = getSym(p.type); const r = (p.ref || '').trim();
+      if (!sym || ['net', 'gnd'].includes(sym.kind) || !/^-?[A-Z]+\d+$/.test(r)) return;
+      order.push({ r, si, x: Math.round(p.x / 5), y: p.y, coil: sym.kind === 'coil' || sym.kind === 'plc' || !['no', 'nc', 'co'].includes(sym.kind) });
+    }));
+    // Spulen/Geräte zuerst bestimmen die Position eines BMK (Kontakte folgen)
+    order.sort((a, b) => a.si - b.si || a.x - b.x || a.y - b.y);
+    const first = new Map();
+    for (const o of order) if (o.coil && !first.has(o.r)) first.set(o.r, o);
+    for (const o of order) if (!first.has(o.r)) first.set(o.r, o);
+    const byPrefix = new Map();
+    for (const [r] of [...first].sort((a, b) => a[1].si - b[1].si || a[1].x - b[1].x || a[1].y - b[1].y)) {
+      const m = r.match(/^(-?[A-Z]+)(\d+)$/);
+      const list = byPrefix.get(m[1]) || []; list.push(r); byPrefix.set(m[1], list);
+    }
+    const map = new Map();
+    for (const [pre, list] of byPrefix) list.forEach((r, i) => map.set(r, `${pre}${i + 1}`));
+    const changed = [...map].filter(([a, b]) => a !== b).length;
+    if (!changed) { toast('Die Nummerierung ist schon fortlaufend.'); return; }
+    const before = this.snapAll();
+    for (const pg of this.pages) for (const p of pg.sch.parts) { const r = (p.ref || '').trim(); if (map.has(r)) p.ref = map.get(r); }
+    this.commit(before);
+    this.refreshSheet();
+    toast(`${changed} BMK neu nummeriert`);
   }
 
   /** Grundschaltungen aus der Fachkunde als neues Blatt einfügen */
@@ -2863,6 +2897,7 @@ export class SchematicEditor {
       { label: 'Schriftfeld bearbeiten …', icon: 'pencil', run: () => this.titleDialog() },
       { label: 'Neues Blatt', icon: 'plus', run: () => this.addSheet() },
       ...(this.kind === 'schematic' || this.kind === 'install' ? [{ label: 'Schaltungsvorlage einfügen …', icon: 'book', run: () => this.circuitDialog() }] : []),
+      ...(this.kind === 'schematic' ? [{ label: 'BMK neu nummerieren …', icon: 'sort', run: () => this.renumber() }] : []),
       ...(this.kind === 'schematic' ? [{ label: this.nb.netNums ? 'Verbindungsnummern ausblenden' : 'Verbindungsnummern anzeigen', icon: 'wire', run: () => { this.nb.netNums = !this.nb.netNums; this.saveSoon(); this.draw(); } }] : []),
       { label: 'Plan prüfen', icon: 'checkCircle', run: () => this.checkDialog() },
       { label: 'Elektro-Rechner …', icon: 'wand', run: async () => { const { openCalculator } = await import('./calc.js'); openCalculator(); } },
