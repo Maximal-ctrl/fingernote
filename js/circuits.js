@@ -214,4 +214,39 @@ export const CIRCUITS = [
       return b;
     },
   },
+  {
+    id: 'logo_schritt', name: 'LOGO!: Schrittkette Zylinder (aus – ein)', cat: 'SPS',
+    desc: 'Ablaufsteuerung nach GRAFCET-Prinzip: S0 Grundstellung → Start (-S1) → S1 Zylinder fährt aus (-Y1) → Endlage vorn (-B2) → S2 fährt ein (-Y2) → Endlage hinten (-B1) → S0. Endschalter in der Simulation antippen.',
+    build() {
+      const b = builder();
+      b.T(20, 22, 'LOGO! – Schrittkette mit Initialschritt und zwei Schritten');
+      b.path(35, 30, '+24V', [['pb_no', '-S1', 'START']], 'i1');
+      b.path(60, 30, '+24V', [['limit', '-B1', 'hinten']], 'i2');
+      b.path(85, 30, '+24V', [['limit', '-B2', 'vorn']], 'i3');
+      const L = (from, to, port) => ({ id: 'l' + from + to + port, from, to, port });
+      const fup = {
+        blocks: [
+          { id: 'i1', type: 'in', x: 20, y: 300, p: { sig: 'in:I1' } },
+          { id: 'i2', type: 'in', x: 20, y: 30, p: { sig: 'in:I2' } },
+          { id: 'i3', type: 'in', x: 20, y: 420, p: { sig: 'in:I3' } },
+          { id: 'and', type: 'and', x: 190, y: 30, p: { n: 2 } },
+          { id: 's0', type: 'step0', x: 370, y: 30, p: {} },
+          { id: 's1', type: 'step', x: 370, y: 220, p: {} },
+          { id: 's2', type: 'step', x: 370, y: 410, p: {} },
+          { id: 'q1', type: 'out', x: 560, y: 230, p: { act: 'out:Q1.1' } },
+          { id: 'q2', type: 'out', x: 560, y: 420, p: { act: 'out:Q2.1' } },
+          { id: 'c', type: 'cmt', x: 560, y: 30, p: { text: 'S0 Grundstellung · S1 ausfahren · S2 einfahren' } },
+        ],
+        links: [L('s2', 'and', 0), L('i2', 'and', 1), L('and', 's0', 0), L('s1', 's0', 1),
+          L('s0', 's1', 0), L('i1', 's1', 1), L('s2', 's1', 2),
+          L('s1', 's2', 0), L('i3', 's2', 1), L('s0', 's2', 2), L('s1', 'q1', 0), L('s2', 'q2', 0)],
+      };
+      const A = b.P('logo_24', '-A1', 160, 100, '', { fup });
+      b.at(A, 'L+', '+24V'); b.at(A, 'M', '0V'); b.at(A, 'I1', 'i1'); b.at(A, 'I2', 'i2'); b.at(A, 'I3', 'i3');
+      b.at(A, 'Q1.1', '+24V'); b.at(A, 'Q1.2', 'q1'); b.at(A, 'Q2.1', '+24V'); b.at(A, 'Q2.2', 'q2');
+      b.path(225, 30, 'q1', [['valve', '-Y1', 'ausfahren']], '0V');
+      b.path(255, 30, 'q2', [['valve', '-Y2', 'einfahren']], '0V');
+      return b;
+    },
+  },
 ];

@@ -81,6 +81,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   „Bohrliste exportieren“ als CSV für die Werkstatt
 - **Bauteile direkt in 3D setzen**: im Schaltschrank auf Montageplatte, Tür und alle Wände (innen/außen),
   in der Anlage auf den Hallenboden – antippen zum Drehen, Ändern oder Löschen
+- **Ablaufsteuerung (Schrittkette)** im FUP: Initialschritt und Schritt (GRAFCET-Prinzip) – Vorlage „LOGO!: Schrittkette
+  Zylinder“ mit Endschaltern und Magnetventilen, sofort simulierbar
 - **FUP-Sprache erweitert**: NAND, NOR, Merker setzen/lesen, Kommentare, Rückwärts- und Vor-/Rückwärtszähler,
   speichernde Einschaltverzögerung, Treppenlicht (nachtriggerbar), Blinker; **Prüfen** findet offene Eingänge und
   doppelte Ausgänge; **Als Text (ST)** zeigt das Programm als Strukturierten Text nach IEC 61131-3

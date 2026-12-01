@@ -16,6 +16,8 @@ export const BLOCKS = {
   xor: { name: 'XOR', sym: '=1', ins: 2, cat: 'Logik', color: '#1f5eff' },
   nand: { name: 'NAND', sym: '&', inv: true, ins: 2, var: true, cat: 'Logik', color: '#1f5eff' },
   nor: { name: 'NOR', sym: '≥1', inv: true, ins: 2, var: true, cat: 'Logik', color: '#1f5eff' },
+  step0: { name: 'Initialschritt', sym: 'S0', ins: 2, labels: ['RÜCK', 'NÄCHST'], cat: 'Ablaufsteuerung (Schrittkette)', color: '#7c3aed' },
+  step: { name: 'Schritt', sym: 'S', ins: 3, labels: ['VORH', 'T', 'NÄCHST'], cat: 'Ablaufsteuerung (Schrittkette)', color: '#7c3aed' },
   mset: { name: 'Merker setzen', sym: 'M=', ins: 1, outs: 0, param: 'm', str: true, def: 'M1', cat: 'Merker & Kommentar', color: '#be185d' },
   mget: { name: 'Merker lesen', sym: 'M', ins: 0, param: 'm', str: true, def: 'M1', cat: 'Merker & Kommentar', color: '#be185d' },
   cmt: { name: 'Kommentar', sym: '✎', ins: 0, outs: 0, param: 'text', str: true, def: 'Kommentar', cat: 'Merker & Kommentar', color: '#a16207' },
@@ -65,6 +67,8 @@ export class FupRuntime {
           case 'xor': v = !!ins[0] !== !!ins[1]; break;
           case 'nand': v = !ins.slice(0, n).every(Boolean); break;
           case 'nor': v = !ins.slice(0, n).some(Boolean); break;
+          case 'step0': if (st.q == null) st.q = true; if (ins[0]) st.q = true; else if (ins[1]) st.q = false; v = !!st.q; break;
+          case 'step': if (ins[0] && ins[1] && !ins[2]) st.q = true; else if (ins[2]) st.q = false; v = !!st.q; break;
           case 'mset': v = ins[0]; this.mark.set(String(b.p.m || '').trim().toUpperCase(), v); break;
           case 'mget': v = !!this.mark.get(String(b.p.m || '').trim().toUpperCase()); break;
           case 'cmt': v = false; break;
@@ -137,7 +141,7 @@ export function fupToST(fup, signals = [], actions = []) {
   const lbl = (list, k) => (list.find((s) => s.key === k) || {}).label || k || '?';
   const vn = new Map(); let k = 0;
   for (const b of fup.blocks) vn.set(b.id, b.type === 'in' ? id(lbl(signals, b.p.sig)) : b.type === 'mget' ? id(String(b.p.m).toUpperCase()) : `${b.type.toUpperCase()}_${++k}`);
-  const src = (b, i) => { const l = fup.links.find((q) => q.to === b.id && q.port === i); return l ? vn.get(l.from) + (['ton', 'tof', 'tp', 'tonr', 'stair', 'ctu', 'ctd', 'ctud', 'sr', 'rs', 'rtrig', 'ftrig', 'clk', 'blink'].includes((fup.blocks.find((q) => q.id === l.from) || {}).type) ? '.Q' : '') : (['and', 'nand'].includes(b.type) ? 'TRUE' : 'FALSE'); };
+  const src = (b, i) => { const l = fup.links.find((q) => q.to === b.id && q.port === i); return l ? vn.get(l.from) + (['ton', 'tof', 'tp', 'tonr', 'stair', 'ctu', 'ctd', 'ctud', 'sr', 'rs', 'rtrig', 'ftrig', 'clk', 'blink', 'step', 'step0'].includes((fup.blocks.find((q) => q.id === l.from) || {}).type) ? '.Q' : '') : (['and', 'nand'].includes(b.type) ? 'TRUE' : 'FALSE'); };
   const vars = [], body = [];
   for (const b of fup.blocks) {
     const v = vn.get(b.id), n = insOf(b), a = [...Array(n)].map((_, i) => src(b, i));
@@ -149,6 +153,8 @@ export function fupToST(fup, signals = [], actions = []) {
       case 'xor': vars.push(`  ${v} : BOOL;`); body.push(`${v} := ${a[0]} XOR ${a[1]};`); break;
       case 'not': vars.push(`  ${v} : BOOL;`); body.push(`${v} := NOT ${a[0]};`); break;
       case 'sr': vars.push(`  ${v} : SR;`); body.push(`${v}(S1 := ${a[0]}, R := ${a[1]});`); break;
+      case 'step0': vars.push(`  ${v} : SR; (* Initialschritt – beim Start aktiv *)`); body.push(`${v}(S1 := ${a[0]} OR FirstScan, R := ${a[1]});`); break;
+      case 'step': vars.push(`  ${v} : SR; (* Schritt *)`); body.push(`${v}(S1 := ${a[0]} AND ${a[1]}, R := ${a[2]});`); break;
       case 'rs': vars.push(`  ${v} : RS;`); body.push(`${v}(S := ${a[0]}, R1 := ${a[1]});`); break;
       case 'rtrig': vars.push(`  ${v} : R_TRIG;`); body.push(`${v}(CLK := ${a[0]});`); break;
       case 'ftrig': vars.push(`  ${v} : F_TRIG;`); body.push(`${v}(CLK := ${a[0]});`); break;
@@ -168,6 +174,8 @@ export function fupToST(fup, signals = [], actions = []) {
   }
   const marks = [...new Set(fup.blocks.filter((b) => b.type === 'mset' || b.type === 'mget').map((b) => id(String(b.p.m).toUpperCase())))];
   const outs = [...new Set(fup.blocks.filter((b) => b.type === 'out').map((b) => id(lbl(actions, b.p.act))))];
+  const fs = fup.blocks.some((b) => b.type === 'step0');
+  if (fs) { vars.unshift('  FirstScan : BOOL := TRUE; (* erster Zyklus *)'); body.push('FirstScan := FALSE;'); }
   return ['PROGRAM Steuerung', 'VAR', ...vars, ...marks.map((m) => `  ${m} : BOOL; (* Merker *)`), ...outs.map((o) => `  ${o} AT %Q* : BOOL;`), 'END_VAR', '', ...body, '', 'END_PROGRAM'].join('\n');
 }
 
