@@ -14,6 +14,9 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   Mehrere Personen pro Gerät, jede mit eigenen Büchern. Mit OneDrive auf jedem Gerät abrufbar.
 - **Meine Welt:** alle Ordner und Bücher als Netzwerk rund um dich – antippen, bewegen, zoomen
 - **Ordner** (beliebig verschachtelt) und **Bücher** – wahlweise **mit Seiten** oder als **unendliche Leinwand**
+- **Papiervorlagen:** Blanko, Liniert, Kariert, Punktiert, Cornell, Notenpapier, **Liniert/Kariert mit Rand**
+  (Schulheft), **Millimeterpapier**, **Isometrisch**, **Aufgabenliste**, **Wochenplaner**; Papier Weiß, Creme, Grau,
+  Grün, Blau, Dunkel
 - **Kapitel** in jedem Buch (wie Abschnitte in OneNote), Seiten zwischen Kapiteln verschiebbar
 - **Stromlaufplan-Editor** (neue Buchart): Symbole nach IEC 60617 (Kontakte, Taster, Schütze, Zeitrelais,
   Sicherungen, Motoren, Leuchten, Halbleiter, Quellen …), Blätter A4/A3 mit Spalten und Schriftfeld,

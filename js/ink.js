@@ -14,6 +14,8 @@ export const PAPERS = {
   white: { bg: '#ffffff', line: 'rgba(60,95,140,0.22)', strong: 'rgba(60,95,140,0.42)', label: 'Weiß' },
   cream: { bg: '#fbf6e8', line: 'rgba(130,105,60,0.22)', strong: 'rgba(130,105,60,0.42)', label: 'Creme' },
   gray: { bg: '#eef0f3', line: 'rgba(60,80,110,0.20)', strong: 'rgba(60,80,110,0.40)', label: 'Grau' },
+  green: { bg: '#edf5ea', line: 'rgba(60,110,70,0.22)', strong: 'rgba(60,110,70,0.42)', label: 'Grün' },
+  blue: { bg: '#eaf1fa', line: 'rgba(50,90,150,0.22)', strong: 'rgba(50,90,150,0.42)', label: 'Blau' },
   dark: { bg: '#24262b', line: 'rgba(255,255,255,0.13)', strong: 'rgba(255,255,255,0.30)', label: 'Dunkel' },
 };
 
@@ -24,6 +26,12 @@ export const TEMPLATES = {
   dots: 'Punktiert',
   cornell: 'Cornell',
   music: 'Notenpapier',
+  lined_margin: 'Liniert mit Rand',
+  grid_margin: 'Kariert mit Rand',
+  mm: 'Millimeterpapier',
+  iso: 'Isometrisch',
+  todo: 'Aufgabenliste',
+  week: 'Wochenplaner',
 };
 
 export const FORMATS = {
@@ -114,6 +122,83 @@ export function drawPaper(ctx, page, vis) {
       ctx.stroke();
       break;
     }
+    case 'lined_margin': case 'todo': {
+      const sp = 34, top = 120, ml = Math.round(W * 0.12), mr = W - Math.round(W * 0.07);
+      ctx.beginPath();
+      for (let y = top + Math.max(0, Math.ceil((y0 - top) / sp)) * sp; y <= Math.min(y1, H - 40); y += sp) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+      ctx.stroke();
+      if (page.template === 'todo') {
+        ctx.strokeStyle = P.strong; ctx.lineWidth = lw(1.4);
+        ctx.beginPath();
+        for (let y = top + sp; y <= Math.min(y1 + sp, H - 40); y += sp) if (y >= y0) ctx.rect(ml + 12, y - 24, 16, 16);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(220,60,60,0.45)'; ctx.lineWidth = lw(1.4);
+      ctx.beginPath(); ctx.moveTo(ml, y0); ctx.lineTo(ml, y1); if (page.template !== 'todo') { ctx.moveTo(mr, y0); ctx.lineTo(mr, y1); } ctx.stroke();
+      break;
+    }
+    case 'grid_margin': {
+      // Schulheft-Lineatur: Kästchen mit Rand (links breiter)
+      const sp = BOX, gx0 = MM * 20, gx1 = W - MM * 12.5, gy0 = MM * 12.5, gy1 = H - MM * 12.5;
+      const ax = Math.max(gx0, x0), bx = Math.min(gx1, x1), ay = Math.max(gy0, y0), by = Math.min(gy1, y1);
+      ctx.lineWidth = lw(0.8);
+      ctx.beginPath();
+      for (let x = gx0 + Math.max(0, Math.ceil((ax - gx0) / sp)) * sp; x <= bx + 0.01; x += sp) { ctx.moveTo(x, ay); ctx.lineTo(x, by); }
+      for (let y = gy0 + Math.max(0, Math.ceil((ay - gy0) / sp)) * sp; y <= by + 0.01; y += sp) { ctx.moveTo(ax, y); ctx.lineTo(bx, y); }
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(220,60,60,0.45)'; ctx.lineWidth = lw(1.4);
+      ctx.beginPath(); ctx.moveTo(W - MM * 25, y0); ctx.lineTo(W - MM * 25, y1); ctx.stroke();
+      break;
+    }
+    case 'mm': {
+      const ox = (W % (MM * 10)) / 2, oy = (H % (MM * 10)) / 2;
+      const draw = (step, width, style) => {
+        ctx.strokeStyle = style; ctx.lineWidth = lw(width);
+        ctx.beginPath();
+        for (let x = ox + Math.max(0, Math.floor((x0 - ox) / step)) * step; x <= x1; x += step) { ctx.moveTo(x, y0); ctx.lineTo(x, y1); }
+        for (let y = oy + Math.max(0, Math.floor((y0 - oy) / step)) * step; y <= y1; y += step) { ctx.moveTo(x0, y); ctx.lineTo(x1, y); }
+        ctx.stroke();
+      };
+      if (k * MM > 3) draw(MM, 0.4, 'rgba(230,120,40,0.22)');
+      draw(MM * 5, 0.7, 'rgba(230,120,40,0.35)');
+      draw(MM * 10, 1.1, 'rgba(230,120,40,0.55)');
+      break;
+    }
+    case 'iso': {
+      const sp = BOX, dx = sp * Math.cos(Math.PI / 6), t = Math.tan(Math.PI / 6);
+      ctx.lineWidth = lw(0.7);
+      ctx.beginPath();
+      for (let x = Math.floor(x0 / dx) * dx; x <= x1; x += dx) { ctx.moveTo(x, y0); ctx.lineTo(x, y1); }
+      // Diagonalen y = ±x·tan30° + c
+      const cMin = y0 - x1 * t, cMax = y1 + x1 * t;
+      for (let c = Math.floor(cMin / sp) * sp; c <= cMax; c += sp) {
+        ctx.moveTo(x0, c + x0 * t); ctx.lineTo(x1, c + x1 * t);
+        ctx.moveTo(x0, c - x0 * t); ctx.lineTo(x1, c - x1 * t);
+      }
+      ctx.stroke();
+      break;
+    }
+    case 'week': {
+      const m = MM * 10, top = MM * 22, colW = (W - 2 * m) / 2, rows = 4, rowH = (H - top - m) / rows;
+      const days = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag', 'Notizen'];
+      ctx.strokeStyle = P.strong; ctx.lineWidth = lw(1.4);
+      ctx.beginPath(); ctx.moveTo(m, top - MM * 4); ctx.lineTo(W - m, top - MM * 4); ctx.stroke();
+      ctx.fillStyle = P.strong; ctx.font = fontStr(MM * 3.6, true); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+      ctx.fillText('Woche', m, top - MM * 8);
+      for (let i = 0; i < 8; i++) {
+        const cx = m + (i % 2) * colW, cy = top + Math.floor(i / 2) * rowH;
+        if (cy > y1 || cy + rowH < y0) continue;
+        ctx.strokeStyle = P.strong; ctx.lineWidth = lw(1.2);
+        ctx.strokeRect(cx + MM, cy + MM, colW - MM * 2, rowH - MM * 2);
+        ctx.fillStyle = P.strong; ctx.font = fontStr(MM * 3, true);
+        ctx.fillText(days[i], cx + MM * 3, cy + MM * 6);
+        ctx.strokeStyle = P.line; ctx.lineWidth = lw(0.8);
+        ctx.beginPath();
+        for (let y = cy + MM * 15; y < cy + rowH - MM * 3; y += MM * 7) { ctx.moveTo(cx + MM * 3, y); ctx.lineTo(cx + colW - MM * 3, y); }
+        ctx.stroke();
+      }
+      break;
+    }
     default: break;
   }
 }
@@ -127,6 +212,8 @@ function drawInfinitePaper(ctx, page, vis) {
   ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
   const k = ctx.getTransform ? Math.abs(ctx.getTransform().a) || 1 : 1;
   // bei starkem Herauszoomen Muster ausdünnen
+  const tpl = { lined_margin: 'lined', todo: 'lined', grid_margin: 'grid', mm: 'grid', week: 'grid', iso: 'grid' }[page.template] || page.template;
+  page = { ...page, template: tpl };
   let sp = page.template === 'lined' ? 34 : BOX;
   while (sp * k < 7) sp *= 2;
   ctx.strokeStyle = P.line;
