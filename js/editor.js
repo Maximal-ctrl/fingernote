@@ -863,6 +863,14 @@ export class Editor {
     const paper = opts.paper || (ref ? ref.paper : d.paper || 'white');
     const p = store.newPage(this.nb.id, { template, paper, format: opts.format || format, sec: this.sec });
     p._v = 0;
+    // eigene Seitenvorlage des Buchs: Inhalt der Vorlagenseite übernehmen
+    const tp = !opts.template && this.nb.tplPage && this.all.find((q) => q.id === this.nb.tplPage);
+    if (tp && !tp.infinite) {
+      Object.assign(p, { template: tp.template, paper: tp.paper, w: tp.w, h: tp.h, endless: tp.endless, bg: tp.bg || null });
+      p.strokes = tp.strokes.map((q) => ({ ...q, id: uid() }));
+      p.texts = tp.texts.map((q) => ({ ...q, id: uid() }));
+      p.images = tp.images.map((q) => ({ ...q, id: uid() }));
+    }
     const next = this.pages.slice();
     next.splice(afterIdx + 1, 0, p);
     this.setPages(next);

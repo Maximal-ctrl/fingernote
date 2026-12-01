@@ -788,6 +788,7 @@ export class EditorUI {
       { label: 'Neue Seite davor', icon: 'plus', run: () => ed.addPage(i - 1) },
       { label: 'Neue Seite danach', icon: 'plus', run: () => ed.addPage(i) },
       { label: 'Duplizieren', icon: 'duplicate', run: () => ed.duplicatePage(i) },
+      { label: ed.nb.tplPage === p.id ? 'Vorlage für neue Seiten ✓ (aufheben)' : 'Als Vorlage für neue Seiten', icon: 'layout', run: () => { ed.nb.tplPage = ed.nb.tplPage === p.id ? null : p.id; ed.nbDirty = true; ed.scheduleSave(); toast(ed.nb.tplPage ? 'Neue Seiten in diesem Buch übernehmen jetzt den Inhalt dieser Seite' : 'Seitenvorlage aufgehoben'); } },
       { label: p.bm ? 'Lesezeichen entfernen' : 'Lesezeichen setzen', icon: 'bookmark', run: () => ed.toggleBookmark(p) },
       { label: 'Vorlage ändern …', icon: 'layout', run: () => this.templateDialog(p) },
       { label: 'Nach oben', icon: 'arrowUp', disabled: i === 0, run: () => ed.movePage(i, -1) },
