@@ -457,7 +457,14 @@ export class Simulator {
         if (st === 'on') { c.strokeStyle = '#f08c00'; c.lineWidth = lw * 0.8; for (let r = 6; r <= 10; r += 2) { c.beginPath(); c.arc(cx, cy, r + ((this.t * 8) % 2), -0.6, 0.6); c.stroke(); } }
       } else if (['coil', 'coil_on', 'coil_off', 'impulse', 'staircase'].includes(simType(part))) {
         if (st !== 'off') { c.fillStyle = st === 'on' ? 'rgba(19,154,82,.35)' : 'rgba(240,140,0,.35)'; c.fillRect(cx - 6, cy - 4, 12, 8); }
-        if (st === 'wait') { c.fillStyle = '#f08c00'; c.font = '600 2.6px sans-serif'; c.textAlign = 'left'; c.fillText('⏱', cx + 7, cy - 4); }
+        // Restzeit bei Zeitrelais (anzugverzögert: bis EIN; abfallverzögert/Treppenlicht: bis AUS)
+        const t = simType(part), cs = this.coilState.get(part.id);
+        let rest = 0;
+        if (cs && t === 'coil_on' && cs.last && !cs.on) rest = delayOf(part) - (this.t - cs.since);
+        else if (cs && t === 'coil_off' && !cs.last && cs.on) rest = delayOf(part) - (this.t - cs.since);
+        else if (cs && t === 'staircase' && cs.on && !cs.last) rest = cs.until - this.t;
+        if (rest > 0.05) { c.fillStyle = '#f08c00'; c.font = '700 2.8px sans-serif'; c.textAlign = 'left'; c.fillText(`⏱ ${rest.toFixed(1).replace('.', ',')} s`, cx + 7, cy - 4); }
+        else if (st === 'wait') { c.fillStyle = '#f08c00'; c.font = '600 2.6px sans-serif'; c.textAlign = 'left'; c.fillText('⏱', cx + 7, cy - 4); }
       } else if (simType(part) === 'heater' && st === 'on') { c.fillStyle = 'rgba(229,56,59,.3)'; c.fillRect(cx - 3, cy - 6, 6, 12); }
       // Kontakte: geschlossen = grüner Balken, offen = grau
       const k = sym.kind;
