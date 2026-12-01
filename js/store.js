@@ -117,8 +117,9 @@ export async function putBlob(blob) {
 }
 
 export async function gcBlobs() {
-  const [pages, keys] = await Promise.all([db.getAll('pages'), db.getAllKeys('blobs')]);
+  const [pages, keys, items] = await Promise.all([db.getAll('pages'), db.getAllKeys('blobs'), db.getAll('items')]);
   const used = new Set();
+  for (const it of items) for (const a of it.audio || []) used.add(a.blob); // Audioaufnahmen der Bücher
   for (const p of pages) {
     if (p.bg) used.add(p.bg);
     for (const im of p.images || []) used.add(im.blob);
@@ -239,6 +240,7 @@ export async function exportData(ids = null, extra = null) {
   const pages = [];
   const blobIds = new Set();
   for (const nb of items.filter((i) => i.kind === 'notebook')) {
+    for (const a of nb.audio || []) blobIds.add(a.blob);
     const ps = await db.getByIndex('pages', 'nb', nb.id);
     const keep = new Set(nb.pages);
     for (const p of ps) {
