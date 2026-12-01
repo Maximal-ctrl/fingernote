@@ -216,7 +216,8 @@ export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steueru
         el('button', { class: 'btn', onclick: () => { const s = undo.pop(); if (s) { Object.assign(fup, JSON.parse(s)); sel = null; changed(); } } }, 'Rückgängig'),
         testBtn,
         el('button', { class: 'btn', onclick: () => showCheck() }, 'Prüfen'),
-        el('button', { class: 'btn', onclick: () => showST() }, 'Als Text (ST)'),
+        el('button', { class: 'btn', onclick: () => showST() }, 'ST'),
+        el('button', { class: 'btn', onclick: () => showKOP() }, 'KOP'),
         el('button', { class: 'btn primary', onclick: () => close(fup) }, 'Speichern')),
       el('div', { class: 'sx-body' }, pal, el('div', { class: 'sx-center' }, bar, stage)));
     document.body.append(root);
@@ -278,6 +279,11 @@ export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steueru
     function showCheck() {
       const m = checkFup(fup, signals, actions);
       dialog({ title: m.length ? `${m.length} Hinweis${m.length > 1 ? 'e' : ''}` : 'Programm in Ordnung', body: m.length ? el('ul', { class: 'fup-check' }, m.map((t) => el('li', null, t))) : el('p', null, 'Alle Eingänge sind verbunden, jeder Ausgang hat ein Ziel. ✓') });
+    }
+    async function showKOP() {
+      const { fupToKOP } = await import('./kop.js');
+      const wrap = el('div', { class: 'fup-kop', html: fupToKOP(fup, signals, actions, BLOCKS) });
+      dialog({ title: 'Kontaktplan (KOP / LD, IEC 61131-3)', wide: true, body: el('div', null, el('p', { class: 'field-hint' }, 'Automatisch aus dem FUP erzeugt: UND = Reihe, ODER = parallel, negiert = Öffner (|/|). Zeiten, Zähler und Speicher stehen als Box in einem eigenen Netzwerk.'), wrap), buttons: [{ label: 'Schließen', value: null, primary: true }] });
     }
     function showST() {
       const txt = fupToST(fup, signals, actions);

@@ -859,3 +859,5 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .aud-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 .aud-btns .btn { padding: 6px 12px; font-size: 13px; }
 .aud-btns a.btn { text-decoration: none; color: inherit; }
+.fup-kop { overflow: auto; max-height: 64vh; background: var(--bg, #f6f7fa); border-radius: 12px; padding: 8px; color: var(--text); }
+.fup-kop svg { display: block; }
