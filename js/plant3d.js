@@ -4,7 +4,8 @@
 // Stationen bearbeiten sie. Mit verknüpftem Stromlaufplan: Motoren laufen, wenn ihr Schütz anzieht; Lichtschranken
 // melden sich im Stromlaufplan; Taster werden im Bedienfeld gedrückt.
 import { el } from './util.js';
-import { getSym, partBox } from './schem-symbols.js';
+import { getSym, partBox, allSymbols, PLANT_CATEGORIES } from './schem-symbols.js';
+import { FupRuntime, plantIO, openFupEditor } from './fup.js';
 import * as store from './store.js';
 
 let THREE = null, OrbitControls = null;
@@ -32,6 +33,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const btn = (t, fn, on, cls = '') => { const b = el('button', { class: `c3d-btn ${on ? 'on' : ''} ${cls}`, type: 'button' }, t); b.addEventListener('click', () => fn(b)); return b; };
   const toggleBtn = (t, init, fn) => { let v = init; const b = btn(t, () => { v = !v; b.classList.toggle('on', v); fn(v); }, init); return b; };
   const simBtn = btn('▶ Simulation', () => (running ? stopSim() : startSim()), false, 'primary');
+  const placeBtn = btn('＋ Bauteil setzen', () => togglePalette());
+  const palette = el('div', { class: 'p3d-pal glass', hidden: true });
   root.append(el('div', { class: 'c3d-bar glass' },
     el('b', null, meta.title || 'Anlage 3D'), info, el('span', { class: 'c3d-sp' }),
     btn('Isometrie', () => view('iso')), btn('Vorne', () => view('front')), btn('Oben', () => view('top')),
@@ -40,8 +43,11 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     toggleBtn('Liste', true, (v) => { side.hidden = !v; }),
     nb.linkCab ? btn('Schrank öffnen', () => openCabinet()) : null,
     el('span', { class: 'c3d-sep' }),
+    btn('FUP-Logik', () => editFup()),
+    placeBtn,
+    el('span', { class: 'c3d-sep' }),
     simBtn, btn('Zurücksetzen', () => resetSim()),
-    btn('Schließen', () => close())), stage, side, ctrl, card,
+    btn('Schließen', () => close())), stage, side, ctrl, palette, card,
   el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · Bauteil antippen = Infos · Schutztür antippen = öffnen/schließen'));
   document.body.append(root);
   requestAnimationFrame(() => root.classList.add('show'));
@@ -192,7 +198,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       const g = new THREE.Group();
       g.add(box(160, 900, 160, steelD, 0, 450, 0));
       const top = box(w, 60, h, mat(0xcfd2d7), 0, 950, 0); top.rotation.x = 0.35; g.add(top);
-      [[0x4caf50, -150], [0xe53935, 0], [0xf2c500, 150]].forEach(([c, x]) => { const b = cyl(35, 40, mat(c), 18); b.position.set(x, 1000, 10); b.rotation.x = 0.35; g.add(b); });
+      [[0x4caf50, -150, 'start'], [0xe53935, 0, 'stop'], [0xf2c500, 150, 'quit']].forEach(([c, x, k]) => { const b = cyl(38, 40, mat(c, { unique: true, em: c, ei: 0.05 }), 18); b.position.set(x, 1000, 10); b.rotation.x = 0.35; b.userData.btn = k; g.add(b); });
       return g;
     },
     fence(p, w) {
@@ -254,6 +260,34 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       const lamps = {};
       [['g', 0x4caf50, 1850], ['y', 0xffd34d, 1950], ['r', 0xe53935, 2050]].forEach(([k2, c, y]) => { const l = cyl(55, 95, mat(c, { em: c, ei: 0.05, unique: true, op: 0.92 }), 20); l.position.y = y; g.add(l); lamps[k2] = l; });
       g.userData.lamps = lamps;
+      return g;
+    },
+    drill(p, w, h) {
+      const g = new THREE.Group();
+      g.add(box(120, 2000, 120, steelD, -w / 2 + 70, 1000, 0));
+      g.add(box(w * 0.75, 120, 160, steelD, -w / 2 + 70 + w * 0.36, 1950, 0));
+      const head = new THREE.Group(); head.position.set(60, 1700, 0); g.add(head);
+      head.add(box(260, 320, 260, mat(0x3b82f6, { r: 0.45 }), 0, 0, 0));
+      const chuck = cyl(45, 90, dark, 16); chuck.position.y = -205; head.add(chuck);
+      const bit = cyl(14, 260, mat(0xdfe3e8, { m: 0.9, r: 0.2 }), 10); bit.position.y = -380; head.add(bit);
+      g.userData.head = head; g.userData.bit = bit;
+      return g;
+    },
+    limit(p, w, h) {
+      const g = new THREE.Group();
+      g.add(box(60, H_CONV + 60, 60, steelD, 0, (H_CONV + 60) / 2, 0));
+      g.add(box(w, 90, h, yellow, 0, H_CONV + 100, 0));
+      const arm = new THREE.Group(); arm.position.set(w / 2 - 10, H_CONV + 120, 0); g.add(arm);
+      arm.add(box(110, 14, 14, steel, 55, 0, 0)); const roll = cyl(22, 24, dark, 14); roll.rotation.x = Math.PI / 2; roll.position.x = 110; arm.add(roll);
+      g.userData.arm = arm;
+      return g;
+    },
+    prox(p, w) {
+      const g = new THREE.Group();
+      g.add(box(50, H_CONV + 80, 50, steelD, 0, (H_CONV + 80) / 2, 0));
+      const s2 = cyl(w * 0.3, 120, mat(0xc9ccd2, { m: 0.7, r: 0.3 }), 16); s2.rotation.z = Math.PI / 2; s2.position.set(60, H_CONV + 100, 0); g.add(s2);
+      const led = box(14, 14, 14, mat(0xf08c00, { em: 0xf08c00, ei: 0.05, unique: true }), 0, H_CONV + 150, 0); g.add(led);
+      g.userData.led = led;
       return g;
     },
     estop(p) { const g = new THREE.Group(); g.add(box(160, 1000, 160, yellow, 0, 500, 0)); const m = cyl(60, 60, mat(0xe53935), 20, 50); m.position.y = 1040; g.add(m); return g; },
@@ -362,7 +396,18 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   let sch = null; // verknüpfter Stromlaufplan
   const robots = items.filter((it) => it.fam === 'robot').map((it) => ({ it, rig: it.inner.userData.rig, state: 'idle', t: 0, from: null, to: null, carry: null, pose: null, wait: 0 }));
   const stations = items.filter((it) => ['station', 'machine'].includes(it.fam)).map((it) => ({ it, wp: null, t: 0 }));
-  const pushers = items.filter((it) => it.fam === 'pusher').map((it) => ({ it, ext: 0, cool: 0 }));
+  const pushers = items.filter((it) => it.fam === 'pusher').map((it) => ({ it, ext: 0, cool: 0, pos: 0 }));
+  const drills = items.filter((it) => it.fam === 'drill').map((it) => ({ it, pos: 0 }));
+  const lifts = items.filter((it) => it.fam === 'lift').map((it) => ({ it, pos: 0 }));
+  const limits = items.filter((it) => it.fam === 'limit' || it.fam === 'prox');
+  const panels = items.filter((it) => it.fam === 'panel');
+  const estops = items.filter((it) => it.fam === 'estop').map((it) => ({ it, on: false }));
+  const pressed = new Map(); // `${id}:start` → true (Pult-Taster gedrückt)
+  let fupRt = nb.fup && nb.fup.blocks && nb.fup.blocks.length ? new FupRuntime(nb.fup) : null;
+  const sigVals = new Map();
+  const fupOn = (it, k) => (fupRt && fupRt.controls(`${it.p.id}:${k}`) ? !!fupRt.out.get(`${it.p.id}:${k}`) : null);
+  const estopActive = () => estops.some((e) => e.on);
+  const feedPrev = new Map();
   const sensors = items.filter((it) => ['barrier', 'curtain'].includes(it.fam));
   const gates = items.filter((it) => it.fam === 'gate').map((it) => ({ it, open: false, ang: 0 }));
   const towers = items.filter((it) => it.fam === 'tower');
@@ -381,25 +426,52 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     } catch (e) { console.error(e); return null; }
   }
   function buildCtrl() {
-    if (!sch) { ctrl.hidden = true; return; }
-    ctrl.hidden = false;
-    const list = sch.sim.controls();
-    ctrl.replaceChildren(el('div', { class: 'p3d-h' }, `Bedienfeld · ${sch.name}`), el('div', { class: 'p3d-btns' }, list.map((part) => {
-      const sym = getSym(part.type);
-      const momentary = ['pb_no', 'pb_nc'].includes(part.type);
-      const b = el('button', { class: `p3d-cb ${/nc|estop/.test(part.type) ? 'red' : 'green'}`, type: 'button' }, el('b', null, part.ref), el('small', null, sym.name.replace(/\s*\(.*\)$/, '')));
-      if (momentary) {
-        b.addEventListener('pointerdown', (e) => { e.preventDefault(); sch.sim.press(part); b.classList.add('on'); });
-        const up = () => { sch.sim.release(part); b.classList.remove('on'); };
+    const secs = [];
+    // Bedienpulte und Not-Halt der Anlage (für den FUP)
+    if (panels.length || estops.length) {
+      const btns = [];
+      for (const pn of panels) for (const [k, l, cls] of [['start', 'Start', 'green'], ['stop', 'Stopp', 'red'], ['quit', 'Quittieren', 'yellow']]) {
+        const b = el('button', { class: `p3d-cb ${cls}`, type: 'button' }, el('b', null, l), el('small', null, pn.p.ref || 'Bedienpult'));
+        const key = `${pn.p.id}:${k}`;
+        b.addEventListener('pointerdown', (e) => { e.preventDefault(); pressed.set(key, true); b.classList.add('on'); lightBtn(pn, k, true); });
+        const up = () => { pressed.delete(key); b.classList.remove('on'); lightBtn(pn, k, false); };
         b.addEventListener('pointerup', up); b.addEventListener('pointerleave', () => { if (b.classList.contains('on')) up(); });
-      } else b.addEventListener('click', () => { sch.sim.press(part); b.classList.toggle('on', sch.sim.actuated(part)); });
-      return b;
-    })), el('div', { class: 'p3d-motors' }));
+        btns.push(b);
+      }
+      for (const e2 of estops) {
+        const b = el('button', { class: 'p3d-cb red', type: 'button' }, el('b', null, 'Not-Halt'), el('small', null, e2.it.p.ref || 'Not-Halt-Säule'));
+        b.addEventListener('click', () => { e2.on = !e2.on; b.classList.toggle('on', e2.on); });
+        btns.push(b);
+      }
+      secs.push(el('div', { class: 'p3d-h' }, 'Bedienung (FUP)'), el('div', { class: 'p3d-btns' }, btns));
+    }
+    if (sch) {
+      const list = sch.sim.controls();
+      secs.push(el('div', { class: 'p3d-h', style: { marginTop: secs.length ? '12px' : '0' } }, `Stromlaufplan · ${sch.name}`), el('div', { class: 'p3d-btns' }, list.map((part) => {
+        const sym = getSym(part.type);
+        const momentary = ['pb_no', 'pb_nc'].includes(part.type);
+        const b = el('button', { class: `p3d-cb ${/nc|estop/.test(part.type) ? 'red' : 'green'}`, type: 'button' }, el('b', null, part.ref), el('small', null, sym.name.replace(/\s*\(.*\)$/, '')));
+        if (momentary) {
+          b.addEventListener('pointerdown', (e) => { e.preventDefault(); sch.sim.press(part); b.classList.add('on'); });
+          const up = () => { sch.sim.release(part); b.classList.remove('on'); };
+          b.addEventListener('pointerup', up); b.addEventListener('pointerleave', () => { if (b.classList.contains('on')) up(); });
+        } else b.addEventListener('click', () => { sch.sim.press(part); b.classList.toggle('on', sch.sim.actuated(part)); });
+        return b;
+      })), el('div', { class: 'p3d-motors' }));
+    }
+    if (fupRt) secs.push(el('div', { class: 'p3d-fupinfo' }, `FUP aktiv: ${fupRt.fup.blocks.length} Bausteine`));
+    ctrl.hidden = !secs.length;
+    ctrl.replaceChildren(...secs);
+  }
+  /** Pult-Taster in 3D leuchten lassen, solange gedrückt */
+  function lightBtn(pn, k, on) {
+    pn.inner.traverse((o) => { if (o.userData.btn === k) { o.material.emissiveIntensity = on ? 0.9 : 0.05; o.position.y = on ? 990 : 1000; } });
   }
   const motorsEl = () => ctrl.querySelector('.p3d-motors');
 
   const convRunning = (it) => {
-    if (gates.some((g) => g.open)) return false; // Schutztür offen → Stillstand
+    if (gates.some((g) => g.open) || estopActive()) return false; // Schutztür offen / Not-Halt → Stillstand
+    const f = fupOn(it, 'run'); if (f !== null) return f;
     if (sch && it.p.ref) { const on = sch.sim.loadOn(it.p.ref); if (on !== null) return on; }
     return true;
   };
@@ -427,13 +499,49 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   };
   let feeders = [];
 
+  /** Sensor- und Tasterzustände für den FUP sammeln. */
+  function readSignals() {
+    const near = (it, r) => wps.some((w) => w.state !== 'stacked' && w.state !== 'done' && Math.hypot(w.m.position.x - it.g.position.x, w.m.position.z - it.g.position.z) < r);
+    for (const pn of panels) for (const k of ['start', 'stop', 'quit']) sigVals.set(`${pn.p.id}:${k}`, !!pressed.get(`${pn.p.id}:${k}`));
+    for (const e of estops) sigVals.set(`${e.it.p.id}:pressed`, e.on);
+    for (const sn of sensors) sigVals.set(`${sn.p.id}:occ`, !!sn.hit);
+    for (const c of convs) sigVals.set(`${c.p.id}:end`, wps.some((w) => w.conv === c && w.state === 'conv' && w.s > convLen(c) - 260));
+    for (const ps of pushers) { sigVals.set(`${ps.it.p.id}:in`, ps.pos < 0.03); sigVals.set(`${ps.it.p.id}:out`, ps.pos > 0.97); }
+    for (const d of drills) { sigVals.set(`${d.it.p.id}:up`, d.pos < 0.03); sigVals.set(`${d.it.p.id}:down`, d.pos > 0.97); sigVals.set(`${d.it.p.id}:part`, !!d.under); }
+    for (const l of lifts) { sigVals.set(`${l.it.p.id}:top`, l.pos > 0.97); sigVals.set(`${l.it.p.id}:bottom`, l.pos < 0.03); }
+    for (const g of gates) sigVals.set(`${g.it.p.id}:closed`, !g.open);
+    for (const st of stations) sigVals.set(`${st.it.p.id}:busy`, !!(st.wp && st.t > 0));
+    for (const lm of limits) {
+      // Endlagenschalter: Teil in der Nähe oder ein Schieber/Bohrer in der Nähe steht in seiner Endlage
+      let act = near(lm, lm.fam === 'prox' ? 320 : 260);
+      const pz = pushers.find((q) => q.it.g.position.distanceTo(lm.g.position) < 1000); if (pz && pz.pos > 0.95) act = true;
+      const dz = drills.find((q) => q.it.g.position.distanceTo(lm.g.position) < 1000); if (dz && dz.pos > 0.95) act = true;
+      lm.act = act;
+      sigVals.set(`${lm.p.id}:act`, act);
+      const ud = lm.inner.userData;
+      if (ud.arm) ud.arm.rotation.z = act ? -0.5 : 0;
+      if (ud.led) ud.led.material.emissiveIntensity = act ? 1.4 : 0.05;
+    }
+  }
+
   function stepSim(dt) {
     simT += dt;
     if (sch) sch.sim.step(dt);
+    readSignals();
+    if (fupRt) fupRt.step(dt, (k) => !!sigVals.get(k));
+    // Zuführung per FUP (steigende Flanke oder Dauer-1 alle 3 s)
+    for (const src of sources) {
+      const f = fupOn(src, 'feed');
+      if (f === null) continue;
+      const prev = feedPrev.get(src.p.id) || { v: false, t: 0 };
+      prev.t -= dt;
+      if (f && (!prev.v || prev.t <= 0)) { const c = feeders.find((q) => Math.hypot(posOn(q, 0)[0] - src.g.position.x, posOn(q, 0)[1] - src.g.position.z) < Math.max(src.w, src.h) + 600) || feeders[0]; if (c) spawnOn(c); prev.t = 3; }
+      prev.v = f; feedPrev.set(src.p.id, prev);
+    }
     const v = 350; // mm/s
     // Zuführen
     spawnT -= dt;
-    if (spawnT <= 0) { spawnT = 4.5; for (const c of feeders) if (convRunning(c)) spawnOn(c); }
+    if (spawnT <= 0) { spawnT = 4.5; for (const c of feeders) if (convRunning(c) && !sources.some((src) => fupOn(src, 'feed') !== null)) spawnOn(c); }
     // Förderer
     for (const w of wps) {
       if (w.state !== 'conv') continue;
@@ -474,12 +582,42 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     // Abschieber: Teil vor dem Zylinder seitlich abschieben
     for (const ps of pushers) {
       const it = ps.it;
+      const inFront = (w) => w.state === 'conv' && (() => { const [lx, lz] = local(it, w.m.position.x, w.m.position.z); return lx > it.w / 2 - 50 && lx < it.w / 2 + 700 && Math.abs(lz) < it.h; })();
+      const dir = () => { const [ax, az] = world(it, 0, 0), [bx, bz] = world(it, 1, 0); return [bx - ax, bz - az]; };
+      const f = estopActive() ? false : fupOn(it, 'ext');
+      if (f !== null) {
+        // FUP: ausfahren solange 1, sonst einfahren; beim Ausfahren wird ein Teil davor abgeschoben
+        const target = f ? 1 : 0;
+        ps.pos += Math.sign(target - ps.pos) * Math.min(Math.abs(target - ps.pos), dt * 1.6);
+        if (f && ps.pos > 0.25) { const w = wps.find(inFront); if (w) { w.state = 'pushed'; w.push = 0; w.pdir = dir(); } }
+        it.inner.userData.rod.position.x = it.w * 0.25 + ps.pos * 450;
+        continue;
+      }
       ps.cool -= dt;
-      const target = wps.find((w) => w.state === 'conv' && (() => { const [lx, lz] = local(it, w.m.position.x, w.m.position.z); return lx > it.w / 2 && lx < it.w / 2 + 700 && Math.abs(lz) < it.h; })());
-      if (target && ps.cool <= 0) { ps.ext = 1; ps.cool = 2; target.state = 'pushed'; target.push = 0; target.pdir = (() => { const [ax, az] = world(it, 0, 0), [bx, bz] = world(it, 1, 0); return [bx - ax, bz - az]; })(); }
+      const target = wps.find(inFront);
+      if (target && ps.cool <= 0 && !estopActive()) { ps.ext = 1; ps.cool = 2; target.state = 'pushed'; target.push = 0; target.pdir = dir(); }
       ps.ext = Math.max(0, ps.ext - dt * 0.8);
-      it.inner.userData.rod.position.x = it.w * 0.25 + Math.sin(Math.min(1, ps.ext) * Math.PI) * 450;
+      ps.pos = Math.sin(Math.min(1, ps.ext) * Math.PI);
+      it.inner.userData.rod.position.x = it.w * 0.25 + ps.pos * 450;
     }
+    // Bohrer: per FUP „Bohren“ → Spindel dreht, Kopf fährt ab; Teil darunter wird gebohrt
+    for (const d of drills) {
+      const it = d.it, ud = it.inner.userData;
+      const on = estopActive() ? false : fupOn(it, 'on');
+      const [bx, bz] = world(it, 60, 0);
+      const under = wps.find((w) => (w.state === 'conv' || w.state === 'held') && Math.hypot(w.m.position.x - bx, w.m.position.z - bz) < 230);
+      d.under = under || null;
+      const target = on ? 1 : 0;
+      d.pos += Math.sign(target - d.pos) * Math.min(Math.abs(target - d.pos), dt * (on ? 0.7 : 1.4));
+      ud.head.position.y = 1700 - d.pos * 520;
+      if (on) ud.bit.rotation.y += dt * 40;
+      if (under && d.pos > 0.95 && !under.drilled) {
+        under.drilled = true; under.processed = true;
+        const hole = cyl(40, 6, mat(0x1d1d1f), 14); hole.position.y = 82; under.m.add(hole);
+      }
+    }
+    // Hubtisch
+    for (const l of lifts) { const f = fupOn(l.it, 'up'); if (f === null) continue; l.pos += Math.sign((f ? 1 : 0) - l.pos) * Math.min(Math.abs((f ? 1 : 0) - l.pos), dt * 0.8); l.it.inner.userData.table.position.y = H_CONV - 30 - (1 - l.pos) * 400; }
     for (const w of wps) if (w.state === 'pushed') {
       w.push += dt;
       w.m.position.x += w.pdir[0] * 900 * dt; w.m.position.z += w.pdir[1] * 900 * dt;
@@ -605,10 +743,12 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     }
   }
   function updateTowers() {
-    const stop = !running || gates.some((g) => g.open) || (sch && sch.sim.short);
+    const stop = !running || gates.some((g) => g.open) || (sch && sch.sim.short) || estopActive();
     const blocked = wps.some((w) => w.blocked);
     for (const t of towers) {
       const L = t.inner.userData.lamps;
+      const fg = fupOn(t, 'g'), fy = fupOn(t, 'y'), fr = fupOn(t, 'r');
+      if (fg !== null || fy !== null || fr !== null) { L.g.material.emissiveIntensity = fg ? 1.2 : 0.05; L.y.material.emissiveIntensity = fy ? 1.2 : 0.05; L.r.material.emissiveIntensity = fr || estopActive() ? 1.2 : 0.05; continue; }
       L.g.material.emissiveIntensity = !stop && !blocked ? 1.2 : 0.05;
       L.y.material.emissiveIntensity = !stop && blocked ? 1.2 : 0.05;
       L.r.material.emissiveIntensity = stop ? 1.2 : 0.05;
@@ -675,15 +815,79 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (sch && it.p.ref) { const on = sch.sim.loadOn(it.p.ref); if (on !== null) state = on ? 'Ein (Schütz angezogen)' : 'Aus'; }
     if (it.fam === 'gate') state = gates.find((q) => q.it === it).open ? 'offen – Anlage steht' : 'geschlossen';
     if (['barrier', 'curtain'].includes(it.fam)) state = it.hit ? 'unterbrochen' : 'frei';
+    card.replaceChildren();
     card.innerHTML = `<b>${esc(it.p.ref || '')} ${esc(it.sym.name)}</b>${it.p.val ? `<span>${esc(it.p.val)}</span>` : ''}<span>${Math.round(it.w)} × ${Math.round(it.h)} mm</span>${state ? `<span>Zustand: ${esc(state)}</span>` : ''}${it.fam === 'cabinet' ? '<small>Tipp: Im Anlagenplan „Mehr → Schaltschrank-Aufbauplan verknüpfen“ – dann öffnet ein Antippen das Innenleben.</small>' : ''}`;
+    if (meta.onEdit) {
+      const row = el('div', { class: 'p3d-cardbtns' },
+        el('button', { class: 'ctx-btn', onclick: () => reopen(() => meta.onEdit(it.p.id, 'rot')) }, 'Drehen'),
+        el('button', { class: 'ctx-btn', onclick: () => reopen(() => meta.onEdit(it.p.id, 'props')) }, 'Eigenschaften'),
+        el('button', { class: 'ctx-btn danger', onclick: () => reopen(() => meta.onEdit(it.p.id, 'del')) }, 'Löschen'));
+      card.append(row);
+    }
     card.hidden = false;
   };
-  let downAt = null;
-  renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY, performance.now()]; });
+  let downAt = null, heldBtn = null;
+  const ndc = (cx2, cy2) => { const r = renderer.domElement.getBoundingClientRect(); return new THREE.Vector2(((cx2 - r.left) / r.width) * 2 - 1, -((cy2 - r.top) / r.height) * 2 + 1); };
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    downAt = [e.clientX, e.clientY, performance.now()];
+    // Taster am 3D-Bedienpult drücken (solange gehalten)
+    ray.setFromCamera(ndc(e.clientX, e.clientY), camera);
+    const hit = ray.intersectObjects(panels.map((p2) => p2.g), true)[0];
+    if (hit && hit.object.userData.btn) {
+      let o = hit.object; while (o && !o.userData.part) o = o.parent;
+      const pn = panels.find((q) => q.g === o);
+      if (pn) { heldBtn = { pn, k: hit.object.userData.btn }; pressed.set(`${pn.p.id}:${heldBtn.k}`, true); lightBtn(pn, heldBtn.k, true); controls.enabled = false; }
+    }
+  });
   renderer.domElement.addEventListener('pointerup', (e) => {
-    if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6 && performance.now() - downAt[2] < 500) pick(e.clientX, e.clientY);
+    if (heldBtn) { pressed.delete(`${heldBtn.pn.p.id}:${heldBtn.k}`); lightBtn(heldBtn.pn, heldBtn.k, false); heldBtn = null; controls.enabled = true; downAt = null; return; }
+    if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6 && performance.now() - downAt[2] < 500) {
+      if (placeType) placeAt(e.clientX, e.clientY); else pick(e.clientX, e.clientY);
+    }
     downAt = null;
   });
+
+  // ------------------------------------------------ FUP bearbeiten (mit Live-Anzeige)
+  async function editFup() {
+    const io = plantIO(parts);
+    const r = await openFupEditor({ fup: nb.fup, signals: io.signals, actions: io.actions, title: `FUP-Steuerung · ${nb.name || 'Anlage'}`, live: () => (running ? fupRt : null) });
+    if (!r) return;
+    nb.fup = r;
+    fupRt = r.blocks.length ? new FupRuntime(r) : null;
+    meta.onFupSave && meta.onFupSave(r);
+    buildCtrl();
+  }
+
+  // ------------------------------------------------ Bauteile in 3D setzen (auf den Hallenboden)
+  let placeType = null;
+  function togglePalette(show = palette.hidden) {
+    palette.hidden = !show;
+    placeBtn.classList.toggle('on', show);
+    if (!show) { placeType = null; return; }
+    const all = allSymbols();
+    palette.replaceChildren(el('div', { class: 'p3d-h' }, 'Bauteil wählen, dann auf den Boden tippen'),
+      ...PLANT_CATEGORIES.filter((c) => c !== 'Eigene Bauteile').map((cat) => el('div', null, el('div', { class: 'p3d-sub' }, cat.replace('Anlage – ', '')),
+        el('div', { class: 'p3d-chips' }, Object.entries(all).filter(([, v]) => v.cat === cat).map(([k, v]) => {
+          const b = el('button', { class: `p3d-chip ${placeType === k ? 'on' : ''}`, type: 'button' }, v.name.replace(/\s*\(.*\)$/, ''));
+          b.addEventListener('click', () => { placeType = placeType === k ? null : k; palette.querySelectorAll('.p3d-chip').forEach((x) => x.classList.toggle('on', x === b && !!placeType)); });
+          return b;
+        })))));
+  }
+  function placeAt(cx2, cy2) {
+    if (!meta.onPlace) return;
+    ray.setFromCamera(ndc(cx2, cy2), camera);
+    const hit = ray.intersectObject(floor, false)[0];
+    if (!hit) return;
+    const sx = cx + hit.point.x * k, sy = cy + hit.point.z * k;
+    reopen(() => meta.onPlace(placeType, sx, sy), { place: placeType });
+  }
+  /** Ansicht neu aufbauen (nach Änderungen im Plan) – Kamera bleibt erhalten */
+  async function reopen(change, extra = {}) {
+    const cam = { pos: camera.position.toArray(), tgt: controls.target.toArray() };
+    await change();
+    close();
+    meta.reopen && meta.reopen({ cam, ...extra });
+  }
 
   // ------------------------------------------------ Kamera
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -719,7 +923,10 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   document.addEventListener('keydown', onKey);
   setTimeout(async () => {
     resize(); view('iso');
-    if (nb.linkSch) { sch = await loadSchematic(); buildCtrl(); }
+    if (meta.cam) { camera.position.fromArray(meta.cam.pos); controls.target.fromArray(meta.cam.tgt); controls.update(); }
+    if (meta.place) { togglePalette(true); placeType = meta.place; palette.querySelectorAll('.p3d-chip').forEach((x) => x.classList.toggle('on', x.textContent === getSym(meta.place).name.replace(/\s*\(.*\)$/, ''))); }
+    if (nb.linkSch) sch = await loadSchematic();
+    buildCtrl();
     updateTowers(); updateStatus();
     requestAnimationFrame(loop);
   }, 30);

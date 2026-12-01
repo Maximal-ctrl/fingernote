@@ -661,6 +661,7 @@ export class SchematicEditor {
       this.toolsEl.innerHTML = [T('select', 'cursor', 'Auswählen & verschieben (V)'), T('lasso', 'lasso', 'Lasso-Auswahl (L)'), T('wall', 'layout', 'Hallenwand / Linie zeichnen'),
         T('draw', 'pen', 'Stift – frei zeichnen (P)'), T('erase', 'eraser', 'Radierer für Freihand (E)'), T('text', 'text', 'Text (T)'), '<span class="tb-sep"></span>',
         A('rotate', 'rotate', 'Drehen (R)'), A('mirror', 'flip', 'Spiegeln (X)'), A('lock', 'lock', 'Sperren / Entsperren'), A('delete', 'trash', 'Löschen (Entf)'), '<span class="tb-sep"></span>',
+        A('fup', 'network', 'FUP-Steuerung (Funktionsplan): Bedienpult, Sensoren, Endlagenschalter mit Band, Schieber, Bohrer koppeln'),
         A('view3d', 'cube', '3D-Ansicht & Simulation der Anlage')].join('');
       return;
     }
@@ -1119,6 +1120,64 @@ export class SchematicEditor {
     toast(r === 'none' ? 'Verknüpfung gelöst' : 'Verknüpft');
   }
 
+  /** Schaltschrank in 3D öffnen – mit Rückrufen zum Setzen/Ändern von Geräten direkt in 3D. */
+  async openCab3D(extra = {}) {
+    const { openCabinet3D } = await import('./cab3d.js');
+    const pi = Math.max(0, this.faceIndex('plate'));
+    const findPart = (id) => { for (let i = 0; i < this.pages.length; i++) { const p = this.pages[i].sch.parts.find((q) => q.id === id); if (p) return [i, p]; } return [-1, null]; };
+    window.fingernoteCab = await openCabinet3D(this.sheets()[pi], this.nb.cabScale || 5, {
+      title: `${this.nb.name} – 3D`, wiring: this.cabWiring(pi), sheets: this.sheets(), box: this.cabBox(), face: this.sh.meta.mount || 'plate', ...extra,
+      onPlace: (type, face, sx, sy, u, v) => {
+        this.placeType = type; this.placeRot = 0; this.placeMir = false;
+        if (face === 'plate') { this.idx = pi; this.placeAt(snap(sx, 0.5), snap(sy, 0.5)); }
+        else {
+          this.goFace(face);
+          const r = (this.sh.walls || []).find((w) => w.kind === 'plate');
+          const fx = r ? (r.pts[0] + r.pts[2]) / 2 : 100, fy = r ? (r.pts[1] + r.pts[3]) / 2 : 100;
+          this.placeAt(snap(fx + u * this.cabK, 0.5), snap(fy - v * this.cabK, 0.5));
+        }
+        this.refreshSheet();
+        this.saveSoon();
+      },
+      onEdit: async (id, what) => {
+        const [i] = findPart(id);
+        if (i < 0) return;
+        this.idx = i; this.refreshSheet();
+        this.clearSel(); this.sel.parts.add(id);
+        if (what === 'del') this.deleteSel(); else if (what === 'rot') this.rotateSel(); else await this.editProps();
+        this.saveSoon();
+      },
+      reopen: (opt) => this.openCab3D(opt),
+    });
+  }
+
+  /** Anlage in 3D öffnen – mit Rückrufen zum Setzen/Ändern von Bauteilen und zum Speichern des FUP. */
+  async openPlant(extra = {}) {
+    const { openPlant3D } = await import('./plant3d.js');
+    window.fingernotePlant = await openPlant3D(this.sh, this.nb.cabScale || 50, {
+      title: `${this.nb.name} – 3D`, nb: this.nb, editor: this, ...extra,
+      onPlace: (type, x, y) => { this.placeType = type; this.placeRot = 0; this.placeMir = false; this.placeAt(snap(x, 0.5), snap(y, 0.5)); this.saveSoon(); },
+      onEdit: async (id, what) => {
+        const part = this.sh.parts.find((p) => p.id === id);
+        if (!part) return;
+        this.clearSel(); this.sel.parts.add(id);
+        if (what === 'del') this.deleteSel();
+        else if (what === 'rot') this.rotateSel();
+        else await this.editProps();
+        this.saveSoon();
+      },
+      onFupSave: (f) => { this.nb.fup = f; this.saveSoon(); toast('FUP gespeichert'); },
+      reopen: (opt) => this.openPlant(opt),
+    });
+  }
+
+  async fupDialog() {
+    const { openFupEditor, plantIO } = await import('./fup.js');
+    const io = plantIO(this.sheets().flatMap((s) => s.parts));
+    const r = await openFupEditor({ fup: this.nb.fup, signals: io.signals, actions: io.actions, title: `FUP-Steuerung · ${this.nb.name}` });
+    if (r) { this.nb.fup = r; this.saveSoon(); toast('FUP gespeichert – in der 3D-Simulation aktiv'); }
+  }
+
   exportWireList() {
     const W = this.cabWiring(this.idx);
     if (!W) { toast('Zuerst einen Stromlaufplan verknüpfen (Mehr → Stromlaufplan verknüpfen)'); return; }
@@ -1197,17 +1256,18 @@ export class SchematicEditor {
       }
       case 'check': this.checkDialog(); break;
       case 'face': this.faceMenu(b); break;
+      case 'fup': this.fupDialog(); break;
       case 'simulate': if (this.sim) this.stopSim(); else this.startSim(); break;
       case 'view3d': {
         this.saveSoon && this.saveSoon();
         if (this.kind === 'plant') {
-          try { const { openPlant3D } = await import('./plant3d.js'); window.fingernotePlant = await openPlant3D(this.sh, this.nb.cabScale || 50, { title: `${this.nb.name} – 3D`, nb: this.nb, editor: this }); }
+          try { await this.openPlant(); }
           catch (e) { console.error(e); toast('3D-Ansicht konnte nicht geöffnet werden (WebGL?)'); }
           break;
         }
         try {
           const { openCabinet3D } = await import('./cab3d.js');
-          { const pi = Math.max(0, this.faceIndex('plate')); await openCabinet3D(this.sheets()[pi], this.nb.cabScale || 5, { title: `${this.nb.name} – 3D`, wiring: this.cabWiring(pi), sheets: this.sheets(), box: this.cabBox(), face: this.sh.meta.mount || 'plate' }); }
+          await this.openCab3D();
         } catch (e) { console.error(e); toast('3D-Ansicht konnte nicht geöffnet werden (WebGL?)'); }
         break;
       }
@@ -2302,6 +2362,7 @@ export class SchematicEditor {
         { label: this.nb.linkSch ? 'Stromlaufplan: verknüpft – ändern …' : 'Stromlaufplan für Simulation verknüpfen …', icon: 'circuit', run: () => this.plantLink('linkSch', 'schematic', 'Stromlaufplan verknüpfen', 'Motoren (-M…) laufen, wenn ihr Schütz im Stromlaufplan anzieht. Lichtschranken/Sensoren (-B…) melden sich im Stromlaufplan. Taster bedienst du in der 3D-Simulation.') },
         { label: this.nb.linkCab ? 'Schaltschrank: verknüpft – ändern …' : 'Schaltschrank-Aufbauplan verknüpfen …', icon: 'cabinet', run: () => this.plantLink('linkCab', 'cabinet', 'Schaltschrank verknüpfen', 'In der 3D-Ansicht öffnet „Schrank“ den verknüpften Schaltschrank mit Innenleben.') },
         { label: '3D-Ansicht & Simulation', icon: 'cube', run: () => this.action('view3d') },
+        { label: 'FUP-Steuerung (Funktionsplan) …', icon: 'network', run: () => this.fupDialog() },
         { sep: true }] : []),
       ...(cab ? [
         { title: 'Schaltschrank' },

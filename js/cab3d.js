@@ -8,7 +8,7 @@
 //   Biegeradius einstellbar, Leitung/Gerät antippen = Infos
 // three.js wird erst beim Öffnen geladen (lib/three.module.min.js, MIT-Lizenz).
 import { el } from './util.js';
-import { getSym, partBox, drawSymbol } from './schem-symbols.js';
+import { getSym, partBox, drawSymbol, allSymbols, CABINET_CATEGORIES } from './schem-symbols.js';
 
 const DEPTH = [
   [/^cab_(mcb|rcd|rcbo|spd|timer|impulse|stair|bell)/, 70], [/^cab_main$/, 75], [/^cab_meter/, 65], [/^cab_socket/, 60],
@@ -81,6 +81,8 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const bend = el('input', { type: 'range', min: '4', max: '15', step: '1', value: '10', class: 'c3d-range' });
   const bendLab = el('span', { class: 'c3d-lab' }, '10 × d');
   const doorAng = el('input', { type: 'range', min: '0', max: '115', step: '1', value: '0', class: 'c3d-range' });
+  const placeBtn = btn('＋ Gerät setzen', () => togglePalette());
+  const palette = el('div', { class: 'p3d-pal glass', hidden: true });
   const doorWrap = el('label', { class: 'c3d-slider', hidden: true }, el('span', { class: 'c3d-lab' }, 'Öffnung'), doorAng);
   const doorSeg = el('div', { class: 'c3d-seg' }, el('span', { class: 'c3d-lab' }, 'Tür'), ...[['none', 'aus'], ['closed', 'zu'], ['open', 'offen']].map(([v, l]) => {
     const b = el('button', { class: 'c3d-btn', type: 'button', dataset: { door: v } }, l);
@@ -97,7 +99,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     toggleBtn('Gehäuse', true, (v) => { housing.visible = v; outside.visible = v; }),
     el('span', { class: 'c3d-sep' }),
     el('label', { class: 'c3d-slider' }, el('span', { class: 'c3d-lab' }, 'Biegeradius'), bend, bendLab), doorWrap,
-    btn('Schließen', () => close())), stage, card,
+    placeBtn, btn('Schließen', () => close())), stage, palette, card,
   el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · zwei Finger ziehen = verschieben · Leitung oder Gerät antippen = Infos'));
   document.body.append(root);
   requestAnimationFrame(() => root.classList.add('show'));
@@ -363,12 +365,13 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
 
   // ------------------------------------------------ Montageplatte, Schienen, Kanäle
   const plateMat = mat(0xd9dce1, { r: 0.42, m: 0.45 });
+  const plateMeshes = [];
   if (plates.length) {
     for (const w of plates) {
       const x0 = Math.min(w.pts[0], w.pts[2]), x1 = Math.max(w.pts[0], w.pts[2]), y0 = Math.min(w.pts[1], w.pts[3]), y1 = Math.max(w.pts[1], w.pts[3]);
-      scene.add(box(R(x1 - x0), R(y1 - y0), 3, plateMat, X((x0 + x1) / 2), Y((y0 + y1) / 2), -1.5));
+      const pm = box(R(x1 - x0), R(y1 - y0), 3, plateMat, X((x0 + x1) / 2), Y((y0 + y1) / 2), -1.5); pm.userData.surface = 'plate'; scene.add(pm); plateMeshes.push(pm);
     }
-  } else scene.add(box(PW, PH, 3, plateMat, 0, 0, -1.5));
+  } else { const pm = box(PW, PH, 3, plateMat, 0, 0, -1.5); pm.userData.surface = 'plate'; scene.add(pm); plateMeshes.push(pm); }
   const railMat = mat(0xc3c8cf, { r: 0.3, m: 0.75 });
   const railDark = mat(0x8f959e, { r: 0.4, m: 0.6 });
   const ductMat = mat(0x9aa0a8, { r: 0.75 });
@@ -473,6 +476,21 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     }
     pickables.push(g);
   }
+  /** Fläche → Lage am Schrank (Blickrichtung beim Bestücken: von dort, wo man steht) */
+  function mountFace(face, G) {
+    const holder = new THREE.Group();
+    holder.add(G);
+    if (face === 'door-out') { holder.position.set(HW / 2, 0, 3); door.add(holder); return; }
+    if (face === 'door-in') { holder.position.set(HW / 2, 0, -15); holder.rotation.y = Math.PI; door.add(holder); return; }
+    if (face === 'right-out') { holder.position.set(HW / 2, 0, zMid); holder.rotation.y = Math.PI / 2; }
+    else if (face === 'right-in') { holder.position.set(HW / 2 - T, 0, zMid); holder.rotation.y = -Math.PI / 2; }
+    else if (face === 'left-out') { holder.position.set(-HW / 2, 0, zMid); holder.rotation.y = -Math.PI / 2; }
+    else if (face === 'left-in') { holder.position.set(-HW / 2 + T, 0, zMid); holder.rotation.y = Math.PI / 2; }
+    else if (face === 'top-out') { holder.position.set(0, HH / 2, zMid); holder.rotation.x = -Math.PI / 2; }
+    else if (face === 'bottom-in') { holder.position.set(0, -HH / 2 + T, zMid); holder.rotation.x = -Math.PI / 2; }
+    else if (face === 'top-in' || face === 'bottom-out') { holder.position.set(0, face === 'top-in' ? HH / 2 - T : -HH / 2, zMid); holder.rotation.x = Math.PI / 2; G.rotation.z = Math.PI; }
+    (face.endsWith('-out') ? outside : housing).add(holder);
+  }
   // ---- Flächen-Blätter: Tür innen/außen, Seitenwände, Dach, Boden (innen/außen)
   const T2 = T;
   const zMid = zBack + HD / 2;
@@ -511,19 +529,19 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       G.add(g);
       pickables.push(g);
     }
-    // Fläche → Lage am Schrank (Blickrichtung beim Bestücken: von dort, wo man steht)
-    const holder = new THREE.Group();
-    holder.add(G);
-    if (face === 'door-out') { holder.position.set(HW / 2, 0, 3); door.add(holder); continue; }
-    if (face === 'door-in') { holder.position.set(HW / 2, 0, -15); holder.rotation.y = Math.PI; door.add(holder); continue; }
-    if (face === 'right-out') { holder.position.set(HW / 2, 0, zMid); holder.rotation.y = Math.PI / 2; }
-    else if (face === 'right-in') { holder.position.set(HW / 2 - T2, 0, zMid); holder.rotation.y = -Math.PI / 2; }
-    else if (face === 'left-out') { holder.position.set(-HW / 2, 0, zMid); holder.rotation.y = -Math.PI / 2; }
-    else if (face === 'left-in') { holder.position.set(-HW / 2 + T2, 0, zMid); holder.rotation.y = Math.PI / 2; }
-    else if (face === 'top-out') { holder.position.set(0, HH / 2, zMid); holder.rotation.x = -Math.PI / 2; }
-    else if (face === 'bottom-in') { holder.position.set(0, -HH / 2 + T2, zMid); holder.rotation.x = -Math.PI / 2; }
-    else if (face === 'top-in' || face === 'bottom-out') { holder.position.set(0, face === 'top-in' ? HH / 2 - T2 : -HH / 2, zMid); holder.rotation.x = Math.PI / 2; G.rotation.z = Math.PI; }
-    (outer ? outside : housing).add(holder);
+    mountFace(face, G);
+  }
+  // Setz-Flächen (unsichtbar) für alle Flächen – zum Bestücken direkt in 3D
+  const surfaces = [];
+  const surfMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  for (const f of ['door-out', 'door-in', 'left-out', 'left-in', 'right-out', 'right-in', 'top-out', 'top-in', 'bottom-out', 'bottom-in']) {
+    const [fw, fh] = f.startsWith('door') ? [HW, HH] : f.startsWith('left') || f.startsWith('right') ? [HD, HH] : [HW, HD];
+    const G = new THREE.Group();
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), surfMat);
+    pl.position.z = 0.8; pl.userData.surface = f;
+    G.add(pl);
+    mountFace(f, G);
+    surfaces.push(pl);
   }
   // Tür zeigen, sobald Türbauteile vorhanden sind
   const hasDoorParts = door.children.length > 3;
@@ -668,6 +686,13 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
         : `<b>Leitung ${esc(w.id || '')} · ${esc(w.net)}</b><span>${esc(w.from)} → ${esc(w.to)}</span><span>Farbe: ${esc(w.colorName)} · ${String(w.mm2).replace('.', ',')} mm² · ca. ${w.len} mm</span>`);
     } else {
       const p = o.userData.part, sym = o.userData.sym;
+      setTimeout(() => {
+        if (!meta.onEdit) return;
+        card.append(el('div', { class: 'p3d-cardbtns' },
+          el('button', { class: 'ctx-btn', onclick: () => reopen(() => meta.onEdit(p.id, 'rot')) }, 'Drehen'),
+          el('button', { class: 'ctx-btn', onclick: () => reopen(() => meta.onEdit(p.id, 'props')) }, 'Eigenschaften'),
+          el('button', { class: 'ctx-btn danger', onclick: () => reopen(() => meta.onEdit(p.id, 'del')) }, 'Löschen')));
+      }, 0);
       showCard(`<b>${esc(p.ref || '')} ${esc(sym.name)}</b>${p.val ? `<span>${esc(p.val)}</span>` : ''}${p.note ? `<span>${esc(p.note)}</span>` : ''}<small>Einbauort: ${({ plate: 'Montageplatte', door: 'Tür', left: 'Seitenwand links', right: 'Seitenwand rechts', top: 'Dach', bottom: 'Boden', 'door-out': 'Tür außen', 'door-in': 'Tür innen', 'left-out': 'Seitenwand links außen', 'left-in': 'Seitenwand links innen', 'right-out': 'Seitenwand rechts außen', 'right-in': 'Seitenwand rechts innen', 'top-out': 'Dach außen', 'top-in': 'Dach innen', 'bottom-out': 'Boden außen', 'bottom-in': 'Boden innen' })[o.userData.face || mountOf(p)]}</small>`);
     }
   };
@@ -676,9 +701,48 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   renderer.domElement.addEventListener('pointerup', (e) => {
     if (!downAt) return;
     const moved = Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]);
-    if (moved < 6 && performance.now() - downAt[2] < 500) pick(e.clientX, e.clientY);
+    if (moved < 6 && performance.now() - downAt[2] < 500) { if (placeType) placeAt(e.clientX, e.clientY); else pick(e.clientX, e.clientY); }
     downAt = null;
   });
+
+  // ------------------------------------------------ Geräte direkt in 3D setzen
+  let placeType = null;
+  function togglePalette(show = palette.hidden) {
+    palette.hidden = !show;
+    placeBtn.classList.toggle('on', show);
+    if (!show) { placeType = null; return; }
+    const all = allSymbols();
+    palette.replaceChildren(el('div', { class: 'p3d-h' }, 'Gerät wählen, dann auf Montageplatte, Tür oder Wand tippen'),
+      ...CABINET_CATEGORIES.map((cat) => {
+        const list = Object.entries(all).filter(([, v]) => v.kind === 'cab' && v.cat === cat && !v.plant);
+        if (!list.length) return null;
+        return el('div', null, el('div', { class: 'p3d-sub' }, cat.replace('Schaltschrank – ', '')),
+          el('div', { class: 'p3d-chips' }, list.map(([k2, v]) => {
+            const b = el('button', { class: `p3d-chip ${placeType === k2 ? 'on' : ''}`, type: 'button', dataset: { type: k2 } }, v.name.replace(/\s*\(.*\)$/, ''));
+            b.addEventListener('click', () => { placeType = placeType === k2 ? null : k2; palette.querySelectorAll('.p3d-chip').forEach((x) => x.classList.toggle('on', x === b && !!placeType)); });
+            return b;
+          })));
+      }).filter(Boolean));
+  }
+  function placeAt(cx2, cy2) {
+    if (!meta.onPlace) return;
+    const r = renderer.domElement.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((cx2 - r.left) / r.width) * 2 - 1, -((cy2 - r.top) / r.height) * 2 + 1), camera);
+    const targets = [...plateMeshes, ...surfaces.filter((sf) => { let o = sf; while (o) { if (!o.visible) return false; o = o.parent; } return true; })];
+    const hit = ray.intersectObjects(targets, false)[0];
+    if (!hit) { showCard('<b>Daneben</b><span>Auf die Montageplatte, die Tür oder eine Wand tippen.</span>'); return; }
+    const f = hit.object.userData.surface;
+    const lp = hit.object.worldToLocal(hit.point.clone());
+    if (f === 'plate') reopen(() => meta.onPlace(placeType, 'plate', cx + hit.point.x * k, cy - hit.point.y * k), { place: placeType });
+    else reopen(() => meta.onPlace(placeType, f, null, null, lp.x, lp.y), { place: placeType });
+  }
+  async function reopen(change, extra = {}) {
+    const cam = { pos: camera.position.toArray(), tgt: controls.target.toArray() };
+    const dm = door.visible ? (doorPivot.rotation.y === 0 ? 'closed' : 'open') : 'none';
+    await change();
+    close();
+    meta.reopen && meta.reopen({ cam, door: dm, doorAng: +doorAng.value, ...extra });
+  }
 
   // ------------------------------------------------ Kamera
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -709,7 +773,13 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   window.addEventListener('resize', resize);
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
-  setTimeout(() => { resize(); view('iso'); loop(); }, 30);
+  setTimeout(() => {
+    resize(); view('iso');
+    if (meta.cam) { camera.position.fromArray(meta.cam.pos); controls.target.fromArray(meta.cam.tgt); controls.update(); }
+    if (meta.door) { if (meta.doorAng != null) doorAng.value = String(meta.doorAng); setDoorMode(meta.door); }
+    if (meta.place) { togglePalette(true); placeType = meta.place; palette.querySelectorAll('.p3d-chip').forEach((x) => x.classList.toggle('on', x.dataset.type === meta.place)); }
+    loop();
+  }, 30);
   if (hasDoorParts) setTimeout(() => showCard('<b>Tür mit Bauteilen</b><span>Oben „Tür: zu / offen“ umschalten – bei „offen“ stellt der Regler den Öffnungswinkel ein.</span>'), 400);
 
   function close() {

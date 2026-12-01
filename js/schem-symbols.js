@@ -363,6 +363,9 @@ function plantSymbols() {
     pl_curtain: P('Lichtgitter (Sender + Empfänger)', 1000, 80, 'B', { cat: S, model: 'curtain', fill: '#f2c500', extra: [['b', -500, -40, 80, 80, '#3d424d'], ['b', 420, -40, 80, 80, '#3d424d'], ['l', -420, 0, 420, 0, '#e53935']] }),
     pl_barrier: P('Lichtschranke (über Förderer)', 800, 60, 'B', { cat: S, model: 'barrier', fill: '#ffffff', extra: [['b', -400, -30, 60, 60, '#3d424d'], ['b', 340, -30, 60, 60, '#3d424d'], ['d', -340, 0, 340, 0]] }),
     pl_pusher: P('Abschieber (Pneumatikzylinder)', 600, 200, 'M', { cat: F, model: 'pusher', fill: '#c3c8cf', extra: [['r', -300, -60, 420, 120, '#9aa0a8'], ['b', 120, -20, 120, 40, '#7d838c'], ['b', 240, -90, 60, 180, '#3d424d']] }),
+    pl_drill: P('Bohrstation (über dem Förderer)', 700, 700, 'M', { cat: M, model: 'drill', fill: '#e6f0ff', extra: [['r', -330, -330, 120, 660, '#9aa0a8'], ['c', 60, 0, 150, '#3b82f6'], ['c', 60, 0, 40, '#1d1d1f'], ['t', 60, 250, 'Bohrer', 90, 'center', '#1e3a8a']] }),
+    pl_limit: P('Endlagenschalter (Rollenhebel)', 120, 80, 'B', { cat: S, model: 'limit', fill: '#f2c500', extra: [['l', 0, -40, 50, -90], ['c', 50, -90, 16, '#3d424d']] }),
+    pl_prox: P('Induktiver Sensor', 100, 100, 'B', { cat: S, model: 'prox', fill: '#c9ccd2', extra: [['c', 0, 0, 40, '#3d424d'], ['c', 0, 0, 18, '#f08c00']] }),
     pl_tower: P('Signalsäule', 150, 150, 'P', { cat: S, model: 'tower', fill: '#3d424d', extra: [['c', 0, 0, 65, '#e53935'], ['c', 0, 0, 45, '#ffd34d'], ['c', 0, 0, 25, '#4caf50']] }),
     pl_estop: P('Not-Halt-Säule', 300, 300, 'S', { cat: S, model: 'estop', fill: '#ffd34d', extra: [['c', 0, 0, 110, '#e53935']] }),
   };

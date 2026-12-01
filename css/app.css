@@ -793,3 +793,25 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .face-box label { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 650; }
 .face-num { width: 74px; height: 34px; padding: 0 8px; }
 .c3d-seg { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px; border-radius: 12px; background: rgba(127,127,127,.12); }
+
+/* Anlage/Schrank 3D: Bauteile setzen, FUP */
+.p3d-pal { position: absolute; z-index: 3; left: 12px; bottom: calc(var(--sab) + 56px); width: min(420px, calc(100% - 24px)); max-height: 46vh; overflow-y: auto; padding: 10px 12px; border-radius: 16px; }
+.p3d-sub { font-size: 11.5px; font-weight: 700; color: var(--text-2); margin: 8px 0 4px; }
+.p3d-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.p3d-chip { padding: 6px 10px; border-radius: 999px; background: var(--surface-2); font-size: 12.5px; font-weight: 600; color: var(--text); }
+.p3d-chip.on { background: var(--accent); color: #fff; }
+.p3d-cardbtns { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.p3d-cb.yellow { box-shadow: inset 3px 0 0 #f2c500; }
+.p3d-fupinfo { margin-top: 10px; font-size: 12px; color: var(--text-2); }
+.fup-root .sx-tools { display: none; }
+.fup-pal { width: 200px; flex: none; overflow-y: auto; padding: 10px; background: var(--surface); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.fup-pal-h { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--text-2); margin: 8px 2px 2px; }
+.fup-pal-b { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; font-size: 13px; font-weight: 600; text-align: left; color: var(--text); }
+.fup-pal-b:hover { background: var(--surface-2); }
+.fup-pal-s { min-width: 34px; height: 26px; padding: 0 4px; border-radius: 7px; background: var(--c); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 800; }
+.fup-stage { flex: 1; position: relative; min-height: 0; overflow: hidden; }
+.fup-canvas { position: absolute; inset: 0; touch-action: none; display: block; }
+.fup-ctx { display: flex; align-items: center; gap: 8px; padding: 8px 12px; min-height: 50px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.fup-sub { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fup-dlg { display: flex; flex-direction: column; gap: 12px; min-width: min(380px, 80vw); }
+@media (max-width: 760px) { .fup-pal { width: 150px; } .fup-sub { display: none; } }

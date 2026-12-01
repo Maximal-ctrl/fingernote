@@ -49,6 +49,13 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   in echten Maßen; **3D-Ansicht mit Simulation**: Teile laufen über die Bänder, der Roboter greift und legt in
   Stationen, fertige Teile landen auf der Palette; mit verknüpftem Stromlaufplan laufen Motoren nur, wenn ihr Schütz
   anzieht, Lichtschranken melden sich im Stromlaufplan, Taster im Bedienfeld, Schutztür öffnen stoppt die Anlage
+- **FUP-Steuerung (Funktionsplan)** für die Anlage: Bausteine wie bei LOGO!/TIA – Eingänge (Bedienpult-Taster,
+  Not-Halt, Lichtschranke, Endlagenschalter, induktiver Sensor, Schieber-/Bohrer-Endlagen, Teil am Bandende),
+  UND/ODER/NICHT/XOR, SR/RS-Speicher, Flanken, TON/TOF/Impuls, Taktgeber, Zähler und Ausgänge (Band, Schieber,
+  Bohrer, Hubtisch, Signalsäule, Zuführung) – per Ziehen verbinden, Live-Anzeige während der Simulation;
+  neue Anlagenteile **Bohrstation**, **Endlagenschalter**, **induktiver Sensor**; Pult-Taster in 3D drückbar
+- **Bauteile direkt in 3D setzen**: im Schaltschrank auf Montageplatte, Tür und alle Wände (innen/außen),
+  in der Anlage auf den Hallenboden – antippen zum Drehen, Ändern oder Löschen
 - **Simulation im Stromlaufplan**: Taster/Schalter antippen, Spulen ziehen an, Selbsthaltung/Verriegelung,
   Zeitrelais, Stromstoß- und Treppenlichtschalter, Leuchten leuchten, Motoren drehen, Strompfade farbig,
   Kurzschluss löst die Sicherung aus
