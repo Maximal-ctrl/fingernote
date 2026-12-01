@@ -1338,6 +1338,8 @@ export class Editor {
     this.editing = { L, t, orig: t, isNew, before: this.snap(L.page) };
     const ta = this.ta;
     ta.value = t.text;
+    ta.style.background = t.bg || '';
+    ta.style.borderRadius = t.bg ? '6px' : '';
     ta.hidden = false;
     this.positionText();
     this.requestRender();
@@ -1449,6 +1451,20 @@ export class Editor {
     this.ui.refreshTool();
     this.setSelection(L, new Set([im.id]));
     toast('Bild eingefügt – ziehen zum Verschieben, Ecke ziehen zum Skalieren');
+  }
+
+  /** Haftnotiz (farbiger Zettel) in der Bildmitte anlegen und gleich beschreiben */
+  addSticky() {
+    const COLS = ['#fff3a3', '#ffd6e0', '#c9f2c7', '#cfe6ff', '#ffe1b8', '#e7dcff'];
+    const st = getSettings();
+    const i = ((st.stickyI ?? -1) + 1) % COLS.length;
+    saveSettings({ stickyI: i });
+    const L = this.currentLayout();
+    const c = this.toPage(L, this.W / 2, this.H / 2);
+    const w = 240, size = Math.max(18, this.toolState.text.size || 20);
+    const t = { id: uid(), x: round2(c.x - w / 2), y: round2(c.y - 100), w, size, c: '#1d1d1f', bg: COLS[i], minH: 180, text: '' };
+    this.tool = 'text'; this.ui.refreshTool();
+    this.startTextEdit(L, t, true);
   }
 
   /** Mehrzeiligen Text (z. B. Rechnerergebnis) in der Bildmitte einfügen */

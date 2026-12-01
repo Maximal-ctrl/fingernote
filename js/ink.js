@@ -566,9 +566,20 @@ export function textHeight(t) { return layoutText(t).height; }
 
 export function drawText(ctx, t, paperDark) {
   const L = layoutText(t);
-  const col = t.c || (paperDark ? '#f2f2f2' : '#1d1d1f');
+  const col = t.bg ? (t.c || '#1d1d1f') : t.c || (paperDark ? '#f2f2f2' : '#1d1d1f');
   ctx.save();
   ctx.translate(t.x, t.y);
+  if (t.bg) {
+    // Haftnotiz: farbiger Zettel mit leichtem Schatten
+    const pad = Math.max(10, t.size * 0.7), h = Math.max(L.height, t.minH || 0);
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 5;
+    ctx.fillStyle = t.bg;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(-pad, -pad, t.w + pad * 2, h + pad * 2, 6); else ctx.rect(-pad, -pad, t.w + pad * 2, h + pad * 2);
+    ctx.fill();
+    ctx.restore();
+  }
   ctx.textBaseline = 'alphabetic';
   for (const line of L.lines) {
     const d = line.deco, s = line.size;

@@ -831,6 +831,7 @@ export class EditorUI {
       { sep: true },
       { label: 'Bild einfügen', icon: 'image', run: () => this.pickImage() },
       { label: 'Schaltzeichen einfügen …', icon: 'network', run: () => this.symbolDialog() },
+      { label: 'Haftnotiz', icon: 'pages', run: () => this.ed.addSticky() },
       { label: 'Tabelle einfügen …', icon: 'grid', run: () => this.tableDialog() },
       { label: 'Elektro-Rechner …', icon: 'wand', run: async () => { const { openCalculator } = await import('./calc.js'); openCalculator({ onInsert: (t) => this.ed.insertTextBlock(t) }); } },
       { label: this.recording ? 'Aufnahme stoppen' : 'Audioaufnahme starten', icon: 'clock', run: async () => { const A = await import('./audio.js'); if (A.isRecording()) await A.stopRecording(); else await A.startRecording(ed); this.recording = A.isRecording(); } },

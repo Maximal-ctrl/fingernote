@@ -21,6 +21,7 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   Motorschutz-Einstellung), Spannungsfall mit nötigem Querschnitt, Strombelastbarkeit nach DIN VDE 0298-4 mit
   Temperatur- und Häufungsfaktor (I_b ≤ I_n ≤ I_z), Widerstände Reihe/Parallel, Blindleistungskompensation –
   Ergebnis mit einem Tipp ins Notizbuch
+- **Haftnotizen** (⋯ → Haftnotiz): farbige Zettel mit Text – ideal auf der Leinwand zum Sammeln und Sortieren
 - **Tabelle einfügen** (⋯ → Tabelle einfügen): Zeilen, Spalten, Zellengröße – als Linien genau auf dem Karo
 - **Audioaufnahmen** im Buch (⋯ → Audioaufnahme starten): während der Aufnahme weiterschreiben; unter „Aufnahmen“
   abspielen, umbenennen, zur Seite springen, sichern/teilen, löschen – auch im Backup und in der OneDrive-Sicherung
