@@ -84,7 +84,7 @@ class InkAction {
     if (this.tool === 'tape' || this.stroke.t === 'rainbow') return;
     if (!st.holdShape && this.tool !== 'shape') return;
     // Stift halten → gerade Linie / Viereck (Haltezeit einstellbar, Standard 2 s); Formen-Werkzeug reagiert schneller
-    const ms = this.tool === 'shape' ? 500 : Math.round((st.holdTime || 2) * 1000);
+    const ms = this.tool === 'shape' ? 500 : Math.round((st.holdTime || 1) * 1000);
     this.holdT = setTimeout(() => this.snapShape(), ms);
   }
 
@@ -127,7 +127,7 @@ class InkAction {
       }
       this.add(pt);
       this.showLength(pt);
-      if (Math.hypot(pt.sx - this.anchor.x, pt.sy - this.anchor.y) > 5) {
+      if (Math.hypot(pt.sx - this.anchor.x, pt.sy - this.anchor.y) > 6) {
         this.anchor = { x: pt.sx, y: pt.sy };
         this.armHold();
       }

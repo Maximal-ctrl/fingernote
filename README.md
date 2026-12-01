@@ -45,7 +45,7 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   .goodnotes-Dateien (enthaltene PDFs/Bilder)
 - **Bilder** einfügen, **sperren**, **vor oder hinter den Text** legen
 - Stift (druckempfindlich), Fineliner, Regenbogen, **Lieblingsstifte**, **Pipette**
-- Textmarker unter der Schrift, **Stift 2 s halten → gerade Linie / Viereck** (Haltezeit einstellbar),
+- Textmarker unter der Schrift, **Stift kurz halten (1 s) → gerade Linie, gerader Linienzug oder Viereck** wie bei GoodNotes (Haltezeit einstellbar),
   **Formen-Werkzeug** mit Kreis, Ellipse, Dreieck, Raute, Fünf-/Sechseck, Stern, Pfeil, **Wegkritzeln zum Löschen**
 - **Große Farbpalette** (über 100 Farben, zuletzt verwendet, Hex-Eingabe, Pipette)
 - Radierer (ganz/teilweise/nur Textmarker, springt auf Wunsch zum Stift zurück)

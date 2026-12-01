@@ -45,6 +45,7 @@ export function recognize(raw, { lineOnly = false, lineRect = false } = {}) {
   if (L < 12 || D < 8) return null;
   const s = pts[0], e = pts[pts.length - 1];
   const d = Math.hypot(e[0] - s[0], e[1] - s[1]);
+  if (lineRect) return straighten(pts, L, D, d);
 
   // Gerade Linie
   if (lineOnly || d / L > 0.86) {
@@ -169,4 +170,96 @@ export function shapeFromBox(kind, a, b) {
     case 'star': return flat(reg(5, -90, 0.42));
     default: return null;
   }
+}
+
+/** Winkel auf 0/45/90° einrasten, wenn nah dran. */
+function snapSeg(a, b, tol = 7) {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+  const sn = Math.round(ang / 45) * 45;
+  if (Math.abs(ang - sn) > tol) return b;
+  const r = sn * Math.PI / 180;
+  return [a[0] + Math.cos(r) * len, a[1] + Math.sin(r) * len];
+}
+
+/**
+ * „Zeichnen & halten“ wie bei GoodNotes: welliger Strich → gerade Linie, Strich mit Knicken → gerader
+ * Linienzug, geschlossenes Viereck → Rechteck/Viereck. Andere Formen nur über das Formen-Werkzeug.
+ */
+function straighten(pts, L, D, d) {
+  const closed = pts.length > 8 && d < Math.max(0.15 * L, 0.12 * D) && L > 2.5 * D * 0.8;
+  // Haken/Kringel an den Enden abschneiden (kurzes Ende, das stark abknickt)
+  const trimEnds = (list) => {
+    let out = list;
+    for (let pass = 0; pass < 2; pass++) {
+      if (out.length < 3) break;
+      const segL = (i) => Math.hypot(out[i + 1][0] - out[i][0], out[i + 1][1] - out[i][1]);
+      if (segL(out.length - 2) < 0.08 * L) out = out.slice(0, -1);
+      if (out.length >= 3 && segL(0) < 0.08 * L) out = out.slice(1);
+    }
+    return out;
+  };
+  if (closed) {
+    let poly = rdp(pts, Math.max(5, 0.08 * D));
+    if (poly.length > 2 && Math.hypot(poly[0][0] - poly[poly.length - 1][0], poly[0][1] - poly[poly.length - 1][1]) < 0.25 * D) poly.pop();
+    if (poly.length > 4 && angleAt(poly[0], poly[poly.length - 1], poly[1]) > 150) poly.shift();
+    if (poly.length !== 4) return null;
+    const axis = poly.every((p, i) => {
+      const q = poly[(i + 1) % 4];
+      const a = Math.abs(Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI) % 90;
+      return a < 14 || a > 76;
+    });
+    if (axis) {
+      const xs = poly.map((p) => p[0]).sort((a, b) => a - b), ys = poly.map((p) => p[1]).sort((a, b) => a - b);
+      const l = (xs[0] + xs[1]) / 2, r = (xs[2] + xs[3]) / 2, t = (ys[0] + ys[1]) / 2, b = (ys[2] + ys[3]) / 2;
+      return { kind: 'rect', pts: flat([[l, t], [r, t], [r, b], [l, b], [l, t]]) };
+    }
+    return { kind: 'polygon', pts: flat([...poly, poly[0]]) };
+  }
+  // 1) Gerade Linie: alle Punkte nah an der Verbindung Anfang–Ende (Wellen und Haken erlaubt)
+  {
+    const tr = trimEnds(pts.length > 6 ? [pts[0], ...pts.slice(1, -1), pts[pts.length - 1]] : pts);
+    const a = pts[0], z = tr[tr.length - 1];
+    const dd = Math.hypot(z[0] - a[0], z[1] - a[1]);
+    let dev = 0;
+    for (const p of pts) dev = Math.max(dev, distToSeg(p[0], p[1], a[0], a[1], z[0], z[1]));
+    // Haken am Ende ignorieren: Abweichung nur bis 92 % der Strichlänge prüfen
+    let acc = 0, dev2 = 0;
+    for (let i = 1; i < pts.length; i++) {
+      acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      if (acc > 0.92 * L) break;
+      dev2 = Math.max(dev2, distToSeg(pts[i][0], pts[i][1], a[0], a[1], z[0], z[1]));
+    }
+    if (dd > 0.6 * D && Math.min(dev, dev2 * 1.0) <= Math.max(6, 0.11 * dd)) {
+      // Endpunkt: Ende ohne Haken (Projektion des am weitesten entfernten Punkts in Zeichenrichtung)
+      let far = z, fd = 0;
+      const ux = (z[0] - a[0]) / (dd || 1), uy = (z[1] - a[1]) / (dd || 1);
+      for (const p of pts) { const t = (p[0] - a[0]) * ux + (p[1] - a[1]) * uy; if (t > fd) { fd = t; far = [a[0] + ux * t, a[1] + uy * t]; } }
+      return { kind: 'line', pts: flat([a, snapSeg(a, far, 5)]) };
+    }
+  }
+  // 2) Linienzug mit echten Knicken
+  let poly = trimEnds(rdp(pts, Math.max(4, 0.035 * L)));
+  for (let i = 1; i < poly.length - 1;) {
+    if (angleAt(poly[i], poly[i - 1], poly[i + 1]) > 158) poly.splice(i, 1); else i++;
+  }
+  if (poly.length < 3 || poly.length > 9) return null;
+  for (let i = 1; i < poly.length; i++) if (Math.hypot(poly[i][0] - poly[i - 1][0], poly[i][1] - poly[i - 1][1]) < 0.07 * L) return null;
+  // Knick oder Bogen? Bei einem Knick dreht sich die Richtung auf kurzer Strecke um fast den ganzen Winkel.
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const at = (sv) => { let i = 1; while (i < pts.length - 1 && cum[i] < sv) i++; return pts[i]; };
+  const near = (q) => { let bi = 0, bd = Infinity; pts.forEach((p, i) => { const dq = Math.hypot(p[0] - q[0], p[1] - q[1]); if (dq < bd) { bd = dq; bi = i; } }); return bi; };
+  const w = Math.max(6, 0.04 * L);
+  for (let i = 1; i < poly.length - 1; i++) {
+    const turn = 180 - angleAt(poly[i], poly[i - 1], poly[i + 1]);
+    const ci = cum[near(poly[i])];
+    const p0 = at(ci - 2 * w), p1 = at(ci - w * 0.3), p2 = at(ci + w * 0.3), p3 = at(ci + 2 * w);
+    const local = Math.abs(((Math.atan2(p3[1] - p2[1], p3[0] - p2[0]) - Math.atan2(p1[1] - p0[1], p1[0] - p0[0])) * 180 / Math.PI + 540) % 360 - 180);
+    if (local < 0.55 * turn) return null; // Bogen (z. B. Schrift) – nicht begradigen
+  }
+  // jedes Stück gerade, Winkel auf 0/45/90° einrasten
+  const out = [poly[0]];
+  for (let i = 1; i < poly.length; i++) out.push(snapSeg(out[i - 1], poly[i]));
+  return { kind: 'polyline', pts: flat(out) };
 }

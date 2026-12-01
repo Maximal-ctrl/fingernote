@@ -38,7 +38,7 @@ export function showHelp() {
     ['Zwei Finger tippen', 'Rückgängig'],
     ['Drei Finger tippen', 'Wiederholen'],
     ['Zwei Finger ziehen / spreizen', 'Bewegen und zoomen (rastet bei Seitenbreite ein)'],
-    ['Zeichnen und 2 s halten', 'Gerade Linie bzw. sauberes Viereck (Haltezeit in den Einstellungen)'],
+    ['Zeichnen und kurz halten (1 s)', 'Gerade Linie, gerader Linienzug oder sauberes Viereck (Haltezeit einstellbar)'],
     ['Formen-Werkzeug', 'Kreis, Dreieck, Sechseck, Stern, Pfeil … auswählen und aufziehen'],
     ['Mit dem Stift wegkritzeln', 'Löscht die Schrift darunter'],
     ['Textmarker halten', 'Gerade Markierung'],

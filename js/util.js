@@ -1,6 +1,6 @@
 // Kleine Hilfsfunktionen, die überall gebraucht werden.
 
-export const APP_VERSION = '2.36';
+export const APP_VERSION = '2.37';
 
 export function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -82,7 +82,7 @@ const DEFAULTS = {
   finger: 'auto',           // auto | draw | pan
   pencilSeen: false,
   holdShape: true,          // Zeichnen & halten -> gerade Linie / Viereck
-  holdTime: 2,              // Haltezeit in Sekunden
+  holdTime: 1,              // Haltezeit in Sekunden (wie GoodNotes ca. 1 s)
   recentColors: [],         // zuletzt gewählte Farben
   tapUndo: true,            // 2-Finger-Tippen = Rückgängig, 3 = Wiederholen
   sort: 'updated',          // updated | name
