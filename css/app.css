@@ -879,3 +879,11 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .qet-tile { position: relative; }
 .qet-sim { position: absolute; top: 5px; right: 6px; font-style: normal; font-size: 10px; color: #16a34a; }
 .qet-simrow { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text-2); }
+/* Schreiblupe */
+.lupe { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); z-index: 850; border-radius: 18px; padding: 8px; display: flex; flex-direction: column; gap: 6px; box-shadow: var(--shadow-2); }
+.lupe-bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.lupe-btn { min-width: 36px; height: 34px; padding: 0 10px; border-radius: 10px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); font-weight: 650; }
+.lupe-z { font-size: 12px; color: var(--text-3); min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
+.lupe-sp { flex: 1; }
+.lupe-pad { width: 100%; height: min(30vh, 260px); border-radius: 12px; background: #fff; touch-action: none; box-shadow: inset 0 0 0 1px var(--line); cursor: crosshair; }
+.lupe-frame { position: absolute; left: 0; top: 0; border: 2px solid var(--accent); border-radius: 6px; background: rgba(106, 92, 255, 0.06); z-index: 20; touch-action: none; cursor: move; pointer-events: auto; }

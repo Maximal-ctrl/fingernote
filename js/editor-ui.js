@@ -841,6 +841,7 @@ export class EditorUI {
       { label: 'Exportieren & teilen …', icon: 'share', run: () => this.exportDialog() },
       { sep: true },
       { label: 'Seiten dunkel anzeigen', icon: 'moon', checked: !!st.darkPages, run: () => { saveSettings({ darkPages: !st.darkPages }); ed.applyPageTheme(); ed.requestRender(); if (!st.darkPages && !document.documentElement.matches('[data-theme="dark"]') && !matchMedia('(prefers-color-scheme: dark)').matches) toast('Wirkt im dunklen Design (Einstellungen → Design)'); } },
+      { label: 'Schreiblupe (vergrößert schreiben)', icon: 'zoomIn', run: async () => { const { toggleLupe } = await import('./lupe.js'); toggleLupe(ed); } },
       { label: 'Vollbild-Schreiben', icon: 'focus', run: () => this.setFocus(true) },
       { label: ed.infinite ? 'Alles zeigen' : 'Auf Seitenbreite zoomen', icon: 'fit', run: () => { ed.fit(); this.updateZoomIndicator(); } },
       { label: 'Gesten & Tipps', icon: 'info', run: () => showHelp() });

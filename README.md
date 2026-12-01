@@ -24,6 +24,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   Ergebnis mit einem Tipp ins Notizbuch
 - **Eigene Seitenvorlage:** Seitenmenü → „Als Vorlage für neue Seiten“ – jede neue Seite im Buch übernimmt Inhalt,
   Papier und Format dieser Seite (z. B. Prüfprotokoll-Raster, Planer, Wochenbericht)
+- **Schreiblupe** (⋯ → Schreiblupe): großes Schreibfeld unten, ein Rahmen zeigt den Bereich auf der Seite; rückt am
+  rechten Rand automatisch weiter, ◀ ▶ ↵ ▲ ▼ und Zoom; Rahmen auf der Seite verschiebbar – ideal mit dem Finger
 - **Haftnotizen** (⋯ → Haftnotiz): farbige Zettel mit Text – ideal auf der Leinwand zum Sammeln und Sortieren
 - **Tabelle einfügen** (⋯ → Tabelle einfügen): Zeilen, Spalten, Zellengröße – als Linien genau auf dem Karo
 - **Audioaufnahmen** im Buch (⋯ → Audioaufnahme starten): während der Aufnahme weiterschreiben; unter „Aufnahmen“

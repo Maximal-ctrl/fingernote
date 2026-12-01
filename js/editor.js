@@ -155,6 +155,7 @@ export class Editor {
   }
 
   async close() {
+    if (this.lupeClose) this.lupeClose();
     this.finishTextEdit();
     this.clearSelection();
     this.cancelAll();
