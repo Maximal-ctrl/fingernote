@@ -262,15 +262,24 @@ export function analyze(sheets) {
   const xref = new Map(); // contact part.id -> loc der Spule
   for (const [ref, list] of contacts) {
     list.sort((a, b) => a.s - b.s || a.part.x - b.part.x || a.part.y - b.part.y);
-    list.forEach((c, i) => {
-      const n = i + 1;
-      const labels = c.kind === 'no' ? [`${n}3`, `${n}4`] : c.kind === 'nc' ? [`${n}1`, `${n}2`] : [`${n}1`, `${n}2`, `${n}4`];
+    // Hauptkontakte (Schütz) nach EN 60947: 1-2, 3-4, 5-6 – Hilfskontakte mit Ordnungsziffer: 13-14, 21-22 …
+    let mainN = 0, auxN = 0;
+    list.forEach((c) => {
+      const t = c.part.type;
+      let labels;
+      if (t === 'main3') labels = ['1', '2', '3', '4', '5', '6'];
+      else if (t === 'main' || t === 'breaker') { const a = mainN * 2 + 1; mainN++; labels = [String(a), String(a + 1)]; }
+      else {
+        const n = ++auxN;
+        labels = c.kind === 'no' ? [`${n}3`, `${n}4`] : c.kind === 'nc' ? [`${n}1`, `${n}2`] : [`${n}1`, `${n}2`, `${n}4`];
+      }
       pinLabels.set(c.part.id, labels);
       const coil = coils.get(ref);
       if (coil) {
         xref.set(c.part.id, coil.loc);
         if (!mirror.has(coil.part.id)) mirror.set(coil.part.id, []);
-        mirror.get(coil.part.id).push({ label: labels.join('-'), loc: c.loc, kind: c.kind, part: c.part });
+        if (t === 'main3') for (const l of ['1-2', '3-4', '5-6']) mirror.get(coil.part.id).push({ label: l, loc: c.loc, kind: c.kind, part: c.part, main: true });
+        else mirror.get(coil.part.id).push({ label: labels.join('-'), loc: c.loc, kind: c.kind, part: c.part, main: t === 'main' });
       }
     });
   }
@@ -282,7 +291,11 @@ export function analyze(sheets) {
     pinLabels.set(part.id, partPins(part).map((pin, i) => part.pl[i] || auto[i] || ''));
   }
   // Kontaktspiegel mit den tatsächlichen Nummern
-  for (const [, list] of mirror) for (const e of list) if (e.part) e.label = (pinLabels.get(e.part.id) || []).filter(Boolean).join('-');
+  for (const [, list] of mirror) for (const e of list) if (e.part) {
+    const l = (pinLabels.get(e.part.id) || []).filter(Boolean);
+    if (e.part.type === 'main3' && l.length === 6) { const k = ['1-2', '3-4', '5-6'].indexOf(e.label); e.label = k >= 0 ? `${l[k * 2]}-${l[k * 2 + 1]}` : e.label; }
+    else e.label = l.join('-');
+  }
 
   // Prüfung
   const issues = [];
@@ -547,7 +560,7 @@ export function renderSheet(pen, sheets, idx, A, meta = {}, opt = {}) {
     if (m) {
       let y = box.y1 + 4 + (vert ? 4 : 0);
       const x = vert ? box.x0 - 1.8 - 18 : box.x0;
-      for (const e of m) {
+      for (const e of [...m].sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0))) {
         pen.text(x, y, `${e.kind === 'no' ? '⊸' : e.kind === 'nc' ? '⊷' : '⇋'} ${e.label}  /${e.loc}`, 2.2, 'left', '#4b4b55');
         y += 2.8;
       }
