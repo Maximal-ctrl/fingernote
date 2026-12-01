@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { toast, dialog, menu, popover, closePopover, prompt, progress, segmented, toggle, confirm } from './ui.js';
 import { renderPageToCanvas, pageRegion } from './ink.js';
 import { templatePicker, paperPicker, PALETTE, field, colorRow } from './pickers.js';
+import { SHAPE_KINDS, shapeFromBox } from './shapes.js';
 import * as store from './store.js';
 import { exportPdf, exportPageImage, importPdfPages } from './pdfio.js';
 
@@ -37,7 +38,8 @@ export function showHelp() {
     ['Zwei Finger tippen', 'Rückgängig'],
     ['Drei Finger tippen', 'Wiederholen'],
     ['Zwei Finger ziehen / spreizen', 'Bewegen und zoomen (rastet bei Seitenbreite ein)'],
-    ['Zeichnen und kurz halten', 'Saubere Form: Linie, Kreis, Rechteck, Dreieck …'],
+    ['Zeichnen und 2 s halten', 'Gerade Linie bzw. sauberes Viereck (Haltezeit in den Einstellungen)'],
+    ['Formen-Werkzeug', 'Kreis, Dreieck, Sechseck, Stern, Pfeil … auswählen und aufziehen'],
     ['Mit dem Stift wegkritzeln', 'Löscht die Schrift darunter'],
     ['Textmarker halten', 'Gerade Markierung'],
     ['Lernband antippen', 'Aufdecken / wieder abdecken'],
@@ -323,9 +325,21 @@ export class EditorUI {
           this.iconButton('star', 'Als Lieblingsstift speichern', (b) => this.presetMenu(b)));
         break;
       }
-      case 'shape':
-        box.append(hint('Form zeichnen – wird automatisch geglättet'), sep(), this.widthButtons('pen'), sep(), this.colorButtons('pen'));
+      case 'shape': {
+        const sh = ts.shape || (ts.shape = { kind: 'auto' });
+        const cur = SHAPE_KINDS.find(([k]) => k === sh.kind) || SHAPE_KINDS[0];
+        const pick = el('button', { class: 'ctx-btn shape-pick', title: 'Form wählen' }, el('span', { class: 'shape-ic', html: shapeIcon(cur[0]) }), cur[1]);
+        pick.addEventListener('click', () => {
+          const grid = el('div', { class: 'shape-grid' }, SHAPE_KINDS.map(([k, l]) => {
+            const b = el('button', { class: `shape-tile ${k === sh.kind ? 'on' : ''}`, title: l }, el('span', { class: 'shape-ic', html: shapeIcon(k) }), el('span', null, l));
+            b.addEventListener('click', () => { sh.kind = k; save(); closePopover(); this.buildCtx(); });
+            return b;
+          }));
+          popover(pick, el('div', { class: 'pal-pop' }, el('div', { class: 'pal-title' }, 'Form'), grid));
+        });
+        box.append(pick, sep(), hint(sh.kind === 'auto' ? 'Frei zeichnen – wird zur Form' : 'Von Ecke zu Ecke aufziehen'), sep(), this.widthButtons('pen'), sep(), this.colorButtons('pen'));
         break;
+      }
       case 'marker':
         box.append(this.widthButtons('marker'), sep(), this.colorButtons('marker'), sep(),
           this.chip('Gerade Linien', ts.marker.straight, (v) => { ts.marker.straight = v; save(); }));
@@ -467,6 +481,11 @@ export class EditorUI {
       });
       wrap.append(b);
     });
+    if (!onPick) {
+      const pal = el('button', { class: 'csw pal-open', title: 'Alle Farben', 'aria-label': 'Alle Farben' });
+      pal.addEventListener('click', () => this.paletteFor(pal, tool, t.ci));
+      wrap.append(pal);
+    }
     return wrap;
   }
 
@@ -477,20 +496,27 @@ export class EditorUI {
       this.ed.saveToolState();
       this.updateToolDots();
     };
+    const pickRecent = (c) => { pick(c); const r = [c, ...(getSettings().recentColors || []).filter((x) => x !== c)].slice(0, 12); saveSettings({ recentColors: r }); };
     const grid = el('div', { class: 'palette' });
     for (const c of PALETTE) {
-      grid.append(el('button', { class: 'pal-sw', style: { background: c }, 'aria-label': c, onclick: () => { pick(c); closePopover(); } }));
+      grid.append(el('button', { class: `pal-sw ${c === t.colors[i] ? 'on' : ''}`, style: { background: c }, title: c, 'aria-label': c, onclick: () => { pickRecent(c); closePopover(); } }));
     }
+    const recent = getSettings().recentColors || [];
+    const recentRow = recent.length ? el('div', null, el('div', { class: 'pal-sub' }, 'Zuletzt verwendet'),
+      el('div', { class: 'palette' }, recent.map((c) => el('button', { class: 'pal-sw', style: { background: c }, title: c, 'aria-label': c, onclick: () => { pickRecent(c); closePopover(); } })))) : null;
     const custom = el('input', { type: 'color', value: t.colors[i] });
     custom.addEventListener('input', () => pick(custom.value));
+    custom.addEventListener('change', () => pickRecent(custom.value));
+    const hex = el('input', { class: 'inp pal-hex', type: 'text', value: t.colors[i], maxlength: '7', placeholder: '#rrggbb', autocapitalize: 'off' });
+    hex.addEventListener('change', () => { const v = hex.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) { pickRecent(v[0] === '#' ? v : '#' + v); closePopover(); } else toast('Bitte als #rrggbb eingeben'); });
     const dropper = el('button', { class: 'ctx-btn pal-drop', html: `${icon('dropper')}<span>Pipette</span>` });
     dropper.addEventListener('click', () => {
       closePopover();
       this.ed.startDropper((c) => { pick(c); this.buildCtx(); toast('Farbe übernommen'); });
     });
     popover(anchor, el('div', { class: 'pal-pop' },
-      el('div', { class: 'pal-title' }, 'Farbe für dieses Feld'), grid,
-      el('div', { class: 'pal-row' }, dropper, el('label', { class: 'pal-custom' }, el('span', null, 'Eigene'), custom))), { onClose: () => this.buildCtx() });
+      el('div', { class: 'pal-title' }, 'Farbe wählen'), grid, recentRow,
+      el('div', { class: 'pal-row' }, dropper, hex, el('label', { class: 'pal-custom' }, el('span', null, 'Eigene'), custom))), { onClose: () => this.buildCtx() });
   }
 
   updateUndo() {
@@ -909,4 +935,14 @@ function nearestSize(s) {
 function fmtW(v, tool) {
   if (tool === 'eraser') return Math.round(v) + ' px';
   return (Math.round(v * 0.21 * 10) / 10).toLocaleString('de-DE') + ' mm';
+}
+
+/** Kleines Vorschaubild einer Form (SVG). */
+function shapeIcon(kind) {
+  if (kind === 'auto') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16c2-6 5-9 8-9s4 4 8 2"/><path d="M15 17l2 2 4-4"/></svg>';
+  const p = shapeFromBox(kind, [4, 4], [20, 20]);
+  if (!p) return '';
+  const pts = [];
+  for (let i = 0; i < p.length; i += 3) pts.push(`${p[i].toFixed(1)},${p[i + 1].toFixed(1)}`);
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="${pts.join(' ')}"/></svg>`;
 }

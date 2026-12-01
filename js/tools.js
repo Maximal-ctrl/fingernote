@@ -1,7 +1,7 @@
 // Werkzeug-Aktionen: jede Berührung erzeugt eine Aktion mit move/end/cancel/drawLive.
 import { uid, round2, getSettings } from './util.js';
 import { MM, drawStroke, drawText, strokeHit, geom, textAt, checkboxAt, pointInPoly, textHeight, getImage } from './ink.js';
-import { recognize } from './shapes.js';
+import { recognize, shapeFromBox } from './shapes.js';
 
 // ---------------------------------------------------------------- Stift, Textmarker, Formen, Lernband
 class InkAction {
@@ -26,6 +26,16 @@ class InkAction {
     this.x0 = pt.sx; this.y0 = pt.sy;
     this.travel = 0;
     this.anchor = { x: pt.sx, y: pt.sy };
+    // Formen-Werkzeug mit fester Form: von Ecke zu Ecke aufziehen
+    const sk = toolName === 'shape' && ts.shape && ts.shape.kind;
+    if (sk && sk !== 'auto') {
+      this.boxKind = sk;
+      const { x, y } = ed.toPage(this.L, pt.sx, pt.sy);
+      this.boxA = [x, y];
+      this.stroke.pts = [round2(x), round2(y), 0.5];
+      this.stroke.sh = true;
+      return;
+    }
     this.add(pt);
     this.armHold();
   }
@@ -73,12 +83,14 @@ class InkAction {
     const st = getSettings();
     if (this.tool === 'tape' || this.stroke.t === 'rainbow') return;
     if (!st.holdShape && this.tool !== 'shape') return;
-    this.holdT = setTimeout(() => this.snapShape(), 520);
+    // Stift halten → gerade Linie / Viereck (Haltezeit einstellbar, Standard 2 s); Formen-Werkzeug reagiert schneller
+    const ms = this.tool === 'shape' ? 500 : Math.round((st.holdTime || 2) * 1000);
+    this.holdT = setTimeout(() => this.snapShape(), ms);
   }
 
   snapShape() {
     if (this.dead || this.shaped || this.straight) return;
-    const r = recognize(this.stroke.pts, { lineOnly: this.tool === 'marker' });
+    const r = recognize(this.stroke.pts, { lineOnly: this.tool === 'marker', lineRect: this.tool !== 'shape' });
     if (!r) return;
     this.stroke.pts = r.pts;
     this.stroke.sh = true;
@@ -88,6 +100,21 @@ class InkAction {
 
   move(list) {
     if (this.dead) return;
+    if (this.boxKind) {
+      const pt = list[list.length - 1];
+      this.travel = Math.max(this.travel, Math.hypot(pt.sx - this.x0, pt.sy - this.y0));
+      let { x, y } = this.ed.toPage(this.L, pt.sx, pt.sy);
+      // Linie/Pfeil: rastet im 15°-Raster ein
+      if (this.boxKind === 'line' || this.boxKind === 'arrow') {
+        const dx = x - this.boxA[0], dy = y - this.boxA[1], L = Math.hypot(dx, dy);
+        const ang = Math.atan2(dy, dx), sn = Math.round(ang / (Math.PI / 12)) * (Math.PI / 12);
+        if (Math.abs(ang - sn) < 0.05) { x = this.boxA[0] + Math.cos(sn) * L; y = this.boxA[1] + Math.sin(sn) * L; }
+      }
+      const pts = shapeFromBox(this.boxKind, this.boxA, [x, y]);
+      if (pts) this.stroke.pts = pts;
+      this.ed.requestLive();
+      return;
+    }
     for (const pt of list) {
       this.travel = Math.max(this.travel, Math.hypot(pt.sx - this.x0, pt.sy - this.y0));
       if (this.shaped) {
@@ -118,6 +145,10 @@ class InkAction {
       const { x, y } = ed.toPage(this.L, pt.sx, pt.sy);
       if (ed.tapContent(this.L, x, y)) return;
       if (this.tool === 'tape' || this.tool === 'marker') return;
+    }
+    if (this.boxKind) {
+      if (this.stroke.pts.length >= 6 && this.travel > 6) ed.addStroke(this.page, this.stroke);
+      return;
     }
     if (this.tool === 'shape' && !this.shaped) {
       const r = recognize(this.stroke.pts);

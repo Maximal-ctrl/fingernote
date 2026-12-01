@@ -310,8 +310,10 @@ function installSymbols() {
     i_twoway: { name: 'Wechselschalter', cat: I, prefix: 'S', val: '', pins: c0, ops: sw([['l', 1.1, -1.1, 5, -5], ['l', 5, -5, 6.2, -3.8], ['l', -1.1, 1.1, -5, 5], ['l', -5, 5, -6.2, 3.8]]) },
     // Kreuzschalter (EN 60617-11): vier Schaltarme, Fahnen spiegelbildlich zur senkrechten Achse (Wechselschalter + Spiegelbild)
     i_cross: { name: 'Kreuzschalter', cat: I, prefix: 'S', val: '', pins: c0, ops: sw([['l', 1.1, -1.1, 5, -5], ['l', 5, -5, 6.2, -3.8], ['l', -1.1, 1.1, -5, 5], ['l', -5, 5, -6.2, 3.8], ['l', -1.1, -1.1, -5, -5], ['l', -5, -5, -6.2, -3.8], ['l', 1.1, 1.1, 5, 5], ['l', 5, 5, 6.2, 3.8]]) },
-    i_button: { name: 'Taster', cat: I, prefix: 'S', val: '', pins: c0, ops: [['c', 0, 0, 2.2, 'w'], ['c', 0, 0, 0.8, true]] },
-    i_dimmer: { name: 'Dimmer', cat: I, prefix: 'S', val: '', pins: c0, ops: sw([['l', 1.1, -1.1, 5, -5], ['l', 5, -5, 6.2, -3.8], ...arrow(-3, 3, 3, -3, 1.2)]) },
+    // Taster (EN 60617-11): zwei konzentrische Kreise
+    i_button: { name: 'Taster', cat: I, prefix: 'S', val: '', pins: c0, ops: [['c', 0, 0, 2.2, 'w'], ['c', 0, 0, 1.25, false]] },
+    // Dimmer (EN 60617-11): Schaltarm mit Keil (Stellbereich)
+    i_dimmer: { name: 'Dimmer', cat: I, prefix: 'S', val: '', pins: c0, ops: sw([['l', 1.1, -1.1, 5, -5], ['p', [0.6, -1.9, 4.6, -1.9, 4.6, -3.9], true, true]]) },
     i_motion: { name: 'Bewegungsmelder', cat: I, prefix: 'B', val: '', pins: c0, ops: [['a', 0, 0, 3.5, 180, 360], ['l', -3.5, 0, 3.5, 0], ['a', 0, 0, 5.5, 210, 330]] },
     i_lamp: { name: 'Leuchte (Decke)', cat: I, prefix: 'E', val: '', pins: c0, ops: [['c', 0, 0, 3.5, 'w'], ['l', -2.5, -2.5, 2.5, 2.5], ['l', -2.5, 2.5, 2.5, -2.5]] },
     i_wall: { name: 'Wandleuchte', cat: I, prefix: 'E', val: '', pins: c0, ops: [['c', 0, 0, 3.5, 'w'], ['l', -2.5, -2.5, 2.5, 2.5], ['l', -2.5, 2.5, 2.5, -2.5], ['l', -4.5, 4, 4.5, 4]] },

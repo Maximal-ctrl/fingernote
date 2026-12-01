@@ -1,6 +1,6 @@
 // Kleine Hilfsfunktionen, die überall gebraucht werden.
 
-export const APP_VERSION = '2.35';
+export const APP_VERSION = '2.36';
 
 export function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -81,7 +81,9 @@ const DEFAULTS = {
   theme: 'system',          // system | light | dark
   finger: 'auto',           // auto | draw | pan
   pencilSeen: false,
-  holdShape: true,          // Zeichnen & halten -> saubere Form
+  holdShape: true,          // Zeichnen & halten -> gerade Linie / Viereck
+  holdTime: 2,              // Haltezeit in Sekunden
+  recentColors: [],         // zuletzt gewählte Farben
   tapUndo: true,            // 2-Finger-Tippen = Rückgängig, 3 = Wiederholen
   sort: 'updated',          // updated | name
   lastBackup: 0,

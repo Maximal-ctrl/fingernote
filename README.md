@@ -33,6 +33,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   **Kabelkanal** 25–80 mm, Geräte in echten Maßen (Maßstab 1:2/1:5/1:10), die auf der Hutschiene einrasten und
   sich lückenlos an Nachbarn anreihen: LS, FI, Schütze, Motorschutz, Netzteile, Klemmen, LOGO!, S7-1200/1500,
   ET 200SP, Raspberry Pi, Relaisplatine, Endhalter, Türbauteile … – **eigene Geräte** mit Breite/Höhe selbst anlegen
+  **3D-Ansicht** des Schaltschranks: Gehäuse, Montageplatte, Hutschienen, Kanäle und Geräte in echten Maßen mit
+  Verdrahtung – drehen, zoomen, Isometrie/Vorne/Oben/Seite, Kanaldeckel und Tür ein-/ausblenden
 - **Installationsplan** (neue Buchart): Wände, Türen, Fenster, Installationssymbole nach DIN EN 60617-11
   (Steckdosen, Aus-/Serien-/Wechsel-/Kreuzschalter, Leuchten, Verteiler, Rauchmelder, LAN/TV/TAE …),
   Leitungen mit Aderzahl und Bezeichnung (z. B. NYM-J 3×1,5), Maßstab im Schriftfeld
@@ -43,7 +45,9 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   .goodnotes-Dateien (enthaltene PDFs/Bilder)
 - **Bilder** einfügen, **sperren**, **vor oder hinter den Text** legen
 - Stift (druckempfindlich), Fineliner, Regenbogen, **Lieblingsstifte**, **Pipette**
-- Textmarker unter der Schrift, Formerkennung durch Halten, **Wegkritzeln zum Löschen**
+- Textmarker unter der Schrift, **Stift 2 s halten → gerade Linie / Viereck** (Haltezeit einstellbar),
+  **Formen-Werkzeug** mit Kreis, Ellipse, Dreieck, Raute, Fünf-/Sechseck, Stern, Pfeil, **Wegkritzeln zum Löschen**
+- **Große Farbpalette** (über 100 Farben, zuletzt verwendet, Hex-Eingabe, Pipette)
 - Radierer (ganz/teilweise/nur Textmarker, springt auf Wunsch zum Stift zurück)
 - Lasso mit Filter (Schrift/Text/Bilder), Text mit Markdown und Checklisten, Lernband, Lineal, Laserpointer
 - **Kariert/Punktiert: 2 Kästchen = 1 cm**, **Lineal mit cm-Skala**, die beim Zoomen zur Seite passt;

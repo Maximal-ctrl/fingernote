@@ -454,18 +454,34 @@ export class Library {
       tplBox.replaceChildren(field(o.mode === 'canvas' ? 'Muster' : 'Vorlage', tpl), field('Papier', paperPicker(o.paper, (v) => { o.paper = v; tpl.setPaper(v); })));
       fmtField.hidden = o.mode !== 'pages';
     };
-    const modeCard = (k, ic, title, sub) => {
-      const b = el('button', { class: `mode-card ${o.mode === k ? 'on' : ''}`, type: 'button' },
+    const ELEC = ['schematic', 'install', 'cabinet'];
+    const modeCard = (k, ic, title, sub, cls = '') => {
+      const b = el('button', { class: `mode-card ${cls} ${o.mode === k ? 'on' : ''}`, type: 'button', dataset: { mode: k } },
         el('span', { class: 'mode-ic', html: icon(ic) }), el('b', null, title), el('small', null, sub));
-      b.addEventListener('click', () => { o.mode = k; modes.querySelectorAll('.mode-card').forEach((x) => x.classList.toggle('on', x === b)); drawTpl(); });
+      b.addEventListener('click', () => { o.mode = k; syncModes(); drawTpl(); });
       return b;
     };
-    const modes = el('div', { class: 'mode-cards' },
+    // Elektrotechnik: alle Pläne gesammelt in einem „Ordner“
+    const elecCard = el('button', { class: 'mode-card elec', type: 'button' },
+      el('span', { class: 'mode-ic', html: icon('circuit') }), el('b', null, 'Elektrotechnik ›'), el('small', null, 'Stromlaufplan, Installationsplan, Schaltschrank-Aufbauplan'));
+    elecCard.addEventListener('click', () => { if (!ELEC.includes(o.mode)) o.mode = getSettings().lastElec || 'schematic'; syncModes(); drawTpl(); });
+    const elecSub = el('div', { class: 'mode-sub' },
+      el('div', { class: 'mode-sub-h' }, 'Elektrotechnik'),
+      el('div', { class: 'mode-cards sub' },
+        modeCard('schematic', 'circuit', 'Stromlaufplan', 'Nach DIN EN 60617 – BMK, Kontaktspiegel, SPS, Stückliste', 'small'),
+        modeCard('install', 'layout', 'Installationsplan', 'Grundriss mit Steckdosen, Schaltern, Leuchten & Leitungen', 'small'),
+        modeCard('cabinet', 'cabinet', 'Schaltschrank-Aufbauplan', 'Montageplatte, Hutschienen, Kanäle, Geräte – mit 3D-Ansicht', 'small')));
+    const modes = el('div', null, el('div', { class: 'mode-cards' },
       modeCard('pages', 'pages', 'Buch mit Seiten', 'Wie ein Heft – Seite für Seite, auch PDFs'),
       modeCard('canvas', 'canvas', 'Unendliche Leinwand', 'Grenzenlos in alle Richtungen – für Mindmaps & Skizzen'),
-      modeCard('schematic', 'circuit', 'Stromlaufplan', 'Schaltplan nach IEC 60617 – mit BMK, Kontaktspiegel & Stückliste'),
-      modeCard('install', 'layout', 'Installationsplan', 'Grundriss mit Wänden, Steckdosen, Schaltern, Leuchten & Leitungen'),
-      modeCard('cabinet', 'cabinet', 'Schaltschrank-Aufbauplan', 'Montageplatte, Hutschienen, Kabelkanäle & Geräte im Maßstab'));
+      elecCard), elecSub);
+    function syncModes() {
+      modes.querySelectorAll('.mode-card[data-mode]').forEach((x) => x.classList.toggle('on', x.dataset.mode === o.mode));
+      const isE = ELEC.includes(o.mode);
+      elecCard.classList.toggle('on', isE);
+      elecSub.hidden = !isE;
+    }
+    syncModes();
     const whereBtn = el('button', { class: 'where-btn', type: 'button' });
     const drawWhere = () => { const f = o.parent && this.get(o.parent); whereBtn.innerHTML = icon(f ? 'folder' : 'network') + '<span></span>' + icon('chevronDown'); whereBtn.querySelector('span').textContent = f ? f.name : 'Meine Welt'; };
     whereBtn.addEventListener('click', async () => {
@@ -487,7 +503,7 @@ export class Library {
     });
     if (!r) return;
     const nm = name.value.trim() || `Buch ${new Date().toLocaleDateString('de-DE')}`;
-    saveSettings({ lastNew: { color: o.color, template: o.template, paper: o.paper, format: o.format, mode: o.mode } });
+    saveSettings({ lastNew: { color: o.color, template: o.template, paper: o.paper, format: o.format, mode: o.mode }, ...(ELEC.includes(o.mode) ? { lastElec: o.mode } : {}) });
     const nb = await store.createNotebook({ ...o, name: nm, format: ['schematic', 'install', 'cabinet'].includes(o.mode) ? (o.schSize || 'A4') : o.format, cabScale: o.cabScale || 5 });
     await this.app.openNotebook(nb.id);
   }
@@ -845,7 +861,8 @@ export class Library {
       el('h3', { class: 'set-h' }, 'Schreiben'),
       row('Mit dem Finger zeichnen', segmented([['auto', 'Automatisch'], ['draw', 'Immer'], ['pan', 'Nie']], st.finger, (v) => saveSettings({ finger: v })),
         'Automatisch: Der Finger zeichnet, bis ein Apple Pencil benutzt wird – danach scrollt der Finger.'),
-      row('Zeichnen & halten → Form', toggle(st.holdShape, (v) => saveSettings({ holdShape: v })), 'Kurz halten macht aus einer Skizze eine saubere Linie, einen Kreis oder ein Rechteck.'),
+      row('Zeichnen & halten → gerade', toggle(st.holdShape, (v) => saveSettings({ holdShape: v })), 'Stift am Ende stillhalten macht aus einem Strich eine gerade Linie bzw. ein sauberes Viereck. Andere Formen (Kreis, Dreieck, Sechseck …) gibt es im Formen-Werkzeug.'),
+      row('Haltezeit', segmented([['0.5', '0,5 s'], ['1', '1 s'], ['1.5', '1,5 s'], ['2', '2 s'], ['3', '3 s']], String(st.holdTime || 2), (v) => saveSettings({ holdTime: +v })), 'So lange muss der Stift stillstehen.'),
       row('Wegkritzeln radiert', toggle(st.scribbleErase, (v) => saveSettings({ scribbleErase: v })), 'Mit dem Stift im Zickzack über Schrift fahren löscht sie – ohne Werkzeugwechsel.'),
       row('Radierer springt zurück', toggle(st.eraserBack, (v) => saveSettings({ eraserBack: v })), 'Nach dem Radieren automatisch wieder das vorige Werkzeug.'),
       row('Tipp-Gesten', toggle(st.tapUndo, (v) => saveSettings({ tapUndo: v })), 'Zwei Finger tippen = Rückgängig, drei Finger = Wiederholen.'),

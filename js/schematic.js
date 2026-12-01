@@ -605,7 +605,7 @@ export class SchematicEditor {
       A('lock', 'lock', 'Sperren / Entsperren'),
       A('delete', 'trash', 'Löschen (Entf)'),
       '<span class="tb-sep"></span>',
-      cabm ? null : A('check', 'checkCircle', 'Plan prüfen'),
+      cabm ? A('view3d', 'cube', '3D-Ansicht des Schaltschranks') : A('check', 'checkCircle', 'Plan prüfen'),
     ].filter(Boolean).join('');
   }
 
@@ -982,6 +982,14 @@ export class SchematicEditor {
         break;
       }
       case 'check': this.checkDialog(); break;
+      case 'view3d': {
+        this.saveSoon && this.saveSoon();
+        try {
+          const { openCabinet3D } = await import('./cab3d.js');
+          await openCabinet3D(this.sh, this.nb.cabScale || 5, { title: `${this.nb.name} – 3D` });
+        } catch (e) { console.error(e); toast('3D-Ansicht konnte nicht geöffnet werden (WebGL?)'); }
+        break;
+      }
       case 'undo': this.undo(); break;
       case 'redo': this.redo(); break;
       case 'fit': this.fit(); break;

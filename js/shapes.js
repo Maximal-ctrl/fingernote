@@ -30,7 +30,7 @@ const flat = (list) => {
 };
 
 /** Nimmt Punkte [x,y,p,...] und liefert eine Form {kind, pts} oder null. */
-export function recognize(raw, { lineOnly = false } = {}) {
+export function recognize(raw, { lineOnly = false, lineRect = false } = {}) {
   const pts = [];
   for (let i = 0; i < raw.length; i += 3) pts.push([raw[i], raw[i + 1]]);
   if (pts.length < 2) return null;
@@ -61,6 +61,7 @@ export function recognize(raw, { lineOnly = false } = {}) {
   }
 
   const closed = d < Math.max(0.22 * L, 0.18 * D);
+  if (lineRect && !closed) return null; // beim Halten: nur gerade Linien und Vierecke
   if (!closed) {
     // Offene Polylinie (z. B. Winkel, Pfeilspitze)
     const poly = rdp(pts, 0.06 * D);
@@ -97,6 +98,9 @@ export function recognize(raw, { lineOnly = false } = {}) {
   const nV = poly.length;
   const sharpCorners = nV >= 3 && nV <= 6 && poly.every((p, i) => angleAt(p, poly[(i - 1 + nV) % nV], poly[(i + 1) % nV]) < 140);
 
+  if (lineRect) {
+    if (!(nV === 4 && poly.every((p, i) => angleAt(p, poly[(i - 1 + 4) % 4], poly[(i + 1) % 4]) < 140))) return null;
+  }
   if (sharpCorners && (err > 0.075 || nV === 3)) {
     if (nV === 4) {
       // Rechteck, wenn Kanten fast achsparallel sind
@@ -126,4 +130,43 @@ export function recognize(raw, { lineOnly = false } = {}) {
     return { kind: rx === ry ? 'circle' : 'ellipse', pts: flat(out) };
   }
   return null;
+}
+
+/** Formen aus dem Formen-Werkzeug: von Punkt a nach b aufziehen (Begrenzungsrahmen). */
+export const SHAPE_KINDS = [
+  ['auto', 'Erkennen'], ['line', 'Linie'], ['arrow', 'Pfeil'], ['rect', 'Rechteck'], ['circle', 'Kreis'], ['ellipse', 'Ellipse'],
+  ['triangle', 'Dreieck'], ['rtriangle', 'Rechtwinkl. Dreieck'], ['diamond', 'Raute'], ['pentagon', 'Fünfeck'], ['hexagon', 'Sechseck'], ['star', 'Stern'],
+];
+export function shapeFromBox(kind, a, b) {
+  const [ax, ay] = a, [bx, by] = b;
+  const x0 = Math.min(ax, bx), y0 = Math.min(ay, by), x1 = Math.max(ax, bx), y1 = Math.max(ay, by);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, w = x1 - x0, h = y1 - y0;
+  const reg = (n, rot = -90, inner = 0) => {
+    const out = [];
+    const N = inner ? n * 2 : n;
+    for (let i = 0; i <= N; i++) {
+      const ang = ((rot + (360 / N) * i) * Math.PI) / 180;
+      const r = inner && i % 2 ? inner : 1;
+      out.push([cx + Math.cos(ang) * (w / 2) * r, cy + Math.sin(ang) * (h / 2) * r]);
+    }
+    return out;
+  };
+  switch (kind) {
+    case 'line': return flat([a, b]);
+    case 'arrow': {
+      const L = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / L, uy = (by - ay) / L, hl = Math.min(28, L * 0.3);
+      const l = [bx - ux * hl - uy * hl * 0.55, by - uy * hl + ux * hl * 0.55], r = [bx - ux * hl + uy * hl * 0.55, by - uy * hl - ux * hl * 0.55];
+      return flat([a, b, l, b, r]);
+    }
+    case 'rect': return flat([[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]);
+    case 'circle': { const r = Math.max(w, h) / 2; const out = []; for (let i = 0; i <= 72; i++) { const t = (i / 72) * Math.PI * 2; out.push([cx + Math.cos(t) * r, cy + Math.sin(t) * r]); } return flat(out); }
+    case 'ellipse': { const out = []; for (let i = 0; i <= 72; i++) { const t = (i / 72) * Math.PI * 2; out.push([cx + Math.cos(t) * w / 2, cy + Math.sin(t) * h / 2]); } return flat(out); }
+    case 'triangle': return flat([[cx, y0], [x1, y1], [x0, y1], [cx, y0]]);
+    case 'rtriangle': return flat([[x0, y0], [x1, y1], [x0, y1], [x0, y0]]);
+    case 'diamond': return flat([[cx, y0], [x1, cy], [cx, y1], [x0, cy], [cx, y0]]);
+    case 'pentagon': return flat(reg(5));
+    case 'hexagon': return flat(reg(6, 0));
+    case 'star': return flat(reg(5, -90, 0.42));
+    default: return null;
+  }
 }

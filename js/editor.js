@@ -12,7 +12,8 @@ const GAP = 36;
 const MAX_S = 8;
 
 export const DEFAULT_TOOLS = {
-  pen: { type: 'pen', colors: ['#1d1d1f', '#1f5eff', '#e5383b', '#139a52', '#8b3dff', '#f08c00'], ci: 0, widths: [1.6, 2.8, 5], wi: 1 },
+  pen: { type: 'pen', colors: ['#1d1d1f', '#1f5eff', '#e5383b', '#139a52', '#8b3dff', '#f08c00', '#8b4513', '#e6c619'], ci: 0, widths: [1.6, 2.8, 5], wi: 1 },
+  shape: { kind: 'auto', fill: false },
   marker: { colors: ['#ffe14d', '#7ee08a', '#7cc4ff', '#ff94c6', '#ffb35c'], ci: 0, widths: [12, 20, 32], wi: 1, straight: false },
   eraser: { mode: 'stroke', markerOnly: false, sizes: [8, 18, 36], si: 1 },
   tape: { colors: ['#f6c945', '#8fd3c7', '#b9a6f5', '#f4a3a3'], ci: 0, widths: [22, 34, 50], wi: 1 },
@@ -82,6 +83,9 @@ export class Editor {
     const saved = getSettings().tools || {};
     const out = JSON.parse(JSON.stringify(DEFAULT_TOOLS));
     for (const k of Object.keys(out)) if (saved[k]) Object.assign(out[k], saved[k]);
+    // ältere Einstellungen hatten nur 6 Stiftfarben → auf 8 ergänzen
+    const dp = DEFAULT_TOOLS.pen.colors;
+    if (out.pen.colors.length < dp.length) out.pen.colors = [...out.pen.colors, ...dp.slice(out.pen.colors.length)];
     return out;
   }
   saveToolState() { saveSettings({ tools: this.toolState }); }
