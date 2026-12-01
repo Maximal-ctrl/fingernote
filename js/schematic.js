@@ -373,6 +373,21 @@ function drawWall(pen, w, isSel, fillInfo) {
 function renderSheetWallsOnly(pen, w) { drawWall(pen, w, true); }
 
 /** Aufbauplan: Bemaßung der Montageplatte, Gehäusemaß und Geräteliste neben der Platte. */
+/** Bohrung/Ausschnitt eines Anbaugeräts (mm) – für Bohrplan und Bohrliste */
+export function holeOf(type) {
+  if (/^cab_door_(btn|btn_red|lamp|sel|key|pot|buzzer|estop)$/.test(type)) return { d: 22.3, txt: 'Ø 22,3' };
+  if (type === 'cab_gland_m20') return { d: 20.5, txt: 'Ø 20,5 (M20)' };
+  if (type === 'cab_gland_m25') return { d: 25.5, txt: 'Ø 25,5 (M25)' };
+  if (type === 'cab_gland_m32') return { d: 32.5, txt: 'Ø 32,5 (M32)' };
+  if (type === 'cab_m12') return { d: 16.2, txt: 'Ø 16,2 (M16)' };
+  if (type === 'cab_door_tower') return { d: 22.3, txt: 'Ø 22,3 (Sockel)' };
+  if (type === 'cab_fan' || type === 'cab_fan_out') return { w: 125, h: 125, txt: '□ 125 × 125' };
+  if (type === 'cab_hmi') return { w: 197, h: 141, txt: '□ 197 × 141' };
+  if (type === 'cab_door_main' || type === 'cab_main_side') return { d: 22.3, txt: 'Ø 22,3 + 4 × Ø 4,3 (lt. Hersteller)' };
+  if (/^cab_(cee|schuko_out|cee_inlet|harting)/.test(type)) return { txt: 'Ausschnitt lt. Hersteller' };
+  return null;
+}
+
 function drawCabExtras(pen, sh, S, cab) {
   const k = cab.k || 0.2;
   const DIM = '#3a5fbf';
@@ -393,6 +408,42 @@ function drawCabExtras(pen, sh, S, cab) {
     const hw = Math.round((W + 50) / 50) * 50, hh = Math.round((H + 50) / 50) * 50;
     const fm = sh.meta && sh.meta.mount && sh.meta.mount !== 'plate';
     pen.text(x0, yd - 4.2, fm ? `${faceName(sh.meta.mount)} ${W} × ${H} mm · Maßstab 1:${Math.round(1 / k)}` : `Montageplatte ${W} × ${H} mm (Gehäuse ${hw} × ${hh} mm) · Maßstab 1:${Math.round(1 / k)}`, 2.6, 'left', DIM, 'alphabetic', true);
+  }
+  // Bohrplan auf Tür/Wänden: Mittelpunkt, Bohrung, Koordinaten ab linker oberer Ecke
+  const holes = [];
+  const face = sh.meta && sh.meta.mount && sh.meta.mount !== 'plate';
+  if (cab.drill && face && plates[0]) {
+    const w = plates[0], x0 = Math.min(w.pts[0], w.pts[2]), y0 = Math.min(w.pts[1], w.pts[3]);
+    const RED = '#d6336c';
+    for (const p of sh.parts) {
+      const hle = holeOf(p.type); if (!hle) continue;
+      const r = hle.d ? (hle.d / 2) * k : 0;
+      const ext = Math.max(r, ((hle.w || 0) / 2) * k) + 1.4;
+      pen.line(p.x - ext, p.y, p.x + ext, p.y, RED); pen.line(p.x, p.y - ext, p.x, p.y + ext, RED);
+      if (hle.d) pen.circle(p.x, p.y, r, null, RED);
+      if (hle.w) pen.poly([p.x - hle.w / 2 * k, p.y - hle.h / 2 * k, p.x + hle.w / 2 * k, p.y - hle.h / 2 * k, p.x + hle.w / 2 * k, p.y + hle.h / 2 * k, p.x - hle.w / 2 * k, p.y + hle.h / 2 * k], true, null, RED, 0.25);
+      const mx = Math.round((p.x - x0) / k), my = Math.round((p.y - y0) / k);
+      holes.push({ p, hle, mx, my });
+      pen.text(p.x + ext * 0.75, p.y - ext * 0.75, `B${holes.length}`, 2.1, 'left', RED, 'alphabetic', true);
+    }
+    pen.text(x0, Math.max(...plates.map((q) => Math.max(q.pts[1], q.pts[3]))) + 4, 'Bohrplan: Maße in mm ab linker oberer Ecke (Außenansicht) – siehe Bohrtabelle', 2.2, 'left', RED);
+  }
+  // Bohrtabelle rechts (unter der Geräteliste)
+  if (holes.length) {
+    const nDev = cab.list ? sh.parts.filter((p) => getSym(p.type)?.kind === 'cab' && p.ref).length : -2;
+    const tx = right + 12, tw = S.w - 10 - tx, rh = 3.2;
+    let ty = 22 + (nDev + 2) * 3.4 + 8;
+    if (tw > 55) {
+      pen.text(tx, ty - 2.5, 'Bohrtabelle (mm)', 2.6, 'left', '#d6336c', 'alphabetic', true);
+      const cols = [0, 8, 22, 33, 44];
+      ['Nr.', 'BMK', 'x', 'y', 'Bohrung / Ausschnitt'].forEach((h, i) => pen.text(tx + cols[i] + 0.8, ty + 2.3, h, 1.9, 'left', '#d6336c', 'alphabetic', true));
+      pen.line(tx, ty + rh, tx + tw, ty + rh, '#d6336c');
+      holes.forEach((q, i) => {
+        const y = ty + rh * (i + 2) - 0.9;
+        if (y > S.h - 42) return;
+        [`B${i + 1}`, q.p.ref || '', String(q.mx), String(q.my), q.hle.txt].forEach((t, j) => pen.text(tx + cols[j] + 0.8, y, t, 1.9, 'left', '#3a3f4b'));
+      });
+    }
   }
   // Geräteliste rechts neben der Platte
   if (!cab.list) return;
@@ -1126,7 +1177,7 @@ export class SchematicEditor {
   // ------------------------------------------------------------ Schaltschrank: Verdrahtung aus dem Stromlaufplan
   sheetOpt(idx) {
     if (this.kind !== 'cabinet') return {};
-    return { cab: { k: this.cabK, list: this.nb.cabList !== false }, cabW: this.cabWiring(idx) };
+    return { cab: { k: this.cabK, list: this.nb.cabList !== false, drill: !!this.nb.cabDrill }, cabW: this.cabWiring(idx) };
   }
 
   cabWiring(idx) {
@@ -2679,6 +2730,19 @@ export class SchematicEditor {
     offerFile(this.csv(rows), `${safeFileName(this.nb.name)} – Netzliste.csv`, 'Netzliste ist fertig');
   }
 
+  exportDrill() {
+    const rows = [['Fläche', 'BMK', 'Gerät', 'X (mm)', 'Y (mm)', 'Bohrung / Ausschnitt']];
+    for (const pg of this.pages) {
+      const sh = pg.sch, m = sh.meta && sh.meta.mount;
+      if (!m || m === 'plate') continue;
+      const w = (sh.walls || []).find((q) => q.kind === 'plate'); if (!w) continue;
+      const x0 = Math.min(w.pts[0], w.pts[2]), y0 = Math.min(w.pts[1], w.pts[3]);
+      for (const p of sh.parts) { const h = holeOf(p.type); if (h) rows.push([faceName(m), p.ref || '', getSym(p.type)?.name || p.type, Math.round((p.x - x0) / this.cabK), Math.round((p.y - y0) / this.cabK), h.txt]); }
+    }
+    if (rows.length === 1) { toast('Keine Geräte auf Tür oder Wänden'); return; }
+    offerFile(this.csv(rows), `${safeFileName(this.nb.name)} – Bohrliste.csv`, 'Bohrliste ist fertig');
+  }
+
   exportTerminals() {
     const A = analyze(this.sheets());
     const pinNet = new Map();
@@ -2707,6 +2771,8 @@ export class SchematicEditor {
         { label: this.nb.cabWires === false ? 'Leitungen einblenden' : 'Leitungen ausblenden', icon: 'wire', run: () => { this.nb.cabWires = this.nb.cabWires === false; this.saveSoon(); this.draw(); } },
         { label: this.nb.cabMono ? 'Leitungen in Aderfarben' : 'Leitungen einfarbig rot', icon: 'wire', run: () => { this.nb.cabMono = !this.nb.cabMono; this.saveSoon(); this.draw(); } },
         { label: this.nb.cabList === false ? 'Geräteliste einblenden' : 'Geräteliste ausblenden', icon: 'list', run: () => { this.nb.cabList = this.nb.cabList === false; this.saveSoon(); this.draw(); } },
+        { label: this.nb.cabDrill ? 'Bohrplan ausblenden' : 'Bohrplan einblenden (Tür/Wände)', icon: 'ruler', run: () => { this.nb.cabDrill = !this.nb.cabDrill; this.saveSoon(); this.draw(); if (this.nb.cabDrill && !(this.sh.meta.mount && this.sh.meta.mount !== 'plate')) toast('Der Bohrplan erscheint auf Tür und Wänden – oben über „Montageplatte ▾“ wechseln.', { ms: 4000 }); } },
+        { label: 'Bohrliste exportieren (CSV)', icon: 'download', run: () => this.exportDrill() },
         { label: '3D-Ansicht', icon: 'cube', run: () => this.action('view3d') },
         { sep: true }] : []),
       { label: 'Schriftfeld bearbeiten …', icon: 'pencil', run: () => this.titleDialog() },

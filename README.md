@@ -73,6 +73,9 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   die Tür; leere Platten bekommen automatisch Kabelkanäle und Hutschienen
 - **Simulation im 3D-Schaltschrank** (Stromlaufplan verknüpft → 3D → „Simulation ▶“): Taster, Not-Halt und Schalter
   an der Tür antippen, Leuchtmelder leuchten in ihrer Farbe, angezogene Schütze/Relais zeigen eine grüne Anzeige
+- **Bohrplan & Bohrliste** für Tür und Wände (Mehr → Bohrplan einblenden): Mittelpunkte, Bohrungen (Ø 22,3 für
+  Befehlsgeräte, M20/M25/M32 für Verschraubungen), Ausschnitte (Lüfter, HMI), nummeriert mit Bohrtabelle;
+  „Bohrliste exportieren“ als CSV für die Werkstatt
 - **Bauteile direkt in 3D setzen**: im Schaltschrank auf Montageplatte, Tür und alle Wände (innen/außen),
   in der Anlage auf den Hallenboden – antippen zum Drehen, Ändern oder Löschen
 - **FUP-Sprache erweitert**: NAND, NOR, Merker setzen/lesen, Kommentare, Rückwärts- und Vor-/Rückwärtszähler,
