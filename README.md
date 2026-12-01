@@ -17,6 +17,7 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
 - **Papiervorlagen:** Blanko, Liniert, Kariert, Punktiert, Cornell, Notenpapier, **Liniert/Kariert mit Rand**
   (Schulheft), **Millimeterpapier**, **Isometrisch**, **Aufgabenliste**, **Wochenplaner**; Papier Weiß, Creme, Grau,
   Grün, Blau, Dunkel
+- **Tabelle einfügen** (⋯ → Tabelle einfügen): Zeilen, Spalten, Zellengröße – als Linien genau auf dem Karo
 - **Audioaufnahmen** im Buch (⋯ → Audioaufnahme starten): während der Aufnahme weiterschreiben; unter „Aufnahmen“
   abspielen, umbenennen, zur Seite springen, sichern/teilen, löschen – auch im Backup und in der OneDrive-Sicherung
 - **Schaltzeichen im Notizbuch:** Menü „⋯ → Schaltzeichen einfügen“ – alle Symbole des Stromlaufplans und die

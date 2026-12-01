@@ -831,6 +831,7 @@ export class EditorUI {
       { sep: true },
       { label: 'Bild einfügen', icon: 'image', run: () => this.pickImage() },
       { label: 'Schaltzeichen einfügen …', icon: 'network', run: () => this.symbolDialog() },
+      { label: 'Tabelle einfügen …', icon: 'grid', run: () => this.tableDialog() },
       { label: this.recording ? 'Aufnahme stoppen' : 'Audioaufnahme starten', icon: 'clock', run: async () => { const A = await import('./audio.js'); if (A.isRecording()) await A.stopRecording(); else await A.startRecording(ed); this.recording = A.isRecording(); } },
       { label: `Aufnahmen${(ed.nb.audio || []).length ? ` (${ed.nb.audio.length})` : ''} …`, icon: 'list', run: async () => { const A = await import('./audio.js'); await A.audioDialog(ed); this.recording = A.isRecording(); } },
       { label: ed.infinite ? 'PDF auf die Leinwand legen' : 'PDF-Seiten einfügen', icon: 'pdf', run: () => this.importPdf() },
@@ -841,6 +842,27 @@ export class EditorUI {
       { label: ed.infinite ? 'Alles zeigen' : 'Auf Seitenbreite zoomen', icon: 'fit', run: () => { ed.fit(); this.updateZoomIndicator(); } },
       { label: 'Gesten & Tipps', icon: 'info', run: () => showHelp() });
     menu(btn, items);
+  }
+
+  /** Tabelle als Linien (auf dem 5-mm-Raster) einfügen */
+  async tableDialog() {
+    const st = getSettings().table || { r: 5, c: 4, w: 30, h: 10, head: true };
+    const num = (v, min, max) => el('input', { class: 'inp', type: 'number', min: String(min), max: String(max), value: String(v) });
+    const R = num(st.r, 1, 40), C = num(st.c, 1, 12), Wd = num(st.w, 10, 100), Ht = num(st.h, 5, 40);
+    const head = el('input', { type: 'checkbox', class: 'switch' }); head.checked = st.head !== false;
+    const body = el('div', { class: 'form-grid' }, field('Zeilen', R), field('Spalten', C), field('Zellenbreite (mm)', Wd, 'Vielfaches von 5 passt genau aufs Karo'), field('Zeilenhöhe (mm)', Ht),
+      el('label', { class: 'sx-row' }, head, el('span', null, 'Kopfzeile hervorheben (doppelte Linie)')));
+    const ok = await dialog({ title: 'Tabelle einfügen', body, buttons: [{ label: 'Abbrechen', value: null }, { label: 'Einfügen', value: true, primary: true }] });
+    if (!ok) return;
+    const r = Math.max(1, Math.min(40, parseInt(R.value, 10) || 5)), c = Math.max(1, Math.min(12, parseInt(C.value, 10) || 4));
+    const w = Math.max(10, Math.min(100, Math.round((parseFloat(Wd.value) || 30) / 5) * 5)), h = Math.max(5, Math.min(40, Math.round((parseFloat(Ht.value) || 10) / 5) * 5));
+    saveSettings({ table: { r, c, w, h, head: head.checked } });
+    const x0 = -Math.round((c * w) / 2 / 5) * 5, y0 = -Math.round((r * h) / 2 / 5) * 5;
+    const ops = [];
+    for (let i = 0; i <= r; i++) ops.push(['l', x0, y0 + i * h, x0 + c * w, y0 + i * h]);
+    for (let j = 0; j <= c; j++) ops.push(['l', x0 + j * w, y0, x0 + j * w, y0 + r * h]);
+    if (head.checked && r > 1) ops.push(['l', x0, y0 + h + 1, x0 + c * w, y0 + h + 1]);
+    this.ed.insertSymbol({ name: `Tabelle ${r} × ${c}`, ops }, 1);
   }
 
   /** Schaltzeichen-Auswahl: eingebaute Symbole + erweiterte Bibliothek (> 8000) */
