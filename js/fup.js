@@ -1,6 +1,6 @@
 // FUP – Funktionsplan (Funktionsbausteinsprache, wie bei LOGO!/TIA) für den Anlagenplan.
-// Bausteine: Eingang, Ausgang, UND, ODER, NICHT, XOR, SR (Setzen dominant), RS (Rücksetzen dominant),
-// steigende Flanke, Einschaltverzögerung (TON), Ausschaltverzögerung (TOF), Zähler (CTU), Taktgeber, Konstante.
+// Bausteine: Ein-/Ausgang, UND, ODER, NICHT, XOR, NAND, NOR, SR, RS, Flanken, TON/TOF/TP/TONR, Treppenlicht, Takt, Blinker,
+// Zähler CTU/CTD/CTUD, Merker, Kommentar, Konstante. Dazu: Programmprüfung und Ausgabe als Strukturierter Text (ST).
 // Daten: { blocks: [{id, type, x, y, p: {...}}], links: [{id, from, to, port}] }  (port = Eingangsnummer am Ziel)
 import { el, uid } from './util.js';
 import { toast, dialog } from './ui.js';
@@ -14,6 +14,11 @@ export const BLOCKS = {
   or: { name: 'ODER', sym: '≥1', ins: 2, var: true, cat: 'Logik', color: '#1f5eff' },
   not: { name: 'NICHT', sym: '1', inv: true, ins: 1, cat: 'Logik', color: '#1f5eff' },
   xor: { name: 'XOR', sym: '=1', ins: 2, cat: 'Logik', color: '#1f5eff' },
+  nand: { name: 'NAND', sym: '&', inv: true, ins: 2, var: true, cat: 'Logik', color: '#1f5eff' },
+  nor: { name: 'NOR', sym: '≥1', inv: true, ins: 2, var: true, cat: 'Logik', color: '#1f5eff' },
+  mset: { name: 'Merker setzen', sym: 'M=', ins: 1, outs: 0, param: 'm', str: true, def: 'M1', cat: 'Merker & Kommentar', color: '#be185d' },
+  mget: { name: 'Merker lesen', sym: 'M', ins: 0, param: 'm', str: true, def: 'M1', cat: 'Merker & Kommentar', color: '#be185d' },
+  cmt: { name: 'Kommentar', sym: '✎', ins: 0, outs: 0, param: 'text', str: true, def: 'Kommentar', cat: 'Merker & Kommentar', color: '#a16207' },
   sr: { name: 'Speicher SR', sym: 'SR', ins: 2, labels: ['S', 'R'], cat: 'Speicher & Flanke', color: '#8b3dff' },
   rs: { name: 'Speicher RS', sym: 'RS', ins: 2, labels: ['S', 'R'], cat: 'Speicher & Flanke', color: '#8b3dff' },
   rtrig: { name: 'Flanke steigend', sym: 'P', ins: 1, cat: 'Speicher & Flanke', color: '#8b3dff' },
@@ -23,17 +28,22 @@ export const BLOCKS = {
   tp: { name: 'Impuls', sym: 'TP', ins: 1, param: 't', def: 1, cat: 'Zeiten & Zähler', color: '#0e9488' },
   clk: { name: 'Taktgeber', sym: '⎍', ins: 0, param: 't', def: 1, cat: 'Zeiten & Zähler', color: '#0e9488' },
   ctu: { name: 'Zähler (vorwärts)', sym: 'CTU', ins: 2, labels: ['CU', 'R'], param: 'n', def: 5, cat: 'Zeiten & Zähler', color: '#0e9488' },
+  ctd: { name: 'Zähler (rückwärts)', sym: 'CTD', ins: 2, labels: ['CD', 'LD'], param: 'n', def: 5, cat: 'Zeiten & Zähler', color: '#0e9488' },
+  ctud: { name: 'Vor-/Rückwärtszähler', sym: 'CTUD', ins: 3, labels: ['CU', 'CD', 'R'], param: 'n', def: 5, cat: 'Zeiten & Zähler', color: '#0e9488' },
+  tonr: { name: 'Speichernde Einschaltverz.', sym: 'TONR', ins: 2, labels: ['IN', 'R'], param: 't', def: 5, cat: 'Zeiten & Zähler', color: '#0e9488' },
+  stair: { name: 'Treppenlicht (nachtriggerbar)', sym: 'TL', ins: 1, param: 't', def: 10, cat: 'Zeiten & Zähler', color: '#0e9488' },
+  blink: { name: 'Blinker (mit Freigabe)', sym: 'BL', ins: 1, labels: ['EN'], param: 't', def: 0.5, cat: 'Zeiten & Zähler', color: '#0e9488' },
 };
 
 const insOf = (b) => (BLOCKS[b.type].var ? b.p.n || 2 : BLOCKS[b.type].ins);
 const BW = 132, ROW = 24, HEAD = 26;
-const blockH = (b) => HEAD + Math.max(1, insOf(b)) * ROW + 6;
+const blockH = (b) => HEAD + (b.type === 'cmt' ? Math.max(2, Math.ceil(String(b.p.text || '').length / 17) + 1) : Math.max(1, insOf(b))) * ROW + 6;
 const outPort = (b) => [b.x + BW, b.y + HEAD + (Math.max(1, insOf(b)) * ROW) / 2];
 const inPort = (b, i) => [b.x, b.y + HEAD + ROW * i + ROW / 2];
 
 /** Laufzeit: wertet den Plan zyklisch aus. sig(key) liefert Eingangswerte, Ausgänge landen in out (key → bool). */
 export class FupRuntime {
-  constructor(fup) { this.fup = fup || { blocks: [], links: [] }; this.st = new Map(); this.val = new Map(); this.out = new Map(); }
+  constructor(fup) { this.fup = fup || { blocks: [], links: [] }; this.st = new Map(); this.val = new Map(); this.out = new Map(); this.mark = new Map(); }
   step(dt, sig) {
     const { blocks, links } = this.fup;
     const inputsOf = (b) => { const a = []; for (const l of links) if (l.to === b.id) a[l.port] = l.from; return a; };
@@ -42,7 +52,7 @@ export class FupRuntime {
       for (const b of blocks) {
         const ins = inputsOf(b).map((id) => !!this.val.get(id));
         const n = insOf(b);
-        for (let i = 0; i < n; i++) if (ins[i] === undefined) ins[i] = b.type === 'and';
+        for (let i = 0; i < n; i++) if (ins[i] === undefined) ins[i] = b.type === 'and' || b.type === 'nand';
         const st = this.st.get(b.id) || {};
         let v = false;
         switch (b.type) {
@@ -53,6 +63,11 @@ export class FupRuntime {
           case 'or': v = ins.slice(0, n).some(Boolean); break;
           case 'not': v = !ins[0]; break;
           case 'xor': v = !!ins[0] !== !!ins[1]; break;
+          case 'nand': v = !ins.slice(0, n).every(Boolean); break;
+          case 'nor': v = !ins.slice(0, n).some(Boolean); break;
+          case 'mset': v = ins[0]; this.mark.set(String(b.p.m || '').trim().toUpperCase(), v); break;
+          case 'mget': v = !!this.mark.get(String(b.p.m || '').trim().toUpperCase()); break;
+          case 'cmt': v = false; break;
           case 'sr': if (ins[0]) st.q = true; else if (ins[1]) st.q = false; v = !!st.q; break;
           case 'rs': if (ins[1]) st.q = false; else if (ins[0]) st.q = true; v = !!st.q; break;
           case 'rtrig': v = ins[0] && !st.last; if (pass === 3) st.last = ins[0]; break;
@@ -64,6 +79,15 @@ export class FupRuntime {
           case 'ctu':
             if (pass === 0) { if (ins[1]) st.c = 0; else if (ins[0] && !st.last) st.c = (st.c || 0) + 1; st.last = ins[0]; }
             v = (st.c || 0) >= (b.p.n ?? 5); break;
+          case 'ctd':
+            if (pass === 0) { if (st.c == null) st.c = b.p.n ?? 5; if (ins[1]) st.c = b.p.n ?? 5; else if (ins[0] && !st.last) st.c = Math.max(0, st.c - 1); st.last = ins[0]; }
+            v = (st.c ?? 1) <= 0; break;
+          case 'ctud':
+            if (pass === 0) { if (ins[2]) st.c = 0; else { if (ins[0] && !st.lu) st.c = (st.c || 0) + 1; if (ins[1] && !st.ld) st.c = (st.c || 0) - 1; } st.lu = ins[0]; st.ld = ins[1]; }
+            v = (st.c || 0) >= (b.p.n ?? 5); break;
+          case 'tonr': if (pass === 0) { if (ins[1]) st.t = 0; else if (ins[0]) st.t = (st.t || 0) + dt; } v = !ins[1] && (st.t || 0) >= (b.p.t ?? 5); break;
+          case 'stair': if (pass === 0) { if (ins[0] && !st.last) st.t = 0; st.last = ins[0]; if (st.t != null) st.t += dt; } v = st.t != null && st.t < (b.p.t ?? 10); break;
+          case 'blink': if (pass === 0) st.t = ins[0] ? ((st.t || 0) + dt) % (2 * (b.p.t || 0.5)) : 0; v = ins[0] && st.t < (b.p.t || 0.5); break;
           default: break;
         }
         this.st.set(b.id, st);
@@ -77,7 +101,74 @@ export class FupRuntime {
   }
   /** Ist dieser Aktor durch den FUP gesteuert? */
   controls(key) { return this.fup.blocks.some((b) => b.type === 'out' && b.p.act === key); }
-  counter(id) { return (this.st.get(id) || {}).c || 0; }
+  counter(id) { const st = this.st.get(id) || {}; return st.c ?? 0; }
+  elapsed(id) { return (this.st.get(id) || {}).t || 0; }
+}
+
+/** Programm prüfen: Liste von Hinweisen (leer = in Ordnung) */
+export function checkFup(fup, signals = [], actions = []) {
+  const msgs = [];
+  const name = (b) => `${BLOCKS[b.type].name}${b.p.m ? ' ' + b.p.m : ''}`;
+  const acts = new Map();
+  for (const b of fup.blocks) {
+    const def = BLOCKS[b.type]; if (!def) continue;
+    const n = insOf(b);
+    const con = new Set(fup.links.filter((l) => l.to === b.id).map((l) => l.port));
+    const need = ['ctu', 'ctd', 'tonr'].includes(b.type) ? [0] : b.type === 'ctud' ? (con.has(0) || con.has(1) ? [] : [0]) : [...Array(n).keys()];
+    const miss = need.find((i) => !con.has(i));
+    if (miss != null) msgs.push(`${name(b)}: Eingang ${def.labels ? def.labels[miss] : miss + 1} ist nicht verbunden`);
+    if (b.type === 'in' && !signals.some((s) => s.key === b.p.sig)) msgs.push('Eingang ohne gültiges Signal');
+    if (b.type === 'out') {
+      if (!actions.some((s) => s.key === b.p.act)) msgs.push('Ausgang ohne gültiges Ziel');
+      else if (acts.has(b.p.act)) msgs.push(`Ausgang „${(actions.find((s) => s.key === b.p.act) || {}).label}“ wird mehrfach beschrieben – nur der letzte zählt`);
+      acts.set(b.p.act, true);
+    }
+    if (def.outs !== 0 && !['out', 'mset', 'cmt'].includes(b.type) && !fup.links.some((l) => l.from === b.id)) msgs.push(`${name(b)}: Ausgang wird nicht verwendet`);
+  }
+  const set = new Set(fup.blocks.filter((b) => b.type === 'mset').map((b) => String(b.p.m).toUpperCase()));
+  for (const b of fup.blocks) if (b.type === 'mget' && !set.has(String(b.p.m).toUpperCase())) msgs.push(`Merker ${b.p.m} wird gelesen, aber nirgends gesetzt`);
+  if (!fup.blocks.some((b) => b.type === 'out')) msgs.push('Das Programm hat keinen Ausgang');
+  return [...new Set(msgs)];
+}
+
+/** Programm als Strukturierter Text (IEC 61131-3 ST) – zum Nachlesen und Lernen */
+export function fupToST(fup, signals = [], actions = []) {
+  const id = (s) => String(s || '').replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, 'X_$1') || 'X';
+  const lbl = (list, k) => (list.find((s) => s.key === k) || {}).label || k || '?';
+  const vn = new Map(); let k = 0;
+  for (const b of fup.blocks) vn.set(b.id, b.type === 'in' ? id(lbl(signals, b.p.sig)) : b.type === 'mget' ? id(String(b.p.m).toUpperCase()) : `${b.type.toUpperCase()}_${++k}`);
+  const src = (b, i) => { const l = fup.links.find((q) => q.to === b.id && q.port === i); return l ? vn.get(l.from) + (['ton', 'tof', 'tp', 'tonr', 'stair', 'ctu', 'ctd', 'ctud', 'sr', 'rs', 'rtrig', 'ftrig', 'clk', 'blink'].includes((fup.blocks.find((q) => q.id === l.from) || {}).type) ? '.Q' : '') : (['and', 'nand'].includes(b.type) ? 'TRUE' : 'FALSE'); };
+  const vars = [], body = [];
+  for (const b of fup.blocks) {
+    const v = vn.get(b.id), n = insOf(b), a = [...Array(n)].map((_, i) => src(b, i));
+    switch (b.type) {
+      case 'in': vars.push(`  ${v} AT %I* : BOOL;${b.p.neg ? ' (* negiert *)' : ''}`); break;
+      case 'mget': break;
+      case 'const1': vars.push(`  ${v} : BOOL := TRUE;`); break;
+      case 'and': case 'or': case 'nand': case 'nor': { const op = /and/.test(b.type) ? ' AND ' : ' OR '; const e = a.join(op); vars.push(`  ${v} : BOOL;`); body.push(`${v} := ${b.type[0] === 'n' ? `NOT (${e})` : e};`); break; }
+      case 'xor': vars.push(`  ${v} : BOOL;`); body.push(`${v} := ${a[0]} XOR ${a[1]};`); break;
+      case 'not': vars.push(`  ${v} : BOOL;`); body.push(`${v} := NOT ${a[0]};`); break;
+      case 'sr': vars.push(`  ${v} : SR;`); body.push(`${v}(S1 := ${a[0]}, R := ${a[1]});`); break;
+      case 'rs': vars.push(`  ${v} : RS;`); body.push(`${v}(S := ${a[0]}, R1 := ${a[1]});`); break;
+      case 'rtrig': vars.push(`  ${v} : R_TRIG;`); body.push(`${v}(CLK := ${a[0]});`); break;
+      case 'ftrig': vars.push(`  ${v} : F_TRIG;`); body.push(`${v}(CLK := ${a[0]});`); break;
+      case 'ton': case 'tof': case 'tp': vars.push(`  ${v} : ${b.type.toUpperCase()};`); body.push(`${v}(IN := ${a[0]}, PT := T#${b.p.t}s);`); break;
+      case 'tonr': vars.push(`  ${v} : TONR;`); body.push(`${v}(IN := ${a[0]}, R := ${a[1]}, PT := T#${b.p.t}s);`); break;
+      case 'stair': vars.push(`  ${v} : TP; (* nachtriggerbar *)`); body.push(`${v}(IN := ${a[0]}, PT := T#${b.p.t}s);`); break;
+      case 'clk': vars.push(`  ${v} : BLINK;`); body.push(`${v}(ENABLE := TRUE, TIMELOW := T#${b.p.t}s, TIMEHIGH := T#${b.p.t}s);`); break;
+      case 'blink': vars.push(`  ${v} : BLINK;`); body.push(`${v}(ENABLE := ${a[0]}, TIMELOW := T#${b.p.t}s, TIMEHIGH := T#${b.p.t}s);`); break;
+      case 'ctu': vars.push(`  ${v} : CTU;`); body.push(`${v}(CU := ${a[0]}, R := ${a[1]}, PV := ${b.p.n});`); break;
+      case 'ctd': vars.push(`  ${v} : CTD;`); body.push(`${v}(CD := ${a[0]}, LD := ${a[1]}, PV := ${b.p.n});`); break;
+      case 'ctud': vars.push(`  ${v} : CTUD;`); body.push(`${v}(CU := ${a[0]}, CD := ${a[1]}, R := ${a[2]}, PV := ${b.p.n});`); break;
+      case 'mset': body.push(`${id(String(b.p.m).toUpperCase())} := ${a[0]};`); break;
+      case 'out': body.push(`${id(lbl(actions, b.p.act))} := ${a[0]};`); break;
+      case 'cmt': body.push(`(* ${String(b.p.text || '').replace(/\*\)/g, '')} *)`); break;
+      default: break;
+    }
+  }
+  const marks = [...new Set(fup.blocks.filter((b) => b.type === 'mset' || b.type === 'mget').map((b) => id(String(b.p.m).toUpperCase())))];
+  const outs = [...new Set(fup.blocks.filter((b) => b.type === 'out').map((b) => id(lbl(actions, b.p.act))))];
+  return ['PROGRAM Steuerung', 'VAR', ...vars, ...marks.map((m) => `  ${m} : BOOL; (* Merker *)`), ...outs.map((o) => `  ${o} AT %Q* : BOOL;`), 'END_VAR', '', ...body, '', 'END_PROGRAM'].join('\n');
 }
 
 /**
@@ -111,6 +202,8 @@ export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steueru
         el('button', { class: 'btn', onclick: () => close(null) }, 'Abbrechen'),
         el('div', { class: 'sx-title' }, el('b', null, title), el('span', { class: 'fup-sub' }, 'Bausteine links antippen · von ● (Ausgang) zu ○ (Eingang) ziehen = verbinden · Baustein antippen = Einstellungen')),
         el('button', { class: 'btn', onclick: () => { const s = undo.pop(); if (s) { Object.assign(fup, JSON.parse(s)); sel = null; changed(); } } }, 'Rückgängig'),
+        el('button', { class: 'btn', onclick: () => showCheck() }, 'Prüfen'),
+        el('button', { class: 'btn', onclick: () => showST() }, 'Als Text (ST)'),
         el('button', { class: 'btn primary', onclick: () => close(fup) }, 'Speichern')),
       el('div', { class: 'sx-body' }, pal, el('div', { class: 'sx-center' }, bar, stage)));
     document.body.append(root);
@@ -148,7 +241,12 @@ export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steueru
         rows.push(el('label', { class: 'sx-fld' }, el('span', null, b.type === 'in' ? 'Signal aus der Anlage' : 'Ansteuern'), pick));
         if (b.type === 'in') { neg = el('input', { type: 'checkbox', class: 'switch' }); neg.checked = !!b.p.neg; rows.push(el('label', { class: 'sx-row' }, neg, el('span', null, 'negiert (Öffner-Verhalten)'))); }
       }
-      if (def.param) {
+      if (def.param && def.str) {
+        num = el(def.param === 'text' ? 'textarea' : 'input', { class: 'inp', type: 'text', rows: '3', value: String(b.p[def.param] ?? '') });
+        if (def.param === 'text') num.value = String(b.p.text ?? '');
+        const used = [...new Set(fup.blocks.filter((q) => q.type === 'mset' || q.type === 'mget').map((q) => q.p.m).filter(Boolean))];
+        rows.push(el('label', { class: 'sx-fld' }, el('span', null, def.param === 'm' ? `Merkername (z. B. M1, Störung)${used.length ? ' · vorhanden: ' + used.join(', ') : ''}` : 'Text'), num));
+      } else if (def.param) {
         num = el('input', { class: 'inp', type: 'number', min: '0', step: def.param === 't' ? '0.1' : '1', value: String(b.p[def.param]) });
         rows.push(el('label', { class: 'sx-fld' }, el('span', null, def.param === 't' ? 'Zeit in Sekunden' : 'Sollwert (Anzahl)'), num));
       }
@@ -160,9 +258,18 @@ export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steueru
       push();
       if (pick) { if (b.type === 'in') b.p.sig = pick.value; else b.p.act = pick.value; }
       if (neg) b.p.neg = neg.checked;
-      if (num) b.p[def.param] = Math.max(0, parseFloat(num.value) || 0);
+      if (num) b.p[def.param] = def.str ? (num.value.trim() || def.def) : Math.max(0, parseFloat(num.value) || 0);
       if (nIn) { b.p.n = Math.max(2, Math.min(6, parseInt(nIn.value, 10) || 2)); fup.links = fup.links.filter((l) => l.to !== b.id || l.port < b.p.n); }
       changed();
+    }
+    function showCheck() {
+      const m = checkFup(fup, signals, actions);
+      dialog({ title: m.length ? `${m.length} Hinweis${m.length > 1 ? 'e' : ''}` : 'Programm in Ordnung', body: m.length ? el('ul', { class: 'fup-check' }, m.map((t) => el('li', null, t))) : el('p', null, 'Alle Eingänge sind verbunden, jeder Ausgang hat ein Ziel. ✓') });
+    }
+    function showST() {
+      const txt = fupToST(fup, signals, actions);
+      dialog({ title: 'Strukturierter Text (IEC 61131-3)', wide: true, body: el('pre', { class: 'fup-st' }, txt), buttons: [{ label: 'Kopieren', value: 'copy' }, { label: 'Schließen', value: null, primary: true }] })
+        .then((v) => { if (v === 'copy' && navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast('Kopiert')); });
     }
     function delBlock(id) { push(); fup.blocks = fup.blocks.filter((b) => b.id !== id); fup.links = fup.links.filter((l) => l.from !== id && l.to !== id); sel = null; changed(); }
 
@@ -214,7 +321,9 @@ export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steueru
         const mid = b.y + HEAD + (Math.max(1, insOf(b)) * ROW) / 2 + 3;
         if (b.type === 'in') wrapText(sigLabel(b.p.sig) + (b.p.neg ? ' (negiert)' : ''), b.x + 10, b.y + HEAD + 13, BW - 20);
         else if (b.type === 'out') wrapText(actLabel(b.p.act), b.x + 16, b.y + HEAD + 13, BW - 22);
-        else if (def.param) { ctx.textAlign = 'right'; ctx.fillText(def.param === 't' ? `${String(b.p.t).replace('.', ',')} s` : `n = ${b.p.n}${rt && b.type === 'ctu' ? ` (${rt.counter(b.id)})` : ''}`, b.x + BW - 18, mid); }
+        else if (b.type === 'cmt') wrapText(b.p.text || '', b.x + 10, b.y + HEAD + 13, BW - 20);
+        else if (def.str) { ctx.font = '700 14px -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(b.p.m || '', b.x + BW / 2, mid); }
+        else if (def.param) { ctx.textAlign = 'right'; ctx.fillText(def.param === 't' ? `${String(b.p.t).replace('.', ',')} s${rt && ['ton', 'tonr', 'tp', 'stair'].includes(b.type) && rt.elapsed(b.id) ? ` (${rt.elapsed(b.id).toFixed(1).replace('.', ',')})` : ''}` : `n = ${b.p.n}${rt && /^ct/.test(b.type) ? ` (${rt.counter(b.id)})` : ''}`, b.x + BW - 18, mid); }
         // Eingänge
         for (let i = 0; i < insOf(b); i++) {
           const [px, py] = inPort(b, i);

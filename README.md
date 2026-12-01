@@ -56,6 +56,9 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   neue Anlagenteile **Bohrstation**, **Endlagenschalter**, **induktiver Sensor**; Pult-Taster in 3D drückbar
 - **Bauteile direkt in 3D setzen**: im Schaltschrank auf Montageplatte, Tür und alle Wände (innen/außen),
   in der Anlage auf den Hallenboden – antippen zum Drehen, Ändern oder Löschen
+- **FUP-Sprache erweitert**: NAND, NOR, Merker setzen/lesen, Kommentare, Rückwärts- und Vor-/Rückwärtszähler,
+  speichernde Einschaltverzögerung, Treppenlicht (nachtriggerbar), Blinker; **Prüfen** findet offene Eingänge und
+  doppelte Ausgänge; **Als Text (ST)** zeigt das Programm als Strukturierten Text nach IEC 61131-3
 - **Simulation im Stromlaufplan**: Taster/Schalter antippen, Spulen ziehen an, Selbsthaltung/Verriegelung,
   Zeitrelais, Stromstoß- und Treppenlichtschalter, Leuchten leuchten, Motoren drehen, Strompfade farbig,
   Kurzschluss löst die Sicherung aus
