@@ -1,17 +1,42 @@
-// 3D-Ansicht des Schaltschrank-Aufbauplans: Gehäuse, Montageplatte, Hutschienen, Kabelkanäle und Geräte
-// in echten Maßen, mit Verdrahtung zu den Kanälen. Drehen, zoomen, Ansichten (Isometrie / Vorne / Oben), Tür.
+// 3D-Ansicht des Schaltschrank-Aufbauplans.
+// • Gehäuse mit Sockel, Rahmen, Tür (mit Türbauteilen, Öffnungswinkel), Außenteile an Seitenwänden/Dach/Boden
+//   (CEE-/Schutzkontakt-Steckdosen, Steckverbinder, Kabelverschraubungen, Lüfter, Signalsäule)
+// • Montageplatte, Hutschienen (TS35-Profil), offene Schlitzkanäle mit Deckel
+// • Geräte als Modelle je Bauart (Reiheneinbaugeräte mit Frontbuckel und Kipphebel, Schütze, Klemmen mit
+//   Push-in-Hebeln, SPS, Netzteile, Switch, Sicherheitsrelais, Platinen …) mit Frontansicht als Textur
+// • Verdrahtung: aus dem verknüpften Stromlaufplan über die Kanäle geführt (sonst Schema-Verdrahtung),
+//   Biegeradius einstellbar, Leitung/Gerät antippen = Infos
 // three.js wird erst beim Öffnen geladen (lib/three.module.min.js, MIT-Lizenz).
 import { el } from './util.js';
 import { getSym, partBox, drawSymbol } from './schem-symbols.js';
 
-// Einbautiefen typischer Geräte (mm, ab Hutschiene)
 const DEPTH = [
-  [/^cab_(mcb|rcd|rcbo|spd|timer|impulse|stair|bell)/, 70], [/^cab_main/, 75], [/^cab_meter/, 65],
+  [/^cab_(mcb|rcd|rcbo|spd|timer|impulse|stair|bell)/, 70], [/^cab_main$/, 75], [/^cab_meter/, 65], [/^cab_socket/, 60],
   [/^cab_(contactor|aux)/, 95], [/^cab_mpcb/, 100], [/^cab_ovl/, 85], [/^cab_coupler/, 75],
-  [/^cab_(psu|smps)/, 115], [/^cab_term/, 45], [/^cab_holder/, 40], [/^cab_(logo|1214|1212|sm1200|et200)/, 75],
-  [/^cab_(1511|sm1500|pm1500)/, 130], [/^cab_rpi/, 30], [/^cab_(board|relay8)/, 25], [/^cab_door/, 40], [/^cab_hmi/, 50], [/^cab_fan/, 60],
+  [/^cab_(psu|smps)/, 115], [/^cab_term/, 48], [/^cab_holder/, 40], [/^cab_(logo|1214|1212|sm1200|et200|io_rem)/, 75],
+  [/^cab_(1511|sm1500|pm1500)/, 130], [/^cab_rpi/, 30], [/^cab_(board|relay8)/, 25], [/^cab_switch/, 105], [/^cab_safety/, 115],
 ];
 const depthOf = (type) => { for (const [re, d] of DEPTH) if (re.test(type)) return d; return 70; };
+
+/** Bauart für das 3D-Modell */
+function familyOf(p, sym) {
+  const t = p.type;
+  if (sym.model) return sym.model;
+  if (/^cab_door_btn|^cab_door_sel|^cab_door_key|^cab_door_pot|^cab_door_buzzer/.test(t)) return 'dbtn';
+  if (/^cab_door_lamp/.test(t)) return 'dlamp';
+  if (/^cab_door_estop/.test(t)) return 'estop';
+  if (/^cab_door_main/.test(t)) return 'mainsw';
+  if (/^cab_door_label/.test(t)) return 'label';
+  if (/^cab_hmi/.test(t)) return 'hmi';
+  if (/^cab_fan/.test(t)) return 'fan';
+  if (/^cab_(contactor|aux|mpcb|ovl)/.test(t)) return 'contactor';
+  if (/^cab_term|^cab_holder|^cab_coupler/.test(t)) return 'term';
+  if (/^cab_(rpi|board|relay8)/.test(t)) return 'pcb';
+  if (/^cab_smps/.test(t)) return 'psu';
+  if (/^cab_(1511|sm1500|pm1500)/.test(t)) return 'plc1500';
+  if (sym.din) return 'din';
+  return 'box';
+}
 
 /** Stift, der Schaltzeichen-Operationen auf eine Canvas-Textur zeichnet (Koordinaten in mm). */
 class TexPen {
@@ -39,112 +64,309 @@ async function load() {
 }
 
 /**
- * sheet: Blattdaten des Aufbauplans (parts, walls), scale: Maßstab (z. B. 5 für 1:5), meta: { title }
+ * sheet: Blatt des Aufbauplans; scale: Maßstab (5 = 1:5); meta: { title, wiring }
  */
 export async function openCabinet3D(sheet, scale, meta = {}) {
   await load();
-  const k = 1 / (scale || 5); // Blatt-mm je echtem mm
-  const R = (v) => v / k;      // Blatt → echt
+  const k = 1 / (scale || 5);
+  const R = (v) => v / k;
 
-  // ------------------------------------------------ Szene
+  // ------------------------------------------------ Oberfläche
   const root = el('div', { class: 'c3d-root' });
   const stage = el('div', { class: 'c3d-stage' });
   const info = el('span', { class: 'c3d-info' });
+  const card = el('div', { class: 'c3d-card glass', hidden: true });
   const btn = (t, fn, on) => { const b = el('button', { class: `c3d-btn ${on ? 'on' : ''}`, type: 'button' }, t); b.addEventListener('click', () => fn(b)); return b; };
   const toggleBtn = (t, init, fn) => { let v = init; const b = btn(t, () => { v = !v; b.classList.toggle('on', v); fn(v); }, init); return b; };
+  const bend = el('input', { type: 'range', min: '4', max: '15', step: '1', value: '10', class: 'c3d-range' });
+  const bendLab = el('span', { class: 'c3d-lab' }, '10 × d');
+  const doorAng = el('input', { type: 'range', min: '0', max: '115', step: '1', value: '0', class: 'c3d-range' });
+  const doorWrap = el('label', { class: 'c3d-slider', hidden: true }, el('span', { class: 'c3d-lab' }, 'Tür'), doorAng);
   root.append(el('div', { class: 'c3d-bar glass' },
-    el('b', null, meta.title || 'Schaltschrank 3D'), info,
-    el('span', { class: 'c3d-sp' }),
+    el('b', null, meta.title || 'Schaltschrank 3D'), info, el('span', { class: 'c3d-sp' }),
     btn('Isometrie', () => view('iso')), btn('Vorne', () => view('front')), btn('Oben', () => view('top')), btn('Seite', () => view('side')),
     el('span', { class: 'c3d-sep' }),
-    toggleBtn('Verdrahtung', true, (v) => { wires.visible = v; render(); }),
-    toggleBtn('Kanaldeckel', true, (v) => { lids.visible = v; render(); }),
-    toggleBtn('Beschriftung', true, (v) => { labels.forEach((m) => { m.material.map = v ? m.userData.mapL : m.userData.map; m.material.needsUpdate = true; }); render(); }),
-    toggleBtn('Tür', false, (v) => { door.visible = v; render(); }),
+    toggleBtn('Verdrahtung', true, (v) => { wireGroup.visible = v; }),
+    toggleBtn('Kanaldeckel', false, (v) => { lids.visible = v; }),
+    toggleBtn('Tür', false, (v) => { door.visible = v; doorWrap.hidden = !v; if (v && +doorAng.value === 0) { doorAng.value = '0'; setDoor(0); } }),
+    toggleBtn('Gehäuse', true, (v) => { housing.visible = v; outside.visible = v; }),
     el('span', { class: 'c3d-sep' }),
-    btn('Schließen', () => close())), stage,
-  el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · zwei Finger ziehen bzw. Rechtsklick = verschieben'));
+    el('label', { class: 'c3d-slider' }, el('span', { class: 'c3d-lab' }, 'Biegeradius'), bend, bendLab), doorWrap,
+    btn('Schließen', () => close())), stage, card,
+  el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · zwei Finger ziehen = verschieben · Leitung oder Gerät antippen = Infos'));
   document.body.append(root);
   requestAnimationFrame(() => root.classList.add('show'));
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = false;
   stage.append(renderer.domElement);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xeef0f4);
-  const camera = new THREE.PerspectiveCamera(35, 1, 5, 20000);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.6));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(600, 900, 1400); scene.add(sun);
-  const fill = new THREE.DirectionalLight(0xffffff, 0.6); fill.position.set(-900, -300, 800); scene.add(fill);
+  scene.background = new THREE.Color(0xf1f2f5);
+  const camera = new THREE.PerspectiveCamera(35, 1, 5, 30000);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.5));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.set(700, 1000, 1600); scene.add(sun);
+  const fillL = new THREE.DirectionalLight(0xffffff, 0.6); fillL.position.set(-900, -300, 900); scene.add(fillL);
 
-  const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: o.r ?? 0.6, metalness: o.m ?? 0.1, transparent: o.op != null, opacity: o.op ?? 1 });
-  const box = (w, h, d, material, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material); m.position.set(x, y, z); return m; };
+  const matCache = new Map();
+  const mat = (color, o = {}) => {
+    const key = color + JSON.stringify(o);
+    if (!o.unique && matCache.has(key)) return matCache.get(key);
+    const m = new THREE.MeshStandardMaterial({ color, roughness: o.r ?? 0.6, metalness: o.m ?? 0.05, transparent: o.op != null, opacity: o.op ?? 1, emissive: o.em ?? 0x000000, emissiveIntensity: o.ei ?? 1 });
+    if (!o.unique) matCache.set(key, m);
+    return m;
+  };
+  const geoBox = (w, h, d) => new THREE.BoxGeometry(Math.max(0.1, w), Math.max(0.1, h), Math.max(0.1, d));
+  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(geoBox(w, h, d), m); o.position.set(x, y, z); return o; };
+  const cyl = (r, len, m, seg = 24, r2) => new THREE.Mesh(new THREE.CylinderGeometry(r2 ?? r, r, len, seg), m);
 
-  // ------------------------------------------------ Geometrie aus dem Plan
+  // ------------------------------------------------ Plan auswerten
   const walls = sheet.walls || [];
-  const parts = (sheet.parts || []).filter((p) => getSym(p.type)?.kind === 'cab');
+  const allParts = (sheet.parts || []).filter((p) => getSym(p.type)?.kind === 'cab');
   let px0 = Infinity, py0 = Infinity, px1 = -Infinity, py1 = -Infinity;
   const plates = walls.filter((w) => w.kind === 'plate');
   for (const w of plates) { px0 = Math.min(px0, w.pts[0], w.pts[2]); px1 = Math.max(px1, w.pts[0], w.pts[2]); py0 = Math.min(py0, w.pts[1], w.pts[3]); py1 = Math.max(py1, w.pts[1], w.pts[3]); }
   if (!plates.length) {
-    // ohne Montageplatte: um alle Teile herum
     const add = (x, y) => { px0 = Math.min(px0, x); px1 = Math.max(px1, x); py0 = Math.min(py0, y); py1 = Math.max(py1, y); };
     for (const w of walls) { add(w.pts[0], w.pts[1]); add(w.pts[2], w.pts[3]); }
-    for (const p of parts) { const b = partBox(p); add(b.x0, b.y0); add(b.x1, b.y1); }
+    for (const p of allParts) { const b = partBox(p); add(b.x0, b.y0); add(b.x1, b.y1); }
     if (px0 === Infinity) { px0 = 0; py0 = 0; px1 = 600 * k; py1 = 800 * k; }
     const m = 25 * k; px0 -= m; py0 -= m; px1 += m; py1 += m;
   }
-  // Ursprung = Plattenmitte; x nach rechts, y nach oben, z aus der Platte heraus
   const cx = (px0 + px1) / 2, cy = (py0 + py1) / 2;
   const X = (sx) => R(sx - cx), Y = (sy) => -R(sy - cy);
   const PW = R(px1 - px0), PH = R(py1 - py0);
-  const maxDev = parts.reduce((m, p) => Math.max(m, depthOf(p.type)), 0);
+  const mountOf = (p) => p.mount || getSym(p.type).mount || 'plate';
+  const inner = allParts.filter((p) => mountOf(p) === 'plate');
+  const maxDev = inner.reduce((m, p) => Math.max(m, depthOf(p.type)), 0);
   const HW = Math.round((PW + 50) / 50) * 50, HH = Math.round((PH + 50) / 50) * 50;
-  const HD = Math.max(200, Math.ceil((maxDev + 7.5 + 60) / 50) * 50);
-  info.textContent = `Platte ${Math.round(PW)} × ${Math.round(PH)} mm · Gehäuse ${HW} × ${HH} × ${HD} mm · ${parts.length} Geräte`;
-
-  // Gehäuse (vorne offen)
-  const housing = new THREE.Group();
-  const hm = mat(0xc9ccd2, { r: 0.55, m: 0.25 });
+  const HD = Math.max(200, Math.ceil((maxDev + 7.5 + 70) / 50) * 50);
   const T = 2;
-  housing.add(box(HW, HH, T, hm, 0, 0, -12 - T / 2));
-  housing.add(box(T, HH, HD, hm, -HW / 2, 0, HD / 2 - 12 - T));
-  housing.add(box(T, HH, HD, hm, HW / 2, 0, HD / 2 - 12 - T));
-  housing.add(box(HW, T, HD, hm, 0, HH / 2, HD / 2 - 12 - T));
-  housing.add(box(HW, T, HD, hm, 0, -HH / 2, HD / 2 - 12 - T));
-  // Sockel
-  housing.add(box(HW, 100, HD, mat(0x2b2e34, { r: 0.8 }), 0, -HH / 2 - 50, HD / 2 - 12 - T));
-  // Rahmen vorne
-  const fr = mat(0xb3b7be, { r: 0.5, m: 0.3 });
-  for (const [w, h, x, y] of [[HW, 20, 0, HH / 2 - 10], [HW, 20, 0, -HH / 2 + 10], [20, HH, -HW / 2 + 10, 0], [20, HH, HW / 2 - 10, 0]]) housing.add(box(w, h, 6, fr, x, y, HD - 12 - T - 3));
+  const zBack = -12 - T, zFront = HD - 12 - T; // Rückwand / Vorderkante
+
+  // ------------------------------------------------ Gehäuse
+  const housing = new THREE.Group();
   scene.add(housing);
+  const hm = mat(0xcfd2d7, { r: 0.5, m: 0.25 });
+  housing.add(box(HW, HH, T, hm, 0, 0, zBack + T / 2));
+  housing.add(box(T, HH, HD, hm, -HW / 2 + T / 2, 0, zBack + HD / 2));
+  housing.add(box(T, HH, HD, hm, HW / 2 - T / 2, 0, zBack + HD / 2));
+  housing.add(box(HW, T, HD, hm, 0, HH / 2 - T / 2, zBack + HD / 2));
+  housing.add(box(HW, T, HD, hm, 0, -HH / 2 + T / 2, zBack + HD / 2));
+  housing.add(box(HW - 20, 100, HD - 20, mat(0x2b2e34, { r: 0.85 }), 0, -HH / 2 - 50, zBack + HD / 2));
+  const fr = mat(0xbcc0c6, { r: 0.45, m: 0.3 });
+  for (const [w, h, x, y] of [[HW, 22, 0, HH / 2 - 11], [HW, 22, 0, -HH / 2 + 11], [22, HH, -HW / 2 + 11, 0], [22, HH, HW / 2 - 11, 0]]) housing.add(box(w, h, 8, fr, x, y, zFront - 4));
+  // Erdungsbolzen
+  for (const [x, y] of [[-HW / 2 + 30, -HH / 2 + 30], [HW / 2 - 30, -HH / 2 + 30]]) { const b = cyl(4, 14, mat(0xb08d57, { m: 0.8, r: 0.3 })); b.rotation.x = Math.PI / 2; b.position.set(x, y, zBack + T + 7); housing.add(b); }
 
-  // Tür (zum Ein-/Ausblenden), leicht geöffnet
-  const door = new THREE.Group();
-  const dpan = box(HW, HH, 3, mat(0xc9ccd2, { r: 0.5, m: 0.25 }), HW / 2, 0, 0);
-  door.add(dpan);
-  door.add(box(12, 110, 18, mat(0x30343b, { r: 0.4 }), HW - 45, 0, 10));
-  door.position.set(-HW / 2, 0, HD - 12 - T + 2);
-  door.rotation.y = -Math.PI * 0.62;
-  door.visible = false;
-  scene.add(door);
+  // ------------------------------------------------ Texturen der Gerätefront
+  const texCache = [];
+  const frontTex = (p, w, h, label = true) => {
+    const ppm = Math.min(9, 1400 / Math.max(w, h));
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(16, Math.round(w * ppm)); cv.height = Math.max(16, Math.round(h * ppm));
+    const c = cv.getContext('2d');
+    c.fillStyle = '#eef0f3'; c.fillRect(0, 0, cv.width, cv.height);
+    c.setTransform(ppm, 0, 0, ppm, (w / 2) * ppm, (h / 2) * ppm);
+    try { drawSymbol(new TexPen(c), { ...p, x: 0, y: 0, k: 1, mir: false }, '#3d424d'); } catch (e) { /* */ }
+    if (label && p.ref) {
+      const fs = Math.max(3, Math.min(8, (w / Math.max(3, p.ref.length)) * 1.3));
+      c.font = `700 ${fs}px -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      const tw = c.measureText(p.ref).width + 2;
+      const ly = -h / 2 + Math.min(h * 0.12, 9);
+      c.fillStyle = 'rgba(255,255,255,.95)'; c.fillRect(-tw / 2, ly - fs * 0.7, tw, fs * 1.4);
+      c.strokeStyle = '#9aa0a8'; c.lineWidth = 0.2; c.strokeRect(-tw / 2, ly - fs * 0.7, tw, fs * 1.4);
+      c.fillStyle = '#111'; c.fillText(p.ref, 0, ly);
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    texCache.push(t);
+    return t;
+  };
+  /** Quader mit Textur nur auf der Vorderseite (+z) */
+  const frontBox = (w, h, d, tex, side, x, y, z) => {
+    const fm = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 });
+    const m = new THREE.Mesh(geoBox(w, h, d), [side, side, side, side, fm, side]);
+    m.position.set(x, y, z);
+    return m;
+  };
 
-  // Montageplatte (verzinkt)
-  const plateMat = mat(0xd8dbe0, { r: 0.45, m: 0.45 });
+  // ------------------------------------------------ Gerätemodelle (Ursprung: Mitte, z = 0 = Montagefläche)
+  const body = mat(0xe8eaee, { r: 0.55 });
+  const bodyDark = mat(0x3b4048, { r: 0.5 });
+  const screw = mat(0x9da3ab, { m: 0.7, r: 0.35 });
+  const hole = mat(0x2b2f36, { r: 0.9 });
+  const orange = mat(0xf08c00, { r: 0.5 });
+  const lever = mat(0x2b2f36, { r: 0.4 });
+  function modelDevice(p, sym, w, h, d) {
+    const g = new THREE.Group();
+    const fam = familyOf(p, sym);
+    const tex = frontTex(p, w, h);
+    const tex2 = () => tex;
+    const poles = sym.din ? Math.max(1, Math.round(w / 17.5)) : Math.max(1, Math.round(w / 12));
+    if (fam === 'din') {
+      const dr = d * 0.62, hh = Math.min(h * 0.5, 45);
+      // hinterer Körper mit Schultern, Frontbuckel mit Textur
+      g.add(box(w, h, dr, body, 0, 0, dr / 2));
+      const tcv = tex2();
+      tcv.repeat.set(1, hh / h); tcv.offset.set(0, (1 - hh / h) / 2);
+      g.add(frontBox(w * 0.98, hh, d - dr, tcv, body, 0, 0, dr + (d - dr) / 2));
+      // Schraubklemmen auf den Schultern (oben/unten)
+      for (let i = 0; i < poles; i++) {
+        const x = -w / 2 + (w / poles) * (i + 0.5);
+        for (const s of [1, -1]) {
+          g.add(box(Math.min(8, w / poles * 0.6), 6, 1, hole, x, s * (h / 2 - 9), dr + 0.4));
+          const sc = cyl(2.2, 2, screw, 12); sc.rotation.x = Math.PI / 2; sc.position.set(x, s * (h / 2 - 17), dr + 0.8); g.add(sc);
+        }
+      }
+      // Kipphebel
+      if (/mcb|rcd|rcbo|main$|impulse/.test(p.type)) {
+        const lw = Math.min(7, w * 0.35);
+        const lv = box(lw, 12, 9, /rcd|rcbo/.test(p.type) ? mat(0x1f5eff, { r: 0.4 }) : lever, 0, 4, d + 3);
+        lv.rotation.x = -0.35;
+        g.add(lv);
+        if (/rcd|rcbo/.test(p.type)) g.add(box(5, 5, 3, mat(0xe9c46a), w / 2 - 6, -14, d + 1.5));
+      }
+      // Zeitrelais / Zähler: Drehknopf bzw. Display
+      if (/timer|stair/.test(p.type)) { const kn = cyl(4, 5, mat(0x1f5eff)); kn.rotation.x = Math.PI / 2; kn.position.set(0, -8, d + 2.5); g.add(kn); }
+      if (/plc|logo|1214|1212|sm1200/.test(fam + p.type)) {
+        for (let i = 0; i < poles; i++) g.add(box(Math.min(12, w / poles * 0.8), 6, 7, mat(0x8a8f98), -w / 2 + (w / poles) * (i + 0.5), h / 2 - 7, dr + 3.5), box(Math.min(12, w / poles * 0.8), 6, 7, mat(0x8a8f98), -w / 2 + (w / poles) * (i + 0.5), -h / 2 + 7, dr + 3.5));
+      }
+    } else if (fam === 'contactor') {
+      const dr = d * 0.55;
+      g.add(box(w, h, dr, body, 0, 0, dr / 2));
+      g.add(frontBox(w * 0.92, h * 0.72, d - dr, tex, body, 0, 0, dr + (d - dr) / 2));
+      for (let i = 0; i < 3; i++) {
+        const x = -w / 2 + (w / 3) * (i + 0.5);
+        for (const s of [1, -1]) { const sc = cyl(2.4, 2, screw, 12); sc.rotation.x = Math.PI / 2; sc.position.set(x, s * (h / 2 - 6), dr + 1); g.add(sc); g.add(box(7, 6, 1, hole, x, s * (h / 2 - 11), dr + 0.4)); }
+      }
+      if (/mpcb/.test(p.type)) { const kn = box(10, 22, 12, mat(0x2b2f36), 0, 5, d + 6); g.add(kn); }
+    } else if (fam === 'term') {
+      const tm = /pe/.test(p.type) ? mat(0x2e9e47) : /_n$/.test(p.type) ? mat(0x3e7bd6) : /holder/.test(p.type) ? mat(0x7ed321) : /fuse/.test(p.type) ? mat(0x9aa0a8) : mat(0xc9ccd2);
+      // Klemme: schmal, vorne abgeschrägt (Stufenprofil)
+      g.add(box(w * 0.98, h, d * 0.55, tm, 0, 0, d * 0.275));
+      g.add(box(w * 0.98, h * 0.62, d * 0.45, tm, 0, 0, d * 0.55 + d * 0.225));
+      if (/pe/.test(p.type)) for (const y of [-7, 9]) g.add(box(w * 0.99, 5, d * 0.46, mat(0xf2d43a), 0, y, d * 0.775));
+      if (!/holder|end/.test(p.type)) {
+        const n = p.type === 'cab_term_bridge' ? 10 : 1;
+        for (let i = 0; i < n; i++) {
+          const x = -w / 2 + (w / n) * (i + 0.5);
+          g.add(box(Math.min(3.6, w / n * 0.7), 6, 5, orange, x, h * 0.36, d * 0.55 + 2.5), box(Math.min(3.6, w / n * 0.7), 6, 5, orange, x, -h * 0.36, d * 0.55 + 2.5));
+          g.add(box(w / n * 0.8, 6, 0.6, hole, x, h * 0.25, d + 0.1));
+        }
+        // Bezeichnungsschild
+        g.add(frontBox(w * 0.9, Math.min(10, h * 0.18), 1, tex, mat(0xffffff), 0, 0, d + 0.5));
+      }
+      if (/fuse/.test(p.type)) g.add(box(w * 0.9, h * 0.38, 6, mat(0x2b2f36), 0, -2, d + 3));
+    } else if (fam === 'plc' || fam === 'plc1500') {
+      const dk = fam === 'plc1500';
+      const bm = dk ? mat(0x3b4048, { r: 0.45 }) : mat(0xdde0e4, { r: 0.5 });
+      g.add(box(w, h, d * 0.85, bm, 0, 0, d * 0.425));
+      g.add(frontBox(w * 0.96, h * 0.92, d * 0.15, tex, bm, 0, 0, d * 0.85 + d * 0.075));
+      // Klemmleisten mit orangen Push-in-Hebeln
+      const n = Math.max(2, Math.round(w / 6));
+      for (const s of [1, -1]) {
+        g.add(box(w * 0.92, 10, 10, mat(dk ? 0x2b2f36 : 0x9aa0a8), 0, s * (h / 2 - 9), d * 0.85 + 4));
+        for (let i = 0; i < n; i++) g.add(box(Math.min(3.2, w / n * 0.6), 4, 3, orange, -w * 0.44 + (w * 0.88 / n) * (i + 0.5), s * (h / 2 - 9), d * 0.85 + 10));
+      }
+      // LED-Reihe
+      for (let i = 0; i < Math.min(16, Math.round(w / 5)); i++) g.add(box(2, 2, 1, mat(i % 3 ? 0x9be3a9 : 0x2ec05a, { em: i % 3 ? 0x000000 : 0x1c8a3a, ei: 0.8 }), -w / 2 + 4 + i * 4.5, h / 2 - 22, d + 0.5));
+    } else if (fam === 'psu') {
+      g.add(frontBox(w, h, d, tex, mat(0xc9cdd3, { m: 0.4, r: 0.4 }), 0, 0, d / 2));
+    } else if (fam === 'switch') {
+      g.add(frontBox(w, h, d, tex, mat(0xc9ccd2, { r: 0.5 }), 0, 0, d / 2));
+      for (let i = 0; i < 8; i++) g.add(box(11, 9, 6, hole, -12 + (i % 2) * 13 * 1.0 - 0.5, 15 - Math.floor(i / 2) * 7.5 - 0, d - 2.6));
+    } else if (fam === 'safety') {
+      g.add(frontBox(w, h, d, tex, mat(0xf2c500, { r: 0.45 }), 0, 0, d / 2));
+    } else if (fam === 'pcb') {
+      // Platine auf Abstandsbolzen
+      for (const [x, y] of [[-w / 2 + 4, -h / 2 + 4], [w / 2 - 4, -h / 2 + 4], [-w / 2 + 4, h / 2 - 4], [w / 2 - 4, h / 2 - 4]]) { const s = cyl(2, 10, screw, 8); s.rotation.x = Math.PI / 2; s.position.set(x, y, 5); g.add(s); }
+      g.add(frontBox(w, h, 1.6, tex, mat(/relay8/.test(p.type) ? 0x1d4fa0 : 0x2f8a46), 0, 0, 10.8));
+      if (/relay8/.test(p.type)) for (let i = 0; i < 8; i++) g.add(box(14, 18, 15, mat(0x2a6bd6, { r: 0.4 }), -w / 2 + 8 + i * (w - 16) / 7, 4, 19));
+      if (/rpi/.test(p.type)) { g.add(box(21, 16, 14, screw, w / 2 - 12, -8, 18)); g.add(box(21, 16, 14, screw, w / 2 - 12, 10, 18)); g.add(box(16, 16, 2, mat(0x3a3f47), -20, 2, 12.6)); }
+    } else {
+      g.add(frontBox(w, h, d, tex, body, 0, 0, d / 2));
+    }
+    g.userData = { part: p, sym, kind: 'device' };
+    return g;
+  }
+
+  /** Teile an Tür/außen: +z zeigt nach außen */
+  function modelOutside(p, sym, w, h) {
+    const g = new THREE.Group();
+    const fam = familyOf(p, sym);
+    const tex = frontTex(p, w, h, false);
+    const bezel = mat(0x1d1d1f, { r: 0.4 });
+    const colorOf = (t) => (/red|estop/.test(t) ? 0xe53935 : /lamp/.test(t) ? 0xffd34d : /sel|key|pot|buzzer/.test(t) ? 0x3d424d : 0x4caf50);
+    if (fam === 'dbtn' || fam === 'dlamp') {
+      const r1 = cyl(14, 5, mat(0xc9ccd2, { m: 0.6, r: 0.3 }), 28); r1.rotation.x = Math.PI / 2; r1.position.z = 2.5; g.add(r1);
+      const r2 = cyl(12, 4, bezel, 28); r2.rotation.x = Math.PI / 2; r2.position.z = 6; g.add(r2);
+      const c = colorOf(p.type);
+      const cap = cyl(10, fam === 'dlamp' ? 8 : 5, mat(c, { r: fam === 'dlamp' ? 0.2 : 0.45, em: fam === 'dlamp' ? c : 0x000000, ei: 0.35, op: fam === 'dlamp' ? 0.9 : undefined }), 28);
+      cap.rotation.x = Math.PI / 2; cap.position.z = 10; g.add(cap);
+      if (/sel|key/.test(p.type)) g.add(box(4, 16, 6, mat(0x2b2f36), 0, 0, 14));
+      if (/pot/.test(p.type)) { const kn = cyl(8, 10, mat(0x2b2f36), 20); kn.rotation.x = Math.PI / 2; kn.position.z = 13; g.add(kn); }
+    } else if (fam === 'estop') {
+      g.add(box(w, h, 2, mat(0xffd34d), 0, 0, 1));
+      const ring = cyl(15, 6, bezel, 28); ring.rotation.x = Math.PI / 2; ring.position.z = 5; g.add(ring);
+      const mush = cyl(20, 12, mat(0xe53935, { r: 0.35 }), 32, 18); mush.rotation.x = Math.PI / 2; mush.position.z = 14; g.add(mush);
+    } else if (fam === 'mainsw') {
+      g.add(box(w, h, 3, mat(0xffd34d), 0, 0, 1.5));
+      const hub = cyl(16, 10, mat(0xe53935), 28); hub.rotation.x = Math.PI / 2; hub.position.z = 8; g.add(hub);
+      g.add(box(12, h * 0.75, 16, mat(0xe53935, { r: 0.4 }), 0, 0, 16));
+    } else if (fam === 'hmi') {
+      g.add(box(w, h, 8, mat(0x2f333a), 0, 0, 4));
+      const scr = new THREE.Mesh(geoBox(w * 0.89, h * 0.76, 1), new THREE.MeshStandardMaterial({ color: 0x9fc6e8, emissive: 0x3b6e99, emissiveIntensity: 0.6, roughness: 0.2 }));
+      scr.position.set(0, h * 0.05, 8.6); g.add(scr);
+    } else if (fam === 'fan') {
+      g.add(frontBox(w, h, 14, tex, mat(0xd9dce1), 0, 0, 7));
+      for (let i = -4; i <= 4; i++) g.add(box(w * 0.8, 3, 4, mat(0xbfc3c9), 0, i * 11, 15));
+    } else if (fam === 'cee') {
+      const c = p.type.includes('16_3') ? 0x1f6fd6 : 0xd62828;
+      g.add(box(w, h, 40, mat(c, { r: 0.45 }), 0, 0, 20));
+      const sock = cyl(w * 0.34, 30, mat(c, { r: 0.5 }), 28); sock.rotation.x = Math.PI / 2; sock.position.set(0, -4, 52); g.add(sock);
+      const lid = box(w * 0.75, w * 0.72, 4, mat(c, { r: 0.4 }), 0, -4 + w * 0.36, 70);
+      lid.rotation.x = -0.9; lid.position.y += 12; lid.position.z -= 4; g.add(lid);
+    } else if (fam === 'schuko') {
+      g.add(box(w, h, 36, mat(0x8a8f98), 0, 0, 18));
+      const lid = cyl(w * 0.36, 6, mat(0x6c717a), 28); lid.rotation.x = Math.PI / 2; lid.position.z = 39; g.add(lid);
+    } else if (fam === 'harting') {
+      g.add(box(w, h, 30, mat(0x9aa0a8, { m: 0.4, r: 0.4 }), 0, 0, 15));
+      g.add(box(w * 0.66, h * 0.66, 30, mat(0x6c717a), 0, 0, 45));
+      for (const s of [1, -1]) g.add(box(8, 30, 10, mat(0x2b2f36), s * (w / 2 - 2), 0, 36));
+    } else if (fam === 'gland') {
+      const r = w / 2;
+      const nut = cyl(r, 8, mat(0x3d424d, { r: 0.5 }), 6); nut.rotation.x = Math.PI / 2; nut.position.z = 4; g.add(nut);
+      const dome = cyl(r * 0.85, 14, mat(0x2b2f36, { r: 0.5 }), 20, r * 0.6); dome.rotation.x = Math.PI / 2; dome.position.z = 15; g.add(dome);
+      const cable = cyl(r * 0.45, 140, mat(0x1d1d1f, { r: 0.7 }), 16); cable.rotation.x = Math.PI / 2; cable.position.z = 90; g.add(cable);
+    } else if (fam === 'tower') {
+      const base = cyl(20, 20, mat(0x3d424d), 24); base.rotation.x = Math.PI / 2; base.position.z = 10; g.add(base);
+      [[0x4caf50, 20], [0xffd34d, 48], [0xe53935, 76]].forEach(([c, z]) => { const s = cyl(19, 26, mat(c, { r: 0.25, em: c, ei: 0.25, op: 0.9 }), 24); s.rotation.x = Math.PI / 2; s.position.z = z + 13; g.add(s); });
+      const cap = cyl(19, 6, mat(0x3d424d), 24); cap.rotation.x = Math.PI / 2; cap.position.z = 105; g.add(cap);
+    } else if (fam === 'label') {
+      g.add(frontBox(w, h, 1, frontTex(p, w, h, true), mat(0xffffff), 0, 0, 0.5));
+    } else {
+      g.add(frontBox(w, h, 30, tex, body, 0, 0, 15));
+    }
+    g.userData = { part: p, sym, kind: 'device' };
+    return g;
+  }
+
+  // ------------------------------------------------ Montageplatte, Schienen, Kanäle
+  const plateMat = mat(0xd9dce1, { r: 0.42, m: 0.45 });
   if (plates.length) {
     for (const w of plates) {
       const x0 = Math.min(w.pts[0], w.pts[2]), x1 = Math.max(w.pts[0], w.pts[2]), y0 = Math.min(w.pts[1], w.pts[3]), y1 = Math.max(w.pts[1], w.pts[3]);
       scene.add(box(R(x1 - x0), R(y1 - y0), 3, plateMat, X((x0 + x1) / 2), Y((y0 + y1) / 2), -1.5));
     }
   } else scene.add(box(PW, PH, 3, plateMat, 0, 0, -1.5));
-
-  // Hutschienen (TS35 / TS15) und Kabelkanäle
-  const railMat = mat(0xb9bec6, { r: 0.35, m: 0.7 });
+  const railMat = mat(0xc3c8cf, { r: 0.3, m: 0.75 });
   const railDark = mat(0x8f959e, { r: 0.4, m: 0.6 });
-  const ductMat = mat(0x8e949c, { r: 0.7 });
-  const lidMat = mat(0x9da3ab, { r: 0.65 });
-  const lids = new THREE.Group();
+  const ductMat = mat(0x9aa0a8, { r: 0.75 });
+  const lidMat = mat(0xa7adb5, { r: 0.65 });
+  const lids = new THREE.Group(); lids.visible = false;
   scene.add(lids);
   const ducts = [];
   for (const w of walls) {
@@ -157,137 +379,254 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     const gw = horiz ? len : wid, gh = horiz ? wid : len;
     if (w.kind === 'rail') {
       const dep = wid > 20 ? 7.5 : 5.5;
-      scene.add(box(gw, gh, 1.5, railMat, mx, my, dep - 0.75));
-      // Profil: zwei Stege zur Platte
-      const e = wid * 0.28;
-      if (horiz) { scene.add(box(gw, 1.2, dep, railDark, mx, my + e, dep / 2)); scene.add(box(gw, 1.2, dep, railDark, mx, my - e, dep / 2)); }
-      else { scene.add(box(1.2, gh, dep, railDark, mx + e, my, dep / 2)); scene.add(box(1.2, gh, dep, railDark, mx - e, my, dep / 2)); }
+      // Hutprofil: Steg vorne mit Langlöchern (angedeutet), zwei Seitenwände, Füße
+      const rg = new THREE.Group();
+      rg.add(box(gw, gh * 0.72, 1.2, railMat, 0, 0, dep - 0.6));
+      const e = (horiz ? gh : gw) * 0.36;
+      if (horiz) { rg.add(box(gw, 1, dep, railDark, 0, e, dep / 2), box(gw, 1, dep, railDark, 0, -e, dep / 2), box(gw, gh * 0.14, 1, railMat, 0, gh * 0.43, 0.5), box(gw, gh * 0.14, 1, railMat, 0, -gh * 0.43, 0.5)); }
+      else { rg.add(box(1, gh, dep, railDark, e, 0, dep / 2), box(1, gh, dep, railDark, -e, 0, dep / 2), box(gw * 0.14, gh, 1, railMat, gw * 0.43, 0, 0.5), box(gw * 0.14, gh, 1, railMat, -gw * 0.43, 0, 0.5)); }
+      for (let d = 12.5; d < len - 7; d += 25) rg.add(box(horiz ? 15 : 5.2, horiz ? 5.2 : 15, 1.4, hole, horiz ? -len / 2 + d : 0, horiz ? 0 : -len / 2 + d, dep - 0.55));
+      rg.position.set(mx, my, 0);
+      scene.add(rg);
     } else {
-      const dep = wid <= 30 ? 40 : 60; // Kanalhöhe
+      const dep = wid <= 30 ? 40 : 60;
       const g = new THREE.Group();
-      // U-Profil mit Schlitzen (Finger)
-      const wallT = 2;
       g.add(box(gw, gh, 2, ductMat, 0, 0, 1));
       const fingers = Math.max(2, Math.floor(len / 12.5));
       for (let i = 0; i < fingers; i++) {
         const t = -len / 2 + (i + 0.5) * (len / fingers);
-        const fl = len / fingers - 4;
-        if (horiz) { g.add(box(fl, wallT, dep, ductMat, t, gh / 2 - 1, dep / 2)); g.add(box(fl, wallT, dep, ductMat, t, -gh / 2 + 1, dep / 2)); }
-        else { g.add(box(wallT, fl, dep, ductMat, gw / 2 - 1, t, dep / 2)); g.add(box(wallT, fl, dep, ductMat, -gw / 2 + 1, t, dep / 2)); }
+        const fl = len / fingers - 4.2;
+        if (horiz) { g.add(box(fl, 2, dep, ductMat, t, gh / 2 - 1, dep / 2), box(fl, 2, dep, ductMat, t, -gh / 2 + 1, dep / 2)); }
+        else { g.add(box(2, fl, dep, ductMat, gw / 2 - 1, t, dep / 2), box(2, fl, dep, ductMat, -gw / 2 + 1, t, dep / 2)); }
       }
       g.position.set(mx, my, 0);
       scene.add(g);
-      const lid = box(gw + 1, gh + 1, 2, lidMat, mx, my, dep + 1);
-      lids.add(lid);
-      ducts.push({ horiz, x0: mx - gw / 2, x1: mx + gw / 2, y0: my - gh / 2, y1: my + gh / 2, cx: mx, cy: my, dep });
+      lids.add(box(gw + 1.5, gh + 1.5, 2, lidMat, mx, my, dep + 1));
+      ducts.push({ id: w.id, horiz, x0: mx - gw / 2, x1: mx + gw / 2, y0: my - gh / 2, y1: my + gh / 2, cx: mx, cy: my, dep });
     }
   }
 
-  // Geräte mit Frontansicht als Textur
-  const labels = [];
-  const devMat = mat(0xe9ebef, { r: 0.55 });
+  // ------------------------------------------------ Geräte innen
+  const pickables = [];
   const devices = [];
-  for (const p of parts) {
+  const railYs = walls.filter((r) => r.kind === 'rail' && Math.abs(r.pts[1] - r.pts[3]) < 0.01).map((r) => r.pts[1]);
+  for (const p of inner) {
     const sym = getSym(p.type);
     const b = partBox(p);
     const w = R(b.x1 - b.x0), h = R(b.y1 - b.y0);
-    const onRail = walls.some((r) => r.kind === 'rail' && Math.abs(r.pts[1] - r.pts[3]) < 0.01 && Math.abs(r.pts[1] - p.y) < 0.01);
+    const onRail = railYs.some((y) => Math.abs(y - p.y) < 0.01);
     const base = onRail ? 7.5 : 0;
     const d = depthOf(p.type);
-    const pxPerMm = Math.min(8, 1024 / Math.max(w, h));
-    const tex = (withLabel) => {
-      const cv = document.createElement('canvas');
-      cv.width = Math.max(16, Math.round(w * pxPerMm)); cv.height = Math.max(16, Math.round(h * pxPerMm));
-      const c = cv.getContext('2d');
-      c.fillStyle = '#eef0f3'; c.fillRect(0, 0, cv.width, cv.height);
-      c.setTransform(pxPerMm, 0, 0, pxPerMm, (w / 2) * pxPerMm, (h / 2) * pxPerMm);
-      const q = { ...p, x: 0, y: 0, k: 1 };
-      try { drawSymbol(new TexPen(c), q, '#3d424d'); } catch (e) { /* */ }
-      if (withLabel && p.ref) {
-        const fs = Math.max(3, Math.min(9, w / Math.max(3, p.ref.length) * 1.3));
-        c.font = `700 ${fs}px -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
-        c.textAlign = 'center'; c.textBaseline = 'middle';
-        const tw = c.measureText(p.ref).width + 2;
-        c.fillStyle = 'rgba(255,255,255,.92)'; c.fillRect(-tw / 2, -h / 2 + h * 0.3 - fs * 0.7, tw, fs * 1.4);
-        c.fillStyle = '#111'; c.fillText(p.ref, 0, -h / 2 + h * 0.3);
-      }
-      const t = new THREE.CanvasTexture(cv);
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 4;
-      return t;
-    };
-    const map = tex(false), mapL = tex(true);
-    const front = new THREE.MeshStandardMaterial({ map: mapL, roughness: 0.6 });
-    front.userData = {};
-    const mats = [devMat, devMat, devMat, devMat, front, devMat];
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats);
-    const fakeLabel = { material: front, userData: { map, mapL } };
-    labels.push(fakeLabel);
-    m.position.set(X((b.x0 + b.x1) / 2), Y((b.y0 + b.y1) / 2), base + d / 2);
-    scene.add(m);
-    devices.push({ p, sym, x0: m.position.x - w / 2, x1: m.position.x + w / 2, y0: m.position.y - h / 2, y1: m.position.y + h / 2, z: base + d, w, h, din: sym.din });
+    const g = modelDevice(p, sym, w, h, d);
+    g.position.set(X((b.x0 + b.x1) / 2), Y((b.y0 + b.y1) / 2), base);
+    scene.add(g);
+    pickables.push(g);
+    devices.push({ p, sym, x0: g.position.x - w / 2, x1: g.position.x + w / 2, y0: g.position.y - h / 2, y1: g.position.y + h / 2, z: base + d, w, h, din: sym.din });
   }
 
-  // Verdrahtung: von den Klemmen oben/unten zum nächsten Kabelkanal
-  const wires = new THREE.Group();
-  scene.add(wires);
-  const wireMats = {
-    blue: mat(0x1f3f9e, { r: 0.45 }), dblue: mat(0x2a4fb8, { r: 0.45 }), brown: mat(0x7a4a24, { r: 0.45 }), black: mat(0x1c1c1f, { r: 0.45 }),
-    grey: mat(0x8a8d93, { r: 0.45 }), gn: mat(0x3aa646, { r: 0.45 }), red: mat(0xc8342f, { r: 0.45 }),
-  };
-  const power = (d) => /^(F|Q)$/.test(d.sym.prefix || '') && /cab_(mcb|rcd|rcbo|main|mpcb|contactor|ovl|spd)/.test(d.p.type);
-  for (const d of devices) {
-    if (/^cab_(holder|door|hmi|fan|rpi)/.test(d.p.type)) continue;
-    const n = d.din ? Math.max(1, Math.round(d.w / 17.5)) : Math.max(1, Math.min(8, Math.round(d.w / 12)));
-    for (const side of [1, -1]) {
-      const edgeY = side > 0 ? d.y1 : d.y0;
-      // nächster waagerechter Kanal in dieser Richtung
-      let duct = null, best = Infinity;
-      for (const c of ducts) {
-        if (!c.horiz || c.x1 < d.x0 || c.x0 > d.x1) continue;
-        const dist = side > 0 ? c.y0 - edgeY : edgeY - c.y1;
-        if (dist > -1 && dist < 260 && dist < best) { best = dist; duct = c; }
-      }
-      if (!duct) continue;
-      for (let i = 0; i < n; i++) {
-        const x = d.x0 + (d.w / n) * (i + 0.5);
-        let m = wireMats.dblue;
-        if (/^cab_term_pe/.test(d.p.type)) m = wireMats.gn;
-        else if (power(d)) m = [wireMats.brown, wireMats.black, wireMats.grey, wireMats.blue][i % 4];
-        else if (/^cab_(psu|smps)/.test(d.p.type)) m = i % 2 ? wireMats.blue : wireMats.red;
-        const zt = Math.max(10, d.z - 14);
-        const yTerm = edgeY - side * 6;
-        const yEntry = side > 0 ? duct.y0 : duct.y1;
-        const pts = [
-          new THREE.Vector3(x, yTerm, zt),
-          new THREE.Vector3(x, edgeY + side * 6, zt - 4),
-          new THREE.Vector3(x, edgeY + side * Math.max(10, best * 0.5), Math.min(zt, duct.dep * 0.9)),
-          new THREE.Vector3(x, yEntry + side * 2, duct.dep * 0.55),
-          new THREE.Vector3(x + (i - n / 2) * 0.8, duct.cy, duct.dep * 0.4),
-        ];
-        const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-        wires.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 1.3, 6, false), m));
+  // ------------------------------------------------ Tür und Außenteile
+  const door = new THREE.Group();
+  door.visible = false;
+  const doorPivot = new THREE.Group();
+  doorPivot.position.set(-HW / 2, 0, zFront + 2);
+  doorPivot.add(door);
+  scene.add(doorPivot);
+  const dW = HW, dH = HH;
+  door.add(box(dW, dH, 3, mat(0xcfd2d7, { r: 0.45, m: 0.25 }), dW / 2, 0, 1.5));
+  door.add(box(dW - 30, dH - 30, 14, mat(0xc4c7cc, { r: 0.5, m: 0.2 }), dW / 2, 0, -8)); // Türversteifung innen
+  const handle = new THREE.Group();
+  handle.add(box(24, 120, 10, mat(0x2b2f36, { r: 0.35 }), 0, 0, 8), box(14, 60, 18, mat(0x3d424d), 0, -18, 16));
+  handle.position.set(dW - 45, 0, 3); door.add(handle);
+  const outside = new THREE.Group();
+  scene.add(outside);
+  const used = { right: [], left: [], top: [], bottom: [] };
+  for (const p of allParts) {
+    const m = mountOf(p);
+    if (m === 'plate') continue;
+    const sym = getSym(p.type);
+    const b = partBox(p);
+    const w = R(b.x1 - b.x0), h = R(b.y1 - b.y0);
+    const g = modelOutside(p, sym, w, h);
+    const px = X((b.x0 + b.x1) / 2), py = Y((b.y0 + b.y1) / 2);
+    if (m === 'door') {
+      g.position.set(px + HW / 2, py, 3);
+      door.add(g);
+    } else {
+      // Außenwand: gleiche Höhe (bzw. Breite) wie auf dem Plan, über die Tiefe verteilt
+      const list = used[m] || [];
+      const along = m === 'top' || m === 'bottom' ? px : py;
+      const clash = list.filter((q) => Math.abs(q - along) < (m === 'top' || m === 'bottom' ? w : h) * 0.9).length;
+      list.push(along);
+      const zz = zBack + HD * 0.55 - clash * Math.max(w, h) * 1.15;
+      if (m === 'right') { g.position.set(HW / 2, py, zz); g.rotation.y = Math.PI / 2; }
+      else if (m === 'left') { g.position.set(-HW / 2, py, zz); g.rotation.y = -Math.PI / 2; }
+      else if (m === 'top') { g.position.set(px, HH / 2, zz); g.rotation.x = -Math.PI / 2; }
+      else if (m === 'bottom') { g.position.set(px, -HH / 2 - 100, zz); g.rotation.x = Math.PI / 2; }
+      outside.add(g);
+    }
+    pickables.push(g);
+  }
+  // Tür zeigen, sobald Türbauteile vorhanden sind
+  const hasDoorParts = door.children.length > 3;
+  function setDoor(deg) { doorPivot.rotation.y = -deg * Math.PI / 180; }
+  doorAng.addEventListener('input', () => setDoor(+doorAng.value));
+
+  // ------------------------------------------------ Verdrahtung
+  const wireGroup = new THREE.Group();
+  scene.add(wireGroup);
+  const wireMats = new Map();
+  const wmat = (hex) => { if (!wireMats.has(hex)) wireMats.set(hex, mat(new THREE.Color(hex).getHex(), { r: 0.42 })); return wireMats.get(hex); };
+  const DIA = 3; // Außendurchmesser der Ader in mm
+  const W = meta.wiring;
+  let wireCount = 0;
+  /** Polylinie mit gerundeten Ecken (Biegeradius) als Rohr. */
+  function tube(points, radiusFactor, material, data) {
+    const r0 = radiusFactor * DIA;
+    const path = new THREE.CurvePath();
+    let prev = points[0];
+    for (let i = 1; i < points.length - 1; i++) {
+      const a = points[i - 1], b = points[i], c = points[i + 1];
+      const ab = b.clone().sub(a), bc = c.clone().sub(b);
+      const la = ab.length(), lc = bc.length();
+      if (la < 0.01 || lc < 0.01) continue;
+      const r = Math.min(r0, la / 2, lc / 2);
+      const p1 = b.clone().sub(ab.normalize().multiplyScalar(r)), p2 = b.clone().add(bc.normalize().multiplyScalar(r));
+      if (prev.distanceTo(p1) > 0.01) path.add(new THREE.LineCurve3(prev.clone(), p1));
+      path.add(new THREE.QuadraticBezierCurve3(p1, b.clone(), p2));
+      prev = p2;
+    }
+    path.add(new THREE.LineCurve3(prev.clone(), points[points.length - 1].clone()));
+    const segs = Math.min(400, Math.max(16, Math.round(path.getLength() / 6)));
+    const m = new THREE.Mesh(new THREE.TubeGeometry(path, segs, DIA / 2, 7, false), material);
+    m.userData = data;
+    return m;
+  }
+  function buildWires() {
+    for (const c of [...wireGroup.children]) { wireGroup.remove(c); c.geometry.dispose(); }
+    const rf = +bend.value;
+    wireCount = 0;
+    if (W && W.wires.length) {
+      // Geroutete Leitungen aus dem Stromlaufplan
+      const ductAt = (x, y) => ducts.find((d) => x >= d.x0 - 1 && x <= d.x1 + 1 && y >= d.y0 - 1 && y <= d.y1 + 1);
+      W.wires.forEach((w, wi) => {
+        const pts = [];
+        for (let i = 0; i < w.pts.length; i += 2) pts.push([X(w.pts[i]), Y(w.pts[i + 1])]);
+        const devZ = (x, y) => { const d = devices.find((q) => x >= q.x0 - 2 && x <= q.x1 + 2 && y >= q.y0 - 2 && y <= q.y1 + 2); return d ? Math.max(20, d.z * 0.55) : 30; };
+        const lane = ((wi % 7) - 3) * 2.2;
+        const v = [];
+        pts.forEach(([x, y], i) => {
+          const dd = ductAt(x, y);
+          const z = dd && i > 0 && i < pts.length - 1 ? dd.dep * 0.45 + lane : devZ(x, y);
+          if (i === 0 || i === pts.length - 1) {
+            // vom Geräteanschluss senkrecht nach vorne/hinten in den Kanal
+            v.push(new THREE.Vector3(x, y + (i === 0 ? 0 : 0), z));
+          } else v.push(new THREE.Vector3(x, y, z));
+        });
+        // Anschlussstück: vom Klemmpunkt kurz geradeaus, dann in den Kanal
+        if (v.length >= 2) {
+          const s = v[0], n1 = v[1];
+          const dir = Math.sign(n1.y - s.y) || 1;
+          v.splice(1, 0, new THREE.Vector3(s.x, s.y + dir * 12, s.z));
+          const e = v[v.length - 1], n2 = v[v.length - 2];
+          const dir2 = Math.sign(n2.y - e.y) || 1;
+          v.splice(v.length - 1, 0, new THREE.Vector3(e.x, e.y + dir2 * 12, e.z));
+        }
+        const m = tube(v, rf, wmat(w.color), { kind: 'wire', w });
+        wireGroup.add(m);
+        wireCount++;
+      });
+    } else {
+      // Schema-Verdrahtung: von den Klemmen in den nächsten Kanal
+      const power = (d) => /cab_(mcb|rcd|rcbo|main|mpcb|contactor|ovl|spd)/.test(d.p.type);
+      for (const d of devices) {
+        if (/^cab_(holder|rpi|switch)/.test(d.p.type)) continue;
+        const n = d.din ? Math.max(1, Math.round(d.w / 17.5)) : Math.max(1, Math.min(8, Math.round(d.w / 12)));
+        for (const side of [1, -1]) {
+          const edgeY = side > 0 ? d.y1 : d.y0;
+          let duct = null, best = Infinity;
+          for (const c of ducts) {
+            if (!c.horiz || c.x1 < d.x0 || c.x0 > d.x1) continue;
+            const dist = side > 0 ? c.y0 - edgeY : edgeY - c.y1;
+            if (dist > -1 && dist < 260 && dist < best) { best = dist; duct = c; }
+          }
+          if (!duct) continue;
+          for (let i = 0; i < n; i++) {
+            const x = d.x0 + (d.w / n) * (i + 0.5);
+            let color = '#1d3fa0';
+            if (/^cab_term_pe/.test(d.p.type)) color = '#2e9e3e';
+            else if (/_n$/.test(d.p.type)) color = '#4aa3ff';
+            else if (power(d)) color = '#1d1d1f';
+            else if (/^cab_(psu|smps)/.test(d.p.type)) color = i % 2 ? '#1d3fa0' : '#d62828';
+            const zt = Math.max(12, d.z * 0.55);
+            const yEntry = side > 0 ? duct.y0 : duct.y1;
+            const v = [
+              new THREE.Vector3(x, edgeY - side * 8, zt), new THREE.Vector3(x, edgeY + side * 8, zt),
+              new THREE.Vector3(x, yEntry + side * 3, duct.dep * 0.5), new THREE.Vector3(x + (i - n / 2) * 1.5, duct.cy, duct.dep * 0.4),
+              new THREE.Vector3(x + (i - n / 2) * 1.5 + 40 * (i % 2 ? 1 : -1), duct.cy, duct.dep * 0.35),
+            ];
+            wireGroup.add(tube(v, rf, wmat(color), { kind: 'wire', w: { net: 'Schema', from: d.p.ref || d.sym.name, to: 'Kanal', colorName: '', len: 0, demo: true } }));
+            wireCount++;
+          }
+        }
       }
     }
+    info.textContent = `Gehäuse ${HW} × ${HH} × ${HD} mm · Platte ${Math.round(PW)} × ${Math.round(PH)} mm · ${devices.length} Geräte · ${wireCount} ${W && W.wires.length ? 'Leitungen (antippen)' : 'Leitungen (Schema – Stromlaufplan verknüpfen für echte Verdrahtung)'}`;
   }
+  bend.addEventListener('input', () => { bendLab.textContent = `${bend.value} × d`; buildWires(); });
+  buildWires();
 
-  // ------------------------------------------------ Kamera, Bedienung
+  // ------------------------------------------------ Antippen: Infos
+  const ray = new THREE.Raycaster();
+  let hl = null;
+  const showCard = (html) => { card.innerHTML = html; card.hidden = false; };
+  const pick = (cx2, cy2) => {
+    const r = renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector2(((cx2 - r.left) / r.width) * 2 - 1, -((cy2 - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(v, camera);
+    const objs = [...(wireGroup.visible ? wireGroup.children : []), ...pickables];
+    const hits = ray.intersectObjects(objs, true);
+    if (hl) { hl.material = hl.userData.origMat; hl = null; }
+    if (!hits.length) { card.hidden = true; return; }
+    let o = hits[0].object;
+    while (o && !o.userData.kind) o = o.parent;
+    if (!o) { card.hidden = true; return; }
+    const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    if (o.userData.kind === 'wire') {
+      const w = o.userData.w;
+      o.userData.origMat = o.material;
+      o.material = mat(0xff9f1c, { em: 0xff7b00, ei: 0.6 });
+      hl = o;
+      showCard(w.demo ? `<b>Schema-Leitung</b><span>${esc(w.from)} → Kabelkanal</span><small>Für echte Leitungen: im Aufbauplan „Mehr → Stromlaufplan verknüpfen“.</small>`
+        : `<b>Leitung ${esc(w.id || '')} · ${esc(w.net)}</b><span>${esc(w.from)} → ${esc(w.to)}</span><span>Farbe: ${esc(w.colorName)} · ${String(w.mm2).replace('.', ',')} mm² · ca. ${w.len} mm</span>`);
+    } else {
+      const p = o.userData.part, sym = o.userData.sym;
+      showCard(`<b>${esc(p.ref || '')} ${esc(sym.name)}</b>${p.val ? `<span>${esc(p.val)}</span>` : ''}${p.note ? `<span>${esc(p.note)}</span>` : ''}<small>Einbauort: ${({ plate: 'Montageplatte', door: 'Tür', left: 'Seitenwand links', right: 'Seitenwand rechts', top: 'Dach', bottom: 'Boden' })[mountOf(p)]}</small>`);
+    }
+  };
+  let downAt = null;
+  renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY, performance.now()]; });
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (!downAt) return;
+    const moved = Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]);
+    if (moved < 6 && performance.now() - downAt[2] < 500) pick(e.clientX, e.clientY);
+    downAt = null;
+  });
+
+  // ------------------------------------------------ Kamera
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.12;
   controls.screenSpacePanning = true;
-  controls.target.set(0, 0, HD * 0.35);
-  controls.addEventListener('change', () => render());
+  controls.target.set(0, 0, HD * 0.3);
   const dist = Math.max(HW, HH) * 1.9;
   function view(kind) {
     const t = controls.target;
     if (kind === 'front') camera.position.set(t.x, t.y, t.z + dist * 1.05);
     else if (kind === 'top') camera.position.set(t.x, t.y + dist, t.z + 2);
-    else if (kind === 'side') camera.position.set(t.x + dist, t.y + dist * 0.1, t.z + dist * 0.2);
+    else if (kind === 'side') camera.position.set(t.x + dist, t.y + dist * 0.1, t.z + dist * 0.25);
     else camera.position.set(t.x + dist * 0.55, t.y + dist * 0.35, t.z + dist * 0.85);
     camera.lookAt(t);
     controls.update();
-    render();
   }
   const resize = () => {
     const r = stage.getBoundingClientRect();
@@ -296,20 +635,14 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     renderer.domElement.style.height = r.height + 'px';
     camera.aspect = r.width / Math.max(1, r.height);
     camera.updateProjectionMatrix();
-    render();
   };
-  let raf = 0;
-  function render() {
-    if (raf) return;
-    raf = requestAnimationFrame(() => { raf = 0; controls.update(); renderer.render(scene, camera); });
-  }
-  // Dämpfung nachlaufen lassen
   let anim = true;
   const loop = () => { if (!anim) return; controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); };
   window.addEventListener('resize', resize);
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
   setTimeout(() => { resize(); view('iso'); loop(); }, 30);
+  if (hasDoorParts) setTimeout(() => showCard('<b>Tür mit Bauteilen</b><span>Mit „Tür“ einblenden und über den Regler öffnen.</span>'), 400);
 
   function close() {
     anim = false;
@@ -321,10 +654,10 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
       for (const m of ms) { if (m.map) m.map.dispose(); m.dispose(); }
     });
-    for (const l of labels) { l.userData.map.dispose(); l.userData.mapL.dispose(); }
+    for (const t of texCache) t.dispose();
     renderer.dispose();
     root.classList.remove('show');
     setTimeout(() => root.remove(), 180);
   }
-  return { close, scene, renderer, stats: { parts: parts.length, wires: wires.children.length, ducts: ducts.length } };
+  return { close, scene, stats: () => ({ devices: devices.length, wires: wireCount, ducts: ducts.length, outside: outside.children.length, door: door.children.length }) };
 }

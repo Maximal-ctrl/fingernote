@@ -201,7 +201,7 @@ export class Library {
   /** Fehlende Vorschaubilder im Hintergrund erzeugen. */
   async fillThumbs(list) {
     for (const nb of list) {
-      if (nb.kind !== 'notebook' || nb.thumb || nb.deleted || ['schematic', 'install', 'cabinet'].includes(nb.mode)) continue;
+      if (nb.kind !== 'notebook' || nb.thumb || nb.deleted || ['schematic', 'install', 'cabinet', 'plant'].includes(nb.mode)) continue;
       try {
         const data = await store.loadNotebook(nb.id);
         if (!data) continue;
@@ -272,11 +272,11 @@ export class Library {
     if (nb.thumb) cover.append(el('img', { src: nb.thumb, alt: '', draggable: 'false' }));
     else cover.append(el('div', { class: 'cover-blank' }));
     cover.append(el('span', { class: 'spine' }),
-      el('span', { class: 'mode-badge', html: icon({ canvas: 'canvas', schematic: 'circuit', install: 'layout', cabinet: 'cabinet' }[nb.mode] || 'pages') + `<span>${{ canvas: 'Leinwand', schematic: 'Stromlaufplan', install: 'Installationsplan', cabinet: 'Aufbauplan' }[nb.mode] || 'Seiten'}</span>` }));
+      el('span', { class: 'mode-badge', html: icon({ canvas: 'canvas', schematic: 'circuit', install: 'layout', cabinet: 'cabinet', plant: 'cube' }[nb.mode] || 'pages') + `<span>${{ canvas: 'Leinwand', schematic: 'Stromlaufplan', install: 'Installationsplan', cabinet: 'Aufbauplan', plant: 'Anlage' }[nb.mode] || 'Seiten'}</span>` }));
     const n = (nb.pages || []).length;
     const ns = (nb.sections || []).length;
     const sub = this.tab === 'trash' ? `gelöscht ${relTime(nb.deleted)}` :
-      `${relTime(nb.updated)} · ${nb.mode === 'canvas' ? (ns > 1 ? `${ns} Leinwände` : 'Leinwand') : ['schematic', 'install', 'cabinet'].includes(nb.mode) ? `${n} Blatt` : `${n} ${n === 1 ? 'Seite' : 'Seiten'}`}`;
+      `${relTime(nb.updated)} · ${nb.mode === 'canvas' ? (ns > 1 ? `${ns} Leinwände` : 'Leinwand') : ['schematic', 'install', 'cabinet', 'plant'].includes(nb.mode) ? `${n} Blatt` : `${n} ${n === 1 ? 'Seite' : 'Seiten'}`}`;
     const card = el('div', { class: 'card nb', tabindex: '0', dataset: { id: nb.id } }, cover,
       el('div', { class: 'card-meta' },
         el('div', { class: 'card-name' }, nb.fav ? el('span', { class: 'fav', html: icon('star2') }) : null, nb.name),
@@ -444,7 +444,7 @@ export class Library {
     }));
     const cabField = field('Maßstab', cabScale, '1:5 passt für Schaltschränke bis ca. 1000 × 800 mm auf A4.');
     const drawTpl = () => {
-      const plan = ['schematic', 'install', 'cabinet'].includes(o.mode);
+      const plan = ['schematic', 'install', 'cabinet', 'plant'].includes(o.mode);
       tplBox.hidden = plan;
       schField.hidden = !plan;
       cabField.hidden = o.mode !== 'cabinet';
@@ -454,7 +454,7 @@ export class Library {
       tplBox.replaceChildren(field(o.mode === 'canvas' ? 'Muster' : 'Vorlage', tpl), field('Papier', paperPicker(o.paper, (v) => { o.paper = v; tpl.setPaper(v); })));
       fmtField.hidden = o.mode !== 'pages';
     };
-    const ELEC = ['schematic', 'install', 'cabinet'];
+    const ELEC = ['schematic', 'install', 'cabinet', 'plant'];
     const modeCard = (k, ic, title, sub, cls = '') => {
       const b = el('button', { class: `mode-card ${cls} ${o.mode === k ? 'on' : ''}`, type: 'button', dataset: { mode: k } },
         el('span', { class: 'mode-ic', html: icon(ic) }), el('b', null, title), el('small', null, sub));
@@ -463,14 +463,15 @@ export class Library {
     };
     // Elektrotechnik: alle Pläne gesammelt in einem „Ordner“
     const elecCard = el('button', { class: 'mode-card elec', type: 'button' },
-      el('span', { class: 'mode-ic', html: icon('circuit') }), el('b', null, 'Elektrotechnik ›'), el('small', null, 'Stromlaufplan, Installationsplan, Schaltschrank-Aufbauplan'));
+      el('span', { class: 'mode-ic', html: icon('circuit') }), el('b', null, 'Elektrotechnik ›'), el('small', null, 'Stromlaufplan, Installationsplan, Schaltschrank, Anlage 3D'));
     elecCard.addEventListener('click', () => { if (!ELEC.includes(o.mode)) o.mode = getSettings().lastElec || 'schematic'; syncModes(); drawTpl(); });
     const elecSub = el('div', { class: 'mode-sub' },
       el('div', { class: 'mode-sub-h' }, 'Elektrotechnik'),
       el('div', { class: 'mode-cards sub' },
         modeCard('schematic', 'circuit', 'Stromlaufplan', 'Nach DIN EN 60617 – BMK, Kontaktspiegel, SPS, Stückliste', 'small'),
         modeCard('install', 'layout', 'Installationsplan', 'Grundriss mit Steckdosen, Schaltern, Leuchten & Leitungen', 'small'),
-        modeCard('cabinet', 'cabinet', 'Schaltschrank-Aufbauplan', 'Montageplatte, Hutschienen, Kanäle, Geräte – mit 3D-Ansicht', 'small')));
+        modeCard('cabinet', 'cabinet', 'Schaltschrank-Aufbauplan', 'Montageplatte, Hutschienen, Kanäle, Geräte – mit 3D-Ansicht', 'small'),
+        modeCard('plant', 'cube', 'Anlagenplan (3D-Maschine)', 'Förderbänder, Roboter, Maschinen, Schutzzaun – 3D-Ansicht & Simulation', 'small')));
     const modes = el('div', null, el('div', { class: 'mode-cards' },
       modeCard('pages', 'pages', 'Buch mit Seiten', 'Wie ein Heft – Seite für Seite, auch PDFs'),
       modeCard('canvas', 'canvas', 'Unendliche Leinwand', 'Grenzenlos in alle Richtungen – für Mindmaps & Skizzen'),
@@ -504,7 +505,7 @@ export class Library {
     if (!r) return;
     const nm = name.value.trim() || `Buch ${new Date().toLocaleDateString('de-DE')}`;
     saveSettings({ lastNew: { color: o.color, template: o.template, paper: o.paper, format: o.format, mode: o.mode }, ...(ELEC.includes(o.mode) ? { lastElec: o.mode } : {}) });
-    const nb = await store.createNotebook({ ...o, name: nm, format: ['schematic', 'install', 'cabinet'].includes(o.mode) ? (o.schSize || 'A4') : o.format, cabScale: o.cabScale || 5 });
+    const nb = await store.createNotebook({ ...o, name: nm, format: ['schematic', 'install', 'cabinet', 'plant'].includes(o.mode) ? (o.schSize || (o.mode === 'plant' ? 'A3' : 'A4')) : o.format, cabScale: o.mode === 'plant' ? (o.plantScale || 50) : o.cabScale || 5 });
     await this.app.openNotebook(nb.id);
   }
 

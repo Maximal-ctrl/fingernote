@@ -34,7 +34,21 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   sich lückenlos an Nachbarn anreihen: LS, FI, Schütze, Motorschutz, Netzteile, Klemmen, LOGO!, S7-1200/1500,
   ET 200SP, Raspberry Pi, Relaisplatine, Endhalter, Türbauteile … – **eigene Geräte** mit Breite/Höhe selbst anlegen
   **3D-Ansicht** des Schaltschranks: Gehäuse, Montageplatte, Hutschienen, Kanäle und Geräte in echten Maßen mit
-  Verdrahtung – drehen, zoomen, Isometrie/Vorne/Oben/Seite, Kanaldeckel und Tür ein-/ausblenden
+  Verdrahtung – drehen, zoomen, Isometrie/Vorne/Oben/Seite, Kanaldeckel und Tür ein-/ausblenden.
+  Realistische Gerätemodelle (Reiheneinbaugeräte mit Kipphebel, Schütze, Push-in-Klemmen, SPS mit LEDs, Switch,
+  Sicherheitsrelais …), **Tür mit Bauteilen** (Taster, Leuchtmelder, Not-Halt, Hauptschalter, HMI) und Öffnungswinkel,
+  **außen am Schrank**: CEE-/Schutzkontakt-Steckdosen, Industriesteckverbinder, Kabelverschraubungen, Lüfter, Signalsäule.
+  **Verdrahtung aus dem Stromlaufplan** (gleiche BMK) über die Kabelkanäle geroutet – mit Kanalbelegung,
+  Aderfarben nach DIN EN 60204-1, Biegeradius-Regler, Leitung antippen = von/nach/Länge, **Leitungsliste (CSV)**,
+  Bemaßung der Montageplatte, Gehäusemaß und Geräteliste auf dem Blatt
+- **Anlagenplan (3D-Maschine)** (neue Buchart): Förderbänder (Rollen/Gurt/Kurve), Roboter, Maschinen, Stationen,
+  Schaltschrank, Bedienpult, Schutzzaun/-tür, Lichtgitter, Lichtschranken, Abschieber, Paletten, Signalsäulen –
+  in echten Maßen; **3D-Ansicht mit Simulation**: Teile laufen über die Bänder, der Roboter greift und legt in
+  Stationen, fertige Teile landen auf der Palette; mit verknüpftem Stromlaufplan laufen Motoren nur, wenn ihr Schütz
+  anzieht, Lichtschranken melden sich im Stromlaufplan, Taster im Bedienfeld, Schutztür öffnen stoppt die Anlage
+- **Simulation im Stromlaufplan**: Taster/Schalter antippen, Spulen ziehen an, Selbsthaltung/Verriegelung,
+  Zeitrelais, Stromstoß- und Treppenlichtschalter, Leuchten leuchten, Motoren drehen, Strompfade farbig,
+  Kurzschluss löst die Sicherung aus
 - **Installationsplan** (neue Buchart): Wände, Türen, Fenster, Installationssymbole nach DIN EN 60617-11
   (Steckdosen, Aus-/Serien-/Wechsel-/Kreuzschalter, Leuchten, Verteiler, Rauchmelder, LAN/TV/TAE …),
   Leitungen mit Aderzahl und Bezeichnung (z. B. NYM-J 3×1,5), Maßstab im Schriftfeld

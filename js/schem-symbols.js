@@ -169,6 +169,7 @@ Object.assign(SYMBOLS, {
   ...installSymbols(),
   ...siemensSymbols(),
   ...cabinetSymbols(),
+  ...plantSymbols(),
 });
 
 /** SPS-Baugruppe als Kasten mit Anschlüssen (Bezeichnungen nach Siemens-Klemmenbelegung). */
@@ -224,12 +225,28 @@ export function cab(name, w, h, prefix, o = {}) {
       if (w / poles >= 8) ops.push(['c', cx, y0 + 6, 2.2, '#ffffff'], ['c', cx, h / 2 - 6, 2.2, '#ffffff']);
     }
   }
-  if (o.lever) ops.push(['r', -Math.min(6, w * 0.3), -9, Math.min(12, w * 0.6), 14, '#3d424d']);
-  if (o.window) ops.push(['r', x0 + w * 0.2, y0 + h * 0.3, w * 0.6, h * 0.25, '#ffffff']);
+  if (o.din && h >= 80) {
+    // Frontbuckel (45 mm hohe Abdeckung) – typisch für Reiheneinbaugeräte
+    ops.push(['r', x0 + 0.6, -22.5, w - 1.2, 45, o.hump || '#f6f7f9']);
+  }
+  if (o.lever) {
+    const lw = Math.min(6, w * 0.32);
+    ops.push(['r', -lw / 2, -11, lw, 15, '#2b2f36'], ['b', -lw / 2 + 0.6, -10, lw - 1.2, 3, '#4a505a']);
+    if (w >= 15) ops.push(['t', 0, 9.5, 'I', 2.2], ['t', 0, -14, '0', 2.2]);
+  }
+  if (o.test) ops.push(['r', x0 + w - 7, 12, 5, 5, '#e9c46a'], ['t', x0 + w - 4.5, 19.5, 'T', 2]);
+  if (o.pushin) {
+    for (let i = 0; i < o.pushin; i++) {
+      const cx = x0 + (w / o.pushin) * (i + 0.5), pw = Math.min(3.6, (w / o.pushin) * 0.7);
+      ops.push(['b', cx - pw / 2, y0 + 2, pw, 5, '#f08c00'], ['b', cx - pw / 2, h / 2 - 7, pw, 5, '#f08c00']);
+    }
+  }
+  if (o.leds) for (let i = 0; i < o.leds; i++) ops.push(['c', x0 + 4 + i * 4, y0 + (o.ledY ?? 14), 1.1, i % 3 === 0 ? '#2ec05a' : '#9be3a9']);
+  if (o.window) ops.push(['r', x0 + w * 0.2, y0 + h * 0.3, w * 0.6, h * 0.25, '#ffffff'], ['l', x0 + w * 0.25, y0 + h * 0.37, x0 + w * 0.75, y0 + h * 0.37], ['l', x0 + w * 0.25, y0 + h * 0.43, x0 + w * 0.6, y0 + h * 0.43]);
   if (o.siemens) ops.push(['b', x0 + 0.5, y0 + h * 0.17, w - 1, 2.5, '#009999']);
   if (o.color) ops.push(['b', x0 + 0.5, y0 + 0.5, w - 1, h - 1, o.color]);
   if (o.extra) ops.push(...o.extra);
-  return { name, cat: o.cat || 'Schaltschrank', prefix, val: o.val || '', kind: 'cab', pins: [], ops, cw: w, ch: h, din: !!o.din || h <= 100 };
+  return { name, cat: o.cat || 'Schaltschrank', prefix, val: o.val || '', kind: 'cab', pins: [], ops, cw: w, ch: h, din: !!o.din || h <= 100, model: o.model || '', mount: o.mount || 'plate' };
 }
 
 function cabinetSymbols() {
@@ -237,9 +254,9 @@ function cabinetSymbols() {
   return {
     cab_mcb1: cab('Leitungsschutzschalter 1-polig', 17.5, 90, 'F', { din: true, lever: true, poles: 1, val: 'B16' }),
     cab_mcb3: cab('Leitungsschutzschalter 3-polig', 52.5, 90, 'F', { din: true, lever: true, poles: 3, val: 'B16' }),
-    cab_rcd2: cab('Fehlerstromschutzschalter 2-polig', 35, 90, 'F', { din: true, lever: true, poles: 2, val: '40 A / 30 mA' }),
-    cab_rcd4: cab('Fehlerstromschutzschalter 4-polig', 70, 90, 'F', { din: true, lever: true, poles: 4, val: '40 A / 30 mA' }),
-    cab_rcbo: cab('FI/LS-Schalter 1+N', 35, 90, 'F', { din: true, lever: true, poles: 2, val: 'B16 / 30 mA' }),
+    cab_rcd2: cab('Fehlerstromschutzschalter 2-polig', 35, 90, 'F', { din: true, lever: true, test: true, poles: 2, val: '40 A / 30 mA' }),
+    cab_rcd4: cab('Fehlerstromschutzschalter 4-polig', 70, 90, 'F', { din: true, lever: true, test: true, poles: 4, val: '40 A / 30 mA' }),
+    cab_rcbo: cab('FI/LS-Schalter 1+N', 35, 90, 'F', { din: true, lever: true, test: true, poles: 2, val: 'B16 / 30 mA' }),
     cab_main: cab('Hauptschalter / Lasttrennschalter 3-polig', 52.5, 90, 'Q', { din: true, lever: true, poles: 3, val: '63 A' }),
     cab_spd: cab('Überspannungsschutz 4-polig', 70, 90, 'F', { din: true, poles: 4, window: true, val: 'Typ 2' }),
     cab_contactor: cab('Schütz (3RT2 Baugröße S00)', 45, 57.5, 'Q', { window: true, siemens: true, val: '24 V DC' }),
@@ -256,21 +273,21 @@ function cabinetSymbols() {
     cab_socket: cab('Steckdose für Hutschiene', 45, 90, 'X', { din: true, poles: 1, extra: [['c', 0, 0, 12, '#ffffff'], ['c', -4, 0, 1.6, true], ['c', 4, 0, 1.6, true]] }),
     cab_logo: cab('LOGO! Basismodul', 71.5, 90, 'A', { cat: P, din: true, poles: 4, siemens: true, window: true, val: 'LOGO! 12/24RCE' }),
     cab_logo_dm: cab('LOGO! Erweiterung DM8', 36, 90, 'A', { cat: P, din: true, poles: 2, siemens: true }),
-    cab_1214: cab('S7-1200 CPU 1214C', 110, 100, 'A', { cat: P, din: true, poles: 6, siemens: true, window: true, val: 'CPU 1214C DC/DC/DC' }),
-    cab_1212: cab('S7-1200 CPU 1212C', 90, 100, 'A', { cat: P, din: true, poles: 5, siemens: true, window: true }),
-    cab_sm1200: cab('S7-1200 Signalmodul', 45, 100, 'A', { cat: P, din: true, poles: 2, siemens: true }),
-    cab_1511: cab('S7-1500 CPU 1511', 35, 147, 'A', { cat: P, siemens: true, window: true, fill: '#3b4048' }),
-    cab_sm1500: cab('S7-1500 Signalmodul', 35, 147, 'A', { cat: P, siemens: true, fill: '#3b4048' }),
-    cab_pm1500: cab('S7-1500 Stromversorgung PM', 50, 147, 'T', { cat: P, siemens: true, fill: '#3b4048' }),
-    cab_et200: cab('ET 200SP Interfacemodul', 50, 117, 'A', { cat: P, siemens: true, fill: '#d8dbe0' }),
-    cab_term: cab('Durchgangsklemme 2,5 mm²', 5.2, 56, 'X', { cat: D, color: '#c9ccd2' }),
+    cab_1214: cab('S7-1200 CPU 1214C', 110, 100, 'A', { cat: P, din: true, poles: 6, siemens: true, window: true, leds: 14, ledY: 30, val: 'CPU 1214C DC/DC/DC', model: 'plc' }),
+    cab_1212: cab('S7-1200 CPU 1212C', 90, 100, 'A', { cat: P, din: true, poles: 5, siemens: true, window: true, leds: 10, ledY: 30, model: 'plc' }),
+    cab_sm1200: cab('S7-1200 Signalmodul', 45, 100, 'A', { cat: P, din: true, poles: 2, siemens: true, leds: 8, ledY: 30, model: 'plc' }),
+    cab_1511: cab('S7-1500 CPU 1511', 35, 147, 'A', { cat: P, siemens: true, window: true, fill: '#3b4048', leds: 3, ledY: 8, model: 'plc1500' }),
+    cab_sm1500: cab('S7-1500 Signalmodul', 35, 147, 'A', { cat: P, siemens: true, fill: '#3b4048', leds: 6, ledY: 10, model: 'plc1500' }),
+    cab_pm1500: cab('S7-1500 Stromversorgung PM', 50, 147, 'T', { cat: P, siemens: true, fill: '#3b4048', model: 'plc1500' }),
+    cab_et200: cab('ET 200SP Interfacemodul', 50, 117, 'A', { cat: P, siemens: true, fill: '#d8dbe0', leds: 6, ledY: 12, pushin: 4, model: 'plc' }),
+    cab_term: cab('Durchgangsklemme 2,5 mm²', 5.2, 56, 'X', { cat: D, color: '#c9ccd2', pushin: 1, model: 'term' }),
     cab_term_pe: cab('Schutzleiterklemme (PE)', 5.2, 56, 'X', { cat: D, extra: [['b', -2.1, -27.5, 4.2, 55, '#2e9e47'], ['b', -2.1, -10, 4.2, 6, '#f2d43a'], ['b', -2.1, 6, 4.2, 6, '#f2d43a']] }),
-    cab_term_n: cab('N-Klemme', 5.2, 56, 'X', { cat: D, color: '#3e7bd6' }),
+    cab_term_n: cab('N-Klemme', 5.2, 56, 'X', { cat: D, color: '#3e7bd6', pushin: 1, model: 'term' }),
     cab_term_end: cab('Endhalter', 9, 40, 'X', { cat: D, color: '#8a8f98' }),
-    cab_door_btn: cab('Befehlsgerät ⌀22 (Taster)', 30, 30, 'S', { cat: D, fill: '#ffffff', extra: [['c', 0, 0, 11, '#16161a'], ['c', 0, 0, 8.5, '#4caf50']] }),
-    cab_door_lamp: cab('Leuchtmelder ⌀22', 30, 30, 'P', { cat: D, fill: '#ffffff', extra: [['c', 0, 0, 11, '#16161a'], ['c', 0, 0, 8.5, '#ffd34d']] }),
-    cab_door_estop: cab('Not-Halt ⌀40', 50, 50, 'S', { cat: D, fill: '#ffd34d', extra: [['c', 0, 0, 20, '#e53935']] }),
-    cab_door_main: cab('Hauptschalter (Tür)', 64, 64, 'Q', { cat: D, fill: '#ffd34d', extra: [['r', -6, -24, 12, 48, '#e53935']] }),
+    cab_door_btn: cab('Befehlsgerät ⌀22 (Taster)', 30, 30, 'S', { cat: D, mount: 'door', fill: '#ffffff', extra: [['c', 0, 0, 11, '#16161a'], ['c', 0, 0, 8.5, '#4caf50']] }),
+    cab_door_lamp: cab('Leuchtmelder ⌀22', 30, 30, 'P', { cat: D, mount: 'door', fill: '#ffffff', extra: [['c', 0, 0, 11, '#16161a'], ['c', 0, 0, 8.5, '#ffd34d']] }),
+    cab_door_estop: cab('Not-Halt ⌀40', 50, 50, 'S', { cat: D, mount: 'door', fill: '#ffd34d', extra: [['c', 0, 0, 20, '#e53935']] }),
+    cab_door_main: cab('Hauptschalter (Tür)', 64, 64, 'Q', { cat: D, mount: 'door', fill: '#ffd34d', extra: [['r', -6, -24, 12, 48, '#e53935']] }),
     cab_smps: cab('Schaltnetzteil offen (z. B. 350 W)', 215, 115, 'T', { cat: S, fill: '#c9cdd3', extra: [
       ...Array.from({ length: 9 }, (_, i) => ['c', -95 + i * 8, -40, 1.4, '#9aa0a8']), ...Array.from({ length: 9 }, (_, i) => ['c', -95 + i * 8, -30, 1.4, '#9aa0a8']),
       ['c', 40, -15, 24, '#d9dce1'], ['c', 40, -15, 8, '#3d424d'], ...[-20, -10, 0, 10, 20].map((d) => ['l', 40 - 22, -15 + d, 40 + 22, -15 + d]),
@@ -283,12 +300,74 @@ function cabinetSymbols() {
       ...Array.from({ length: 8 }, (_, i) => ['b', -48 + i * 11, -38, 8, 10, '#d63a3a']), ['r', -10, -10, 20, 20, '#3a3f47'], ['b', -50, 20, 100, 6, '#e8a33a'], ['b', -50, 30, 100, 6, '#3a7bd5']] }),
     cab_relay8: cab('Relaiskarte 8-Kanal', 138, 56, 'K', { cat: P, fill: '#1d4fa0', extra: Array.from({ length: 8 }, (_, i) => ['b', -64 + i * 16.5, -18, 14, 18, '#2a6bd6']) }),
     cab_holder: cab('Hutschienen-Endhalter', 10, 45, 'X', { cat: D, color: '#7ed321' }),
-    cab_hmi: cab('Bedienpanel (HMI 7")', 214, 158, 'A', { cat: D, fill: '#2f333a', extra: [['b', -95, -66, 190, 120, '#7fb2d9']] }),
-    cab_fan: cab('Filterlüfter', 120, 120, 'M', { cat: D, fill: '#d9dce1', extra: [['c', 0, 0, 45, '#ffffff'], ...[-30, -15, 0, 15, 30].map((y) => ['l', -45, y, 45, y])] }),
+    // ---- neu: Netzwerk, Sicherheit, Klemmen
+    cab_switch: cab('Industrial-Ethernet-Switch 8 Ports', 60, 115, 'K', { cat: P, fill: '#c9ccd2', model: 'switch', extra: [
+      ...Array.from({ length: 8 }, (_, i) => ['r', -24 + (i % 2) * 26, -30 + Math.floor(i / 2) * 15, 22, 12, '#2b2f36']), ['b', -28, -50, 56, 10, '#d62828'], ['t', 0, -45, 'ETHERNET', 3.5, 'center', '#ffffff']] }),
+    cab_safety: cab('Sicherheitsrelais (Not-Halt-Schaltgerät)', 22.5, 100, 'K', { cat: S, fill: '#f2c500', din: false, model: 'safety', pushin: 2, leds: 4, ledY: 22, extra: [['r', -9, -8, 18, 22, '#3d424d'], ['t', 0, 3, 'SAFE', 3, 'center', '#ffffff']] }),
+    cab_coupler_pi: cab('Relaismodul Push-in 6,2 mm', 6.2, 96, 'K', { cat: S, fill: '#d9dce1', pushin: 1, leds: 1, ledY: 30, model: 'term' }),
+    cab_term_fuse: cab('Sicherungsklemme 5×20', 8.2, 75, 'F', { cat: D, fill: '#9aa0a8', model: 'term', extra: [['r', -3.5, -14, 7, 28, '#2b2f36']] }),
+    cab_term_2: cab('Doppelstockklemme 2,5 mm²', 5.2, 70, 'X', { cat: D, color: '#c9ccd2', pushin: 1, model: 'term', extra: [['b', -2.6, -3, 5.2, 6, '#ffffff']] }),
+    cab_term_bridge: cab('Klemmenblock mit Brücke (10 Klemmen)', 52, 56, 'X', { cat: D, fill: '#c9ccd2', model: 'term', pushin: 10, extra: [['b', -24, -3, 48, 3, '#d62828']] }),
+    cab_io_rem: cab('Remote-I/O-Modul (Push-in)', 12.5, 120, 'A', { cat: P, fill: '#d9dce1', pushin: 2, leds: 3, ledY: 12, model: 'plc' }),
+    // ---- Tür
+    cab_door_btn_red: cab('Taster rot (AUS) ⌀22', 30, 30, 'S', { cat: D, mount: 'door', fill: '#ffffff', extra: [['c', 0, 0, 11, '#16161a'], ['c', 0, 0, 8.5, '#e53935']] }),
+    cab_door_sel: cab('Wahlschalter ⌀22 (0–I)', 30, 30, 'S', { cat: D, mount: 'door', fill: '#ffffff', extra: [['c', 0, 0, 11, '#16161a'], ['r', -2.5, -8, 5, 16, '#2b2f36']] }),
+    cab_door_key: cab('Schlüsselschalter ⌀22', 30, 30, 'S', { cat: D, mount: 'door', fill: '#ffffff', extra: [['c', 0, 0, 11, '#16161a'], ['c', 0, 0, 7, '#c9ccd2'], ['r', -1, -4, 2, 8, '#2b2f36']] }),
+    cab_door_pot: cab('Sollwertsteller (Poti) ⌀22', 30, 30, 'R', { cat: D, mount: 'door', fill: '#ffffff', extra: [['c', 0, 0, 11, '#16161a'], ['c', 0, 0, 8, '#3d424d'], ['l', 0, 0, 0, -8]] }),
+    cab_door_buzzer: cab('Summer ⌀22', 30, 30, 'P', { cat: D, mount: 'door', fill: '#ffffff', extra: [['c', 0, 0, 11, '#16161a'], ['c', 0, 0, 8, '#3d424d'], ...[-4, 0, 4].map((x) => ['c', x, 0, 1, '#9aa0a8'])] }),
+    cab_door_label: cab('Bezeichnungsschild', 50, 15, 'X', { cat: D, mount: 'door', fill: '#ffffff' }),
+    cab_door_tower: cab('Signalsäule (rot/gelb/grün)', 40, 40, 'P', { cat: 'Schaltschrank – Außen', mount: 'top', fill: '#3d424d', model: 'tower', extra: [['c', 0, 0, 17, '#e53935'], ['c', 0, 0, 12, '#ffd34d'], ['c', 0, 0, 7, '#4caf50']] }),
+    // ---- außen am Schrank
+    cab_cee16_5: cab('CEE-Anbausteckdose 16 A 5-pol. 400 V', 75, 90, 'X', { cat: 'Schaltschrank – Außen', mount: 'right', fill: '#d62828', model: 'cee', val: '16 A 400 V', extra: [['c', 0, 6, 26, '#b71c1c'], ...[[0, -6], [-10, 2], [10, 2], [-6, 16], [6, 16]].map(([x, y]) => ['c', x, y + 2, 2.4, '#2b2f36'])] }),
+    cab_cee32_5: cab('CEE-Anbausteckdose 32 A 5-pol. 400 V', 90, 105, 'X', { cat: 'Schaltschrank – Außen', mount: 'right', fill: '#d62828', model: 'cee', val: '32 A 400 V', extra: [['c', 0, 6, 32, '#b71c1c'], ...[[0, -8], [-13, 2], [13, 2], [-8, 20], [8, 20]].map(([x, y]) => ['c', x, y + 2, 3, '#2b2f36'])] }),
+    cab_cee16_3: cab('CEE-Anbausteckdose 16 A 3-pol. 230 V', 70, 85, 'X', { cat: 'Schaltschrank – Außen', mount: 'right', fill: '#1f6fd6', model: 'cee', val: '16 A 230 V', extra: [['c', 0, 6, 24, '#1556ad'], ...[[0, -6], [-9, 10], [9, 10]].map(([x, y]) => ['c', x, y + 2, 2.4, '#2b2f36'])] }),
+    cab_cee_inlet: cab('CEE-Anbaustecker 16 A 5-pol. (Einspeisung)', 75, 90, 'X', { cat: 'Schaltschrank – Außen', mount: 'right', fill: '#d62828', model: 'cee', val: 'Einspeisung', extra: [['c', 0, 6, 26, '#7f1010'], ...[[0, -6], [-10, 2], [10, 2], [-6, 16], [6, 16]].map(([x, y]) => ['c', x, y + 2, 2, '#e0e0e0'])] }),
+    cab_schuko_out: cab('Schutzkontakt-Anbausteckdose 230 V', 70, 70, 'X', { cat: 'Schaltschrank – Außen', mount: 'right', fill: '#8a8f98', model: 'schuko', extra: [['c', 0, 0, 24, '#6c717a'], ['c', -9, 0, 2.4, '#2b2f36'], ['c', 9, 0, 2.4, '#2b2f36']] }),
+    cab_harting: cab('Industriesteckverbinder 16-pol. (Anbaugehäuse)', 60, 95, 'X', { cat: 'Schaltschrank – Außen', mount: 'right', fill: '#9aa0a8', model: 'harting', extra: [['r', -20, -32, 40, 64, '#6c717a'], ['r', -27, -8, 6, 16, '#2b2f36'], ['r', 21, -8, 6, 16, '#2b2f36']] }),
+    cab_m12: cab('M12-Einbaubuchse (Sensor/Bus)', 20, 20, 'X', { cat: 'Schaltschrank – Außen', mount: 'right', fill: '#c9ccd2', model: 'gland', extra: [['c', 0, 0, 8, '#9aa0a8'], ['c', 0, 0, 4, '#2b2f36']] }),
+    cab_gland_m20: cab('Kabelverschraubung M20', 30, 30, 'X', { cat: 'Schaltschrank – Außen', mount: 'bottom', fill: '#3d424d', model: 'gland', extra: [['c', 0, 0, 12, '#5a6068'], ['c', 0, 0, 5, '#1d1d1f']] }),
+    cab_gland_m25: cab('Kabelverschraubung M25', 36, 36, 'X', { cat: 'Schaltschrank – Außen', mount: 'bottom', fill: '#3d424d', model: 'gland', extra: [['c', 0, 0, 15, '#5a6068'], ['c', 0, 0, 7, '#1d1d1f']] }),
+    cab_gland_m32: cab('Kabelverschraubung M32', 44, 44, 'X', { cat: 'Schaltschrank – Außen', mount: 'bottom', fill: '#3d424d', model: 'gland', extra: [['c', 0, 0, 19, '#5a6068'], ['c', 0, 0, 9, '#1d1d1f']] }),
+    cab_fan_out: cab('Lüfter mit Filter (Seitenwand)', 120, 120, 'M', { cat: 'Schaltschrank – Außen', mount: 'left', fill: '#d9dce1', model: 'fan', extra: [['c', 0, 0, 45, '#ffffff'], ...[-30, -15, 0, 15, 30].map((y) => ['l', -45, y, 45, y])] }),
+    cab_main_side: cab('Hauptschalter (Seitenwand)', 64, 64, 'Q', { cat: 'Schaltschrank – Außen', mount: 'right', fill: '#ffd34d', model: 'mainsw', extra: [['r', -6, -24, 12, 48, '#e53935']] }),
+    cab_hmi: cab('Bedienpanel (HMI 7")', 214, 158, 'A', { cat: D, mount: 'door', fill: '#2f333a', extra: [['b', -95, -66, 190, 120, '#7fb2d9']] }),
+    cab_fan: cab('Filterlüfter', 120, 120, 'M', { cat: D, mount: 'door', fill: '#d9dce1', extra: [['c', 0, 0, 45, '#ffffff'], ...[-30, -15, 0, 15, 30].map((y) => ['l', -45, y, 45, y])] }),
   };
 }
 
 /** Symbole für Installationspläne (Grundriss, nach DIN EN 60617-11). Anschluss in der Mitte. */
+/** Anlagenplan (Draufsicht in echten mm): Fördertechnik, Roboter, Maschinen, Sicherheit. 3D-Modell über „model“. */
+function plantSymbols() {
+  const F = 'Anlage – Fördertechnik', M = 'Anlage – Maschinen & Roboter', S = 'Anlage – Sicherheit & Bedienung';
+  const arrow = (len) => [['l', -len * 0.18, 0, len * 0.18, 0], ['p', [len * 0.18, 0, len * 0.1, -len * 0.05, len * 0.1, len * 0.05], true, true]];
+  const rollers = (w, h, step = 100) => Array.from({ length: Math.floor(w / step) }, (_, i) => ['l', -w / 2 + step * (i + 0.5), -h / 2 + 40, -w / 2 + step * (i + 0.5), h / 2 - 40, '#9aa0a8']);
+  const P = (name, w, h, prefix, o) => ({ ...cab(name, w, h, prefix, { ...o, mount: 'floor' }), din: false, plant: true });
+  return {
+    pl_conv_roll: P('Rollenförderer 2000 × 600', 2000, 600, 'M', { cat: F, model: 'conv', fill: '#e9ecf1', extra: [['b', -1000, -300, 2000, 40, '#7d838c'], ['b', -1000, 260, 2000, 40, '#7d838c'], ...rollers(2000, 600).map((o) => ['b', o[1] - 15, o[2], 30, o[4] - o[2], '#c3c8cf']), ...arrow(2000)] }),
+    pl_conv_roll3: P('Rollenförderer 3000 × 600', 3000, 600, 'M', { cat: F, model: 'conv', fill: '#e9ecf1', extra: [['b', -1500, -300, 3000, 40, '#7d838c'], ['b', -1500, 260, 3000, 40, '#7d838c'], ...rollers(3000, 600).map((o) => ['b', o[1] - 15, o[2], 30, o[4] - o[2], '#c3c8cf']), ...arrow(3000)] }),
+    pl_conv_belt: P('Gurtförderer 2000 × 500', 2000, 500, 'M', { cat: F, model: 'belt', fill: '#3d424d', extra: [['b', -1000, -250, 2000, 30, '#7d838c'], ['b', -1000, 220, 2000, 30, '#7d838c'], ['b', -980, -200, 1960, 400, '#2b2f36'], ...arrow(2000).map((o) => (o[0] === 'l' ? [...o.slice(0, 5)] : o))] }),
+    pl_conv_curve: P('Kurvenrollenförderer 90°', 1400, 1400, 'M', { cat: F, model: 'curve', fill: '#ffffff', extra: [['a', -700, 700, 1300, 270, 360], ['a', -700, 700, 700, 270, 360], ...Array.from({ length: 8 }, (_, i) => { const a = (270 + (i + 0.5) * 11.25) * Math.PI / 180; return ['l', -700 + Math.cos(a) * 740, 700 + Math.sin(a) * 740, -700 + Math.cos(a) * 1260, 700 + Math.sin(a) * 1260, '#9aa0a8']; })] }),
+    pl_source: P('Teilezuführung / Magazin', 800, 800, 'A', { cat: F, model: 'source', fill: '#d9dce1', extra: [['r', -300, -300, 600, 600, '#c3c8cf'], ['t', 0, 0, 'Zuführung', 90, 'center', '#3d424d']] }),
+    pl_pallet: P('Palette 1200 × 800', 1200, 800, '', { cat: F, model: 'pallet', fill: '#d9b27c', extra: Array.from({ length: 5 }, (_, i) => ['b', -600, -400 + i * 170, 1200, 100, '#c49a5f']) }),
+    pl_bin: P('Behälter / Ablage', 800, 600, '', { cat: F, model: 'bin', fill: '#4a7bd0', extra: [['r', -360, -260, 720, 520, '#3a63ad']] }),
+    pl_lift: P('Hubtisch 1200 × 800', 1200, 800, 'M', { cat: F, model: 'lift', fill: '#c9ccd2', extra: [['l', -600, -400, 600, 400], ['l', -600, 400, 600, -400]] }),
+    pl_robot: P('Industrieroboter (6-Achs)', 1000, 1000, 'R', { cat: M, model: 'robot', fill: '#ffffff', extra: [['c', 0, 0, 480, '#f08c00'], ['c', 0, 0, 260, '#d97a00'], ['b', -90, -480, 180, 520, '#f08c00'], ['t', 0, 300, 'Roboter', 110, 'center', '#3d424d']] }),
+    pl_robot_ctrl: P('Robotersteuerung', 720, 700, 'A', { cat: M, model: 'rctrl', fill: '#2b2f36', extra: [['b', -340, -330, 680, 120, '#c62828'], ['t', 0, 120, 'RC', 160, 'center', '#ffffff']] }),
+    pl_machine: P('Werkzeugmaschine / Presse', 2500, 2000, 'A', { cat: M, model: 'machine', fill: '#c9ccd2', extra: [['r', -900, -700, 1800, 1400, '#a9aeb6'], ['b', -1250, -1000, 2500, 120, '#f2c500'], ['b', -1250, 880, 2500, 120, '#f2c500'], ['t', 0, 0, 'Maschine', 200, 'center', '#3d424d']] }),
+    pl_station: P('Bearbeitungsstation (z. B. Entgraten)', 1200, 1000, 'A', { cat: M, model: 'station', fill: '#9fd29f', extra: [['r', -400, -300, 800, 600, '#7cbf7c'], ['c', 0, 0, 150, '#3d424d']] }),
+    pl_cabinet: P('Schaltschrank (+A1)', 800, 400, 'A', { cat: M, model: 'cabinet', fill: '#cfd2d7', extra: [['b', -400, 150, 800, 50, '#9aa0a8'], ['t', 0, -20, '+A1', 150, 'center', '#3d424d']] }),
+    pl_panel: P('Bedienpult', 800, 500, 'S', { cat: S, model: 'panel', fill: '#cfd2d7', extra: [['r', -300, -180, 600, 300, '#9aa0a8'], ['c', -150, 0, 50, '#4caf50'], ['c', 0, 0, 50, '#e53935'], ['c', 150, 0, 60, '#f2c500']] }),
+    pl_fence2: P('Schutzzaun 2000 mm', 2000, 60, '', { cat: S, model: 'fence', fill: '#f2c500' }),
+    pl_fence1: P('Schutzzaun 1000 mm', 1000, 60, '', { cat: S, model: 'fence', fill: '#f2c500' }),
+    pl_gate: P('Schutztür 1000 mm (mit Türschalter)', 1000, 60, 'B', { cat: S, model: 'gate', fill: '#e53935' }),
+    pl_curtain: P('Lichtgitter (Sender + Empfänger)', 1000, 80, 'B', { cat: S, model: 'curtain', fill: '#f2c500', extra: [['b', -500, -40, 80, 80, '#3d424d'], ['b', 420, -40, 80, 80, '#3d424d'], ['l', -420, 0, 420, 0, '#e53935']] }),
+    pl_barrier: P('Lichtschranke (über Förderer)', 800, 60, 'B', { cat: S, model: 'barrier', fill: '#ffffff', extra: [['b', -400, -30, 60, 60, '#3d424d'], ['b', 340, -30, 60, 60, '#3d424d'], ['d', -340, 0, 340, 0]] }),
+    pl_pusher: P('Abschieber (Pneumatikzylinder)', 600, 200, 'M', { cat: F, model: 'pusher', fill: '#c3c8cf', extra: [['r', -300, -60, 420, 120, '#9aa0a8'], ['b', 120, -20, 120, 40, '#7d838c'], ['b', 240, -90, 60, 180, '#3d424d']] }),
+    pl_tower: P('Signalsäule', 150, 150, 'P', { cat: S, model: 'tower', fill: '#3d424d', extra: [['c', 0, 0, 65, '#e53935'], ['c', 0, 0, 45, '#ffd34d'], ['c', 0, 0, 25, '#4caf50']] }),
+    pl_estop: P('Not-Halt-Säule', 300, 300, 'S', { cat: S, model: 'estop', fill: '#ffd34d', extra: [['c', 0, 0, 110, '#e53935']] }),
+  };
+}
+
 function installSymbols() {
   const I = 'Installation';
   const R = 'Installation – Raum';
@@ -341,7 +420,8 @@ function installSymbols() {
 }
 
 export const CATEGORIES = ['Eigene Bauteile', 'Kontakte & Schalter', 'Relais & Schutz', 'Verbraucher & Melder', 'Quellen & Erde', 'Verbindungen', 'Siemens SPS', 'Passiv', 'Halbleiter', 'Installation', 'Installation – Raum'];
-export const CABINET_CATEGORIES = ['Eigene Bauteile', 'Schaltschrank', 'Schaltschrank – SPS', 'Schaltschrank – Tür & Klemmen'];
+export const CABINET_CATEGORIES = ['Eigene Bauteile', 'Schaltschrank', 'Schaltschrank – SPS', 'Schaltschrank – Tür & Klemmen', 'Schaltschrank – Außen'];
+export const PLANT_CATEGORIES = ['Eigene Bauteile', 'Anlage – Fördertechnik', 'Anlage – Maschinen & Roboter', 'Anlage – Sicherheit & Bedienung'];
 export const INSTALL_CATEGORIES = ['Eigene Bauteile', 'Installation', 'Installation – Raum', 'Verbraucher & Melder', 'Relais & Schutz', 'Kontakte & Schalter', 'Verbindungen', 'Quellen & Erde', 'Passiv', 'Halbleiter'];
 
 // ---------------------------------------------------------------- Eigene Bauteile

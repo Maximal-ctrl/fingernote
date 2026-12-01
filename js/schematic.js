@@ -4,7 +4,7 @@ import { el, uid, clamp, debounce, safeFileName, dateStamp, getSettings, saveSet
 import { icon } from './icons.js';
 import { toast, dialog, menu, prompt, confirm, progress, closePopover, toggle } from './ui.js';
 import { openSymbolEditor } from './symed.js';
-import { SYMBOLS, CATEGORIES, INSTALL_CATEGORIES, CABINET_CATEGORIES, cab, xf, partPins, partBox, isVertical, drawSymbol, getSym, registerCustom, unregisterCustom, allSymbols } from './schem-symbols.js';
+import { SYMBOLS, CATEGORIES, INSTALL_CATEGORIES, CABINET_CATEGORIES, PLANT_CATEGORIES, cab, xf, partPins, partBox, isVertical, drawSymbol, getSym, registerCustom, unregisterCustom, allSymbols } from './schem-symbols.js';
 import * as store from './store.js';
 import { buildPdf } from './pdfio.js';
 import { offerFile } from './editor-ui.js';
@@ -305,7 +305,7 @@ export function analyze(sheets) {
 }
 
 // ---------------------------------------------------------------- Blatt zeichnen
-function drawWall(pen, w, isSel) {
+function drawWall(pen, w, isSel, fillInfo) {
     const c = isSel ? SEL : '#55555e';
     if (!w.kind || w.kind === 'wall') { pen.poly(w.pts, false, null, c, w.t || 2.4); return; }
     const [ax, ay, bx, by] = w.pts;
@@ -343,11 +343,67 @@ function drawWall(pen, w, isSel) {
         if (horiz) { pen.line(x0 + d, y0, x0 + d, y0 + fin, '#7d838c'); pen.line(x0 + d, y1, x0 + d, y1 - fin, '#7d838c'); }
         else { pen.line(x0, y0 + d, x0 + fin, y0 + d, '#7d838c'); pen.line(x1, y0 + d, x1 - fin, y0 + d, '#7d838c'); }
       }
-      if (w.label && len > 30) pen.text((x0 + x1) / 2, (y0 + y1) / 2, w.label, Math.min(2.4, t * 0.45), 'center', '#3d424d', 'middle', false, !horiz);
+      const lab = fillInfo ? `${w.label} – ${fillInfo.n} Leitungen · ${fillInfo.pct} %` : w.label;
+      if (lab && len > 30) pen.text((x0 + x1) / 2, (y0 + y1) / 2, lab, Math.min(2.4, t * 0.45), 'center', fillInfo && fillInfo.pct > 70 ? '#d62828' : '#3d424d', 'middle', false, !horiz);
     }
   }
 
 function renderSheetWallsOnly(pen, w) { drawWall(pen, w, true); }
+
+/** Aufbauplan: Bemaßung der Montageplatte, Gehäusemaß und Geräteliste neben der Platte. */
+function drawCabExtras(pen, sh, S, cab) {
+  const k = cab.k || 0.2;
+  const DIM = '#3a5fbf';
+  const plates = (sh.walls || []).filter((w) => w.kind === 'plate');
+  let right = 0;
+  for (const w of plates) {
+    const x0 = Math.min(w.pts[0], w.pts[2]), x1 = Math.max(w.pts[0], w.pts[2]), y0 = Math.min(w.pts[1], w.pts[3]), y1 = Math.max(w.pts[1], w.pts[3]);
+    right = Math.max(right, x1);
+    const W = Math.round((x1 - x0) / k), H = Math.round((y1 - y0) / k);
+    // Maßlinien oben und links
+    const yd = y0 - 4, xd = x0 - 4;
+    pen.line(x0, yd, x1, yd, DIM); pen.line(x0, yd - 1.2, x0, y0 - 0.5, DIM); pen.line(x1, yd - 1.2, x1, y0 - 0.5, DIM);
+    for (const [ax, dir] of [[x0, 1], [x1, -1]]) pen.poly([ax, yd, ax + dir * 1.6, yd - 0.55, ax + dir * 1.6, yd + 0.55], true, DIM, null);
+    pen.text((x0 + x1) / 2, yd - 0.8, String(W), 2.3, 'center', DIM);
+    pen.line(xd, y0, xd, y1, DIM); pen.line(xd - 1.2, y0, x0 - 0.5, y0, DIM); pen.line(xd - 1.2, y1, x0 - 0.5, y1, DIM);
+    for (const [ay, dir] of [[y0, 1], [y1, -1]]) pen.poly([xd, ay, xd - 0.55, ay + dir * 1.6, xd + 0.55, ay + dir * 1.6], true, DIM, null);
+    pen.text(xd - 0.9, (y0 + y1) / 2, String(H), 2.3, 'center', DIM, 'alphabetic', false, true);
+    const hw = Math.round((W + 50) / 50) * 50, hh = Math.round((H + 50) / 50) * 50;
+    pen.text(x0, yd - 4.2, `Montageplatte ${W} × ${H} mm (Gehäuse ${hw} × ${hh} mm) · Maßstab 1:${Math.round(1 / k)}`, 2.6, 'left', DIM, 'alphabetic', true);
+  }
+  // Geräteliste rechts neben der Platte
+  if (!cab.list) return;
+  const devs = sh.parts.filter((p) => getSym(p.type)?.kind === 'cab' && p.ref).sort((a, b) => a.ref.localeCompare(b.ref, 'de', { numeric: true }));
+  const tx = right + 12, tw = S.w - 10 - tx;
+  if (!devs.length || tw < 55) return;
+  const rh = 3.4, ty0 = 22;
+  const maxRows = Math.floor((S.h - 40 - ty0) / rh) - 1;
+  pen.text(tx, ty0 - 2.5, 'Geräte auf der Montageplatte', 2.6, 'left', DIM, 'alphabetic', true);
+  const c1 = 14, c3 = Math.min(26, tw * 0.3);
+  pen.poly([tx, ty0, tx + tw, ty0, tx + tw, ty0 + rh, tx, ty0 + rh], true, '#eef2fb', '#9aa6c4', 0.2);
+  pen.text(tx + 1, ty0 + 2.4, 'BMK', 2, 'left', '#16161a', 'alphabetic', true);
+  pen.text(tx + c1 + 1, ty0 + 2.4, 'Benennung', 2, 'left', '#16161a', 'alphabetic', true);
+  pen.text(tx + tw - c3 + 1, ty0 + 2.4, 'Typ / Artikel', 2, 'left', '#16161a', 'alphabetic', true);
+  devs.slice(0, maxRows).forEach((p, i) => {
+    const y = ty0 + rh * (i + 1);
+    pen.poly([tx, y, tx + tw, y, tx + tw, y + rh, tx, y + rh], true, i % 2 ? '#fafbfe' : '#ffffff', '#c9d0e0', 0.15);
+    const name = getSym(p.type).name;
+    const maxC = Math.floor((tw - c1 - c3) / 1.05);
+    pen.text(tx + 1, y + 2.4, p.ref, 2, 'left', '#16161a', 'alphabetic', true);
+    pen.text(tx + c1 + 1, y + 2.4, name.length > maxC ? name.slice(0, maxC - 1) + '…' : name, 1.9, 'left', '#16161a');
+    const typ = p.note || p.val || '';
+    pen.text(tx + tw - c3 + 1, y + 2.4, typ.length > c3 / 1.05 ? typ.slice(0, Math.floor(c3 / 1.05) - 1) + '…' : typ, 1.9, 'left', '#555');
+  });
+  if (devs.length > maxRows) pen.text(tx, ty0 + rh * (maxRows + 1) + 2.6, `… und ${devs.length - maxRows} weitere`, 1.9, 'left', '#555');
+}
+
+/** Gerouteten Schrankverdrahtung zeichnen. */
+export function drawCabWires(pen, W, opt = {}) {
+  for (const w of W.wires) {
+    if (opt.only && opt.only !== w.id) continue;
+    pen.poly(w.pts, false, null, opt.mono ? '#d62828' : w.color, opt.hl === w.id ? 0.7 : 0.25);
+  }
+}
 
 export function renderSheet(pen, sheets, idx, A, meta = {}, opt = {}) {
   const sh = sheets[idx];
@@ -389,7 +445,8 @@ export function renderSheet(pen, sheets, idx, A, meta = {}, opt = {}) {
 
   // Wände (Installationsplan)
   const order = { plate: 0, duct: 1, rail: 2 };
-  for (const w of [...(sh.walls || [])].sort((a, b) => (order[a.kind] ?? 3) - (order[b.kind] ?? 3))) drawWall(pen, w, sel && sel.walls && sel.walls.has(w.id));
+  for (const w of [...(sh.walls || [])].sort((a, b) => (order[a.kind] ?? 3) - (order[b.kind] ?? 3))) drawWall(pen, w, sel && sel.walls && sel.walls.has(w.id), opt.cabW && opt.cabW.fill.get(w.id));
+  if (opt.cab) drawCabExtras(pen, sh, S, opt.cab);
 
   // Leitungen
   for (const w of sh.wires) {
@@ -588,6 +645,15 @@ export class SchematicEditor {
   buildTools() {
     const inst = this.kind === 'install';
     const cabm = this.kind === 'cabinet';
+    if (this.kind === 'plant') {
+      const T = (k, ic, t) => `<button class="tb" data-tool="${k}" title="${t}" aria-label="${t}">${icon(ic)}</button>`;
+      const A = (k, ic, t) => `<button class="tb" data-a="${k}" title="${t}" aria-label="${t}">${icon(ic)}</button>`;
+      this.toolsEl.innerHTML = [T('select', 'cursor', 'Auswählen & verschieben (V)'), T('lasso', 'lasso', 'Lasso-Auswahl (L)'), T('wall', 'layout', 'Hallenwand / Linie zeichnen'),
+        T('draw', 'pen', 'Stift – frei zeichnen (P)'), T('erase', 'eraser', 'Radierer für Freihand (E)'), T('text', 'text', 'Text (T)'), '<span class="tb-sep"></span>',
+        A('rotate', 'rotate', 'Drehen (R)'), A('mirror', 'flip', 'Spiegeln (X)'), A('lock', 'lock', 'Sperren / Entsperren'), A('delete', 'trash', 'Löschen (Entf)'), '<span class="tb-sep"></span>',
+        A('view3d', 'cube', '3D-Ansicht & Simulation der Anlage')].join('');
+      return;
+    }
     const T = (k, ic, t) => `<button class="tb" data-tool="${k}" title="${t}" aria-label="${t}">${icon(ic)}</button>`;
     const A = (k, ic, t) => `<button class="tb" data-a="${k}" title="${t}" aria-label="${t}">${icon(ic)}</button>`;
     this.toolsEl.innerHTML = [
@@ -606,6 +672,7 @@ export class SchematicEditor {
       A('delete', 'trash', 'Löschen (Entf)'),
       '<span class="tb-sep"></span>',
       cabm ? A('view3d', 'cube', '3D-Ansicht des Schaltschranks') : A('check', 'checkCircle', 'Plan prüfen'),
+      !cabm && !inst ? A('simulate', 'play', 'Simulation starten') : null,
     ].filter(Boolean).join('');
   }
 
@@ -614,16 +681,16 @@ export class SchematicEditor {
     list.innerHTML = '';
     const s = q.trim().toLowerCase();
     const syn = { schütz: 'relais spule kontakt', lampe: 'leuchte', erde: 'masse pe schutzleiter', taster: 'taster', klemme: 'klemme', quelle: 'batterie spannung' };
-    const cats = this.kind === 'install' ? INSTALL_CATEGORIES : this.kind === 'cabinet' ? CABINET_CATEGORIES : CATEGORIES;
+    const cats = this.kind === 'install' ? INSTALL_CATEGORIES : this.kind === 'cabinet' ? CABINET_CATEGORIES : this.kind === 'plant' ? PLANT_CATEGORIES : CATEGORIES;
     for (const cat of cats) {
       if (cat === 'Eigene Bauteile' && !s) {
         // eigene Bauteile + Baukasten
         list.append(el('div', { class: 'nav-h' }, cat));
         const grid = el('div', { class: 'sym-grid' });
-        const add = el('button', { class: 'sym-tile add', title: 'Eigenes Bauteil erstellen', html: `${icon('plus')}<span>${this.kind === 'cabinet' ? 'Neues Gerät' : 'Neues Bauteil'}</span>` });
-        add.addEventListener('click', () => (this.kind === 'cabinet' ? this.deviceEditor() : this.symbolEditor()));
+        const add = el('button', { class: 'sym-tile add', title: 'Eigenes Bauteil erstellen', html: `${icon('plus')}<span>${this.scaled() ? 'Neues Gerät' : 'Neues Bauteil'}</span>` });
+        add.addEventListener('click', () => (this.scaled() ? this.deviceEditor() : this.symbolEditor()));
         grid.append(add);
-        for (const [k, v] of Object.entries(allSymbols()).filter(([, v]) => v.custom && (v.kind === 'cab') === (this.kind === 'cabinet'))) {
+        for (const [k, v] of Object.entries(allSymbols()).filter(([, v]) => v.custom && (v.kind === 'cab') === this.scaled())) {
           const b = el('button', { class: `sym-tile ${this.placeType === k && this.tool === 'place' ? 'on' : ''}`, title: v.name }, symbolPreview(k), el('span', null, v.name));
           b.addEventListener('click', () => this.startPlace(k));
           const ed = el('button', { class: 'sym-edit', 'aria-label': 'Bearbeiten', html: icon('pencil') });
@@ -661,12 +728,14 @@ export class SchematicEditor {
     this.pages = data.pages;
     for (const p of this.pages) if (!p.sch) p.sch = newSheetData(this.nb.schSize || 'A4', 'Blatt');
     this.nb.schMeta = this.nb.schMeta || { project: this.nb.name, author: '', company: '' };
-    this.kind = this.nb.mode === 'install' ? 'install' : this.nb.mode === 'cabinet' ? 'cabinet' : 'schematic';
-    this.cabK = 1 / (this.nb.cabScale || 5);
+    this.kind = this.nb.mode === 'install' ? 'install' : this.nb.mode === 'cabinet' ? 'cabinet' : this.nb.mode === 'plant' ? 'plant' : 'schematic';
+    this.cabK = 1 / (this.nb.cabScale || (this.nb.mode === 'plant' ? 50 : 5));
     for (const p of this.pages) { p.sch.ink = p.sch.ink || []; p.sch.walls = p.sch.walls || []; }
     // eigene Bauteile: Bibliothek des Kontos + im Plan gespeicherte Kopien
     registerCustom(getSettings().schCustom || []);
     registerCustom(this.nb.schSymbols || []);
+    this.linkSheets = null; this.linkName = ''; this.cabW = null; this.cabWFor = null;
+    this.loadLink();
     this.buildTools();
     this.idx = Math.max(0, this.pages.findIndex((p) => p.id === pageId));
     this.isOpen = true;
@@ -684,6 +753,7 @@ export class SchematicEditor {
   }
 
   async close() {
+    if (this.sim) this.stopSim();
     this.saveSoon.cancel();
     await this.save();
     await this.makeThumb();
@@ -750,6 +820,8 @@ export class SchematicEditor {
   redo() { const s = this.redoStack.pop(); if (!s) { toast('Nichts zum Wiederholen'); return; } this.hist.push(this.snap()); this.restore(s); }
 
   analysis() { if (!this.A) this.A = analyze(this.sheets()); return this.A; }
+  /** Pläne mit Bauteilen in echten Maßen (Schaltschrank, Anlage) */
+  scaled() { return this.kind === 'cabinet' || this.kind === 'plant'; }
 
   // ------------------------------------------------------------ Ansicht
   resize() {
@@ -804,7 +876,9 @@ export class SchematicEditor {
       for (let y = Math.max(GRID, snap(wy0)); y <= Math.min(S.h - GRID, wy1); y += GRID) for (let x = Math.max(GRID, snap(wx0)); x <= Math.min(S.w - GRID, wx1); x += GRID) c.fillRect(x - r / 2, y - r / 2, r, r);
     }
     const pen = new CanvasPen(c, 1 / v.s);
-    renderSheet(pen, this.sheets(), this.idx, this.analysis(), this.nb.schMeta, { sel: this.sel, hover: this.hover, edit: true });
+    renderSheet(pen, this.sheets(), this.idx, this.analysis(), this.nb.schMeta, { sel: this.sim ? null : this.sel, hover: this.hover, edit: !this.sim, ...this.sheetOpt(this.idx) });
+    if (this.kind === 'cabinet' && this.nb.cabWires !== false) { const W = this.cabWiring(this.idx); if (W) drawCabWires(pen, W, { mono: this.nb.cabMono }); }
+    if (this.sim) { c.save(); this.sim.draw(c, this.idx, v.s); c.restore(); }
     // Vorschau: Bauteil platzieren
     if (this.tool === 'place' && this.ghostAt) {
       c.globalAlpha = 0.55;
@@ -869,7 +943,7 @@ export class SchematicEditor {
     const c = canvas.getContext('2d');
     c.setTransform(k, 0, 0, k, 0, 0);
     c.fillStyle = '#fff'; c.fillRect(0, 0, S.w, S.h);
-    renderSheet(new CanvasPen(c, 0.9 / k), this.sheets(), idx, this.analysis(), this.nb.schMeta, {});
+    { const pen2 = new CanvasPen(c, 0.9 / k); renderSheet(pen2, this.sheets(), idx, this.analysis(), this.nb.schMeta, this.sheetOpt(idx)); if (this.kind === 'cabinet' && this.nb.cabWires !== false) { const W = this.cabWiring(idx); if (W) drawCabWires(pen2, W, { mono: this.nb.cabMono }); } }
     return canvas;
   }
 
@@ -909,6 +983,7 @@ export class SchematicEditor {
   updateCtx() {
     const box = this.ctxInner;
     if (!box) return;
+    if (this.sim) { this.simBar(); return; }
     box.innerHTML = '';
     const btn = (label, run, cls = '') => el('button', { class: `ctx-btn ${cls}`, onclick: run }, label);
     const hint = (t) => el('span', { class: 'ctx-hint' }, t);
@@ -964,6 +1039,128 @@ export class SchematicEditor {
     if (undo) { undo.disabled = !this.hist.length; redo.disabled = !this.redoStack.length; }
   }
 
+  // ------------------------------------------------------------ Schaltschrank: Verdrahtung aus dem Stromlaufplan
+  sheetOpt(idx) {
+    if (this.kind !== 'cabinet') return {};
+    return { cab: { k: this.cabK, list: this.nb.cabList !== false }, cabW: this.cabWiring(idx) };
+  }
+
+  cabWiring(idx) {
+    if (this.kind !== 'cabinet' || !this.linkSheets || !this.cabWireMod) return null;
+    const A = this.analysis();
+    if (this.cabWFor !== A || this.cabWIdx !== idx) {
+      try { this.cabW = this.cabWireMod.computeWiring(this.sheets()[idx], this.linkSheets, this.cabK); } catch (e) { console.error(e); this.cabW = null; }
+      this.cabWFor = A; this.cabWIdx = idx;
+    }
+    return this.cabW;
+  }
+
+  async loadLink() {
+    this.linkSheets = null;
+    if (this.kind !== 'cabinet' || !this.nb.linkSch) return;
+    try {
+      const data = await store.loadNotebook(this.nb.linkSch);
+      if (!data || data.nb.deleted) { this.linkName = ''; return; }
+      this.cabWireMod = await import('./cabwire.js');
+      this.linkSheets = data.pages.map((p) => p.sch).filter(Boolean);
+      this.linkName = data.nb.name;
+      this.cabWFor = null;
+      this.draw();
+    } catch (e) { console.error(e); }
+  }
+
+  async linkDialog() {
+    const items = (await store.listItems()).filter((i) => i.kind === 'notebook' && !i.deleted && i.mode === 'schematic');
+    if (!items.length) { toast('Lege zuerst einen Stromlaufplan an – dann kannst du ihn hier verknüpfen.', { ms: 4500 }); return; }
+    const list = el('div', { class: 'move-list' }, items.map((it) => el('button', { class: `move-item ${it.id === this.nb.linkSch ? 'on' : ''}`, dataset: { id: it.id } }, el('span', { html: icon('circuit') }), el('span', null, it.name))));
+    const r = await dialog({
+      title: 'Stromlaufplan verknüpfen', body: el('div', null,
+        el('p', { class: 'field-hint' }, 'Geräte mit gleichem BMK (z. B. -Q1, -K1, -X1) werden verbunden. Die Leitungen werden über die Kabelkanäle geführt – mit Kanalbelegung, Längen und Leitungsliste.'), list),
+      buttons: [{ label: 'Abbrechen', value: null }, ...(this.nb.linkSch ? [{ label: 'Verknüpfung lösen', value: 'none', danger: true }] : [])],
+      onOpen: (box, close) => list.addEventListener('click', (e) => { const b = e.target.closest('.move-item'); if (b) close(b.dataset.id); }),
+    });
+    if (!r) return;
+    this.nb.linkSch = r === 'none' ? null : r;
+    this.nb.cabWires = true;
+    this.saveSoon();
+    await this.loadLink();
+    this.draw();
+    const W = this.cabWiring(this.idx);
+    if (W) toast(`${W.wires.length} Leitungen verlegt${W.missing.length ? ` · nicht im Schrank: ${W.missing.slice(0, 6).join(', ')}${W.missing.length > 6 ? ' …' : ''}` : ''}`, { ms: 5000 });
+  }
+
+  async plantLink(key, mode, title, hint) {
+    const items = (await store.listItems()).filter((i) => i.kind === 'notebook' && !i.deleted && i.mode === mode);
+    if (!items.length) { toast(mode === 'cabinet' ? 'Lege zuerst einen Schaltschrank-Aufbauplan an.' : 'Lege zuerst einen Stromlaufplan an.', { ms: 4000 }); return; }
+    const list = el('div', { class: 'move-list' }, items.map((it) => el('button', { class: `move-item ${it.id === this.nb[key] ? 'on' : ''}`, dataset: { id: it.id } }, el('span', { html: icon(mode === 'cabinet' ? 'cabinet' : 'circuit') }), el('span', null, it.name))));
+    const r = await dialog({ title, body: el('div', null, el('p', { class: 'field-hint' }, hint), list),
+      buttons: [{ label: 'Abbrechen', value: null }, ...(this.nb[key] ? [{ label: 'Verknüpfung lösen', value: 'none', danger: true }] : [])],
+      onOpen: (box, close) => list.addEventListener('click', (e) => { const b = e.target.closest('.move-item'); if (b) close(b.dataset.id); }) });
+    if (!r) return;
+    this.nb[key] = r === 'none' ? null : r;
+    this.saveSoon();
+    toast(r === 'none' ? 'Verknüpfung gelöst' : 'Verknüpft');
+  }
+
+  exportWireList() {
+    const W = this.cabWiring(this.idx);
+    if (!W) { toast('Zuerst einen Stromlaufplan verknüpfen (Mehr → Stromlaufplan verknüpfen)'); return; }
+    offerFile(this.csv(this.cabWireMod.wireListRows(W)), `${safeFileName(this.nb.name)} – Leitungsliste.csv`, 'Leitungsliste ist fertig');
+  }
+
+  // ------------------------------------------------------------ Simulation
+  async startSim() {
+    const { Simulator } = await import('./sim.js');
+    this.A = null;
+    this.clearSel();
+    this.sim = new Simulator(this.sheets(), this.analysis());
+    this.simLast = performance.now();
+    this.simTimer = setInterval(() => {
+      if (!this.sim) return;
+      const now = performance.now();
+      this.sim.step(Math.min(0.5, (now - this.simLast) / 1000));
+      this.simLast = now;
+      this.simChanged(true);
+    }, 100);
+    const b = this.root.querySelector('[data-a="simulate"]');
+    if (b) { b.innerHTML = icon('stop'); b.classList.add('on'); b.title = 'Simulation beenden'; }
+    this.root.classList.add('simulating');
+    this.simChanged();
+    toast('Simulation: Taster/Schalter antippen (gestrichelter Kreis) – Taster halten = gedrückt');
+  }
+
+  stopSim() {
+    clearInterval(this.simTimer);
+    this.sim = null;
+    const b = this.root.querySelector('[data-a="simulate"]');
+    if (b) { b.innerHTML = icon('play'); b.classList.remove('on'); b.title = 'Simulation starten'; }
+    this.root.classList.remove('simulating');
+    this.updateCtx();
+    this.draw();
+  }
+
+  simChanged(tick) {
+    if (!this.sim) return;
+    for (const ev of this.sim.events.splice(0)) toast(ev, { ms: 3500 });
+    const sum = this.sim.summary().join(', ');
+    const key = sum + (this.sim.short ? '!' : '');
+    if (!tick || key !== this.simKey) { this.simKey = key; this.simBar(); }
+    this.draw();
+  }
+
+  simBar() {
+    const box = this.ctxInner;
+    if (!box || !this.sim) return;
+    box.innerHTML = '';
+    const on = this.sim.summary();
+    box.append(
+      el('span', { class: 'sim-dot' }), el('b', { class: 'sim-t' }, 'Simulation'),
+      el('span', { class: 'ctx-hint' }, on.length ? 'Ein: ' + on.join(', ') : 'Alles aus – Taster/Schalter antippen'),
+      el('span', { class: 'ctx-sep' }),
+      el('button', { class: 'ctx-btn', onclick: () => { const S = this.sim.constructor; this.sim = new S(this.sheets(), this.analysis()); this.simChanged(); } }, 'Zurücksetzen'),
+      el('button', { class: 'ctx-btn danger', onclick: () => this.stopSim() }, 'Beenden'));
+  }
+
   async action(a, b) {
     switch (a) {
       case 'back': await this.app.closeEditor(); break;
@@ -982,11 +1179,17 @@ export class SchematicEditor {
         break;
       }
       case 'check': this.checkDialog(); break;
+      case 'simulate': if (this.sim) this.stopSim(); else this.startSim(); break;
       case 'view3d': {
         this.saveSoon && this.saveSoon();
+        if (this.kind === 'plant') {
+          try { const { openPlant3D } = await import('./plant3d.js'); window.fingernotePlant = await openPlant3D(this.sh, this.nb.cabScale || 50, { title: `${this.nb.name} – 3D`, nb: this.nb, editor: this }); }
+          catch (e) { console.error(e); toast('3D-Ansicht konnte nicht geöffnet werden (WebGL?)'); }
+          break;
+        }
         try {
           const { openCabinet3D } = await import('./cab3d.js');
-          await openCabinet3D(this.sh, this.nb.cabScale || 5, { title: `${this.nb.name} – 3D` });
+          await openCabinet3D(this.sh, this.nb.cabScale || 5, { title: `${this.nb.name} – 3D`, wiring: this.cabWiring(this.idx), sheets: this.sheets() });
         } catch (e) { console.error(e); toast('3D-Ansicht konnte nicht geöffnet werden (WebGL?)'); }
         break;
       }
@@ -1149,6 +1352,13 @@ export class SchematicEditor {
     const tol = 9 / this.view.s;
     this.down = { ...p, wx, wy, moved: false };
     if (e.button === 1 || e.button === 2) { this.drag = { kind: 'pan', v: { ...this.view } }; return; }
+    if (this.sim) {
+      // Simulation: Taster drücken / Schalter umlegen, sonst Blatt verschieben
+      const part = this.hitPart(wx, wy);
+      if (part && this.sim.operable(part)) { this.sim.press(part); this.simPressed = part; this.drag = { kind: 'simpress' }; this.simChanged(); return; }
+      this.drag = { kind: 'pan', v: { ...this.view } };
+      return;
+    }
     const finger = p.type === 'touch';
     const T = this.tool;
 
@@ -1226,7 +1436,7 @@ export class SchematicEditor {
       // Schweben (Maus/Pencil)
       if (this.tool === 'place') {
         this.ghostAt = [snap(wx), snap(wy)];
-        if (this.kind === 'cabinet' && getSym(this.placeType)?.kind === 'cab') { const g = { type: this.placeType, x: snap(wx, 0.5), y: snap(wy, 0.5), k: this.cabK, rot: this.placeRot || 0 }; this.dock(g); this.ghostAt = [g.x, g.y]; }
+        if (this.scaled() && getSym(this.placeType)?.kind === 'cab') { const g = { type: this.placeType, x: snap(wx, 0.5), y: snap(wy, 0.5), k: this.cabK, rot: this.placeRot || 0 }; this.dock(g); this.ghostAt = [g.x, g.y]; }
         this.draw();
       }
       if (this.tool === 'wire' || this.tool === 'wall') {
@@ -1267,9 +1477,9 @@ export class SchematicEditor {
     if (dr.kind === 'pan') { this.view.x = dr.v.x + p.sx - D.sx; this.view.y = dr.v.y + p.sy - D.sy; this.draw(); return; }
     if (dr.kind === 'tap' && p.type === 'touch') { dr.kind = 'pan'; dr.v = { ...this.view }; return; }
     if (dr.kind === 'move') {
-      const g = this.kind === 'cabinet' ? 0.5 : GRID;
+      const g = this.scaled() ? 0.5 : GRID;
       this.applyMove(dr.orig, snap(wx - D.wx, g), snap(wy - D.wy, g));
-      if (this.kind === 'cabinet' && this.sel.parts.size === 1 && !this.sel.walls.size) { const part = this.sh.parts.find((x) => this.sel.parts.has(x.id)); if (part && getSym(part.type)?.kind === 'cab') this.dock(part); }
+      if (this.scaled() && this.sel.parts.size === 1 && !this.sel.walls.size) { const part = this.sh.parts.find((x) => this.sel.parts.has(x.id)); if (part && getSym(part.type)?.kind === 'cab') this.dock(part); }
       this.draw();
       return;
     }
@@ -1298,6 +1508,7 @@ export class SchematicEditor {
       }
     }
     if (this.pinch) { if ([...this.pointers.values()].filter((x) => x.type === 'touch').length < 2) this.pinch = null; this.drag = null; this.down = null; return; }
+    if (this.drag && this.drag.kind === 'simpress') { if (this.simPressed && this.sim) this.sim.release(this.simPressed); this.simPressed = null; this.drag = null; this.down = null; this.simChanged(); return; }
     const D = this.down, dr = this.drag;
     this.down = null; this.drag = null;
     if (!D || !dr || cancelled) { this.band = null; this.lassoPts = null; this.inkDraft = null; this.draw(); return; }
@@ -1311,7 +1522,7 @@ export class SchematicEditor {
         break;
       case 'tap':
         if (D.moved) break;
-        if (this.tool === 'place') this.placeAt(this.kind === 'cabinet' ? snap(wx, 0.5) : snap(wx), this.kind === 'cabinet' ? snap(wy, 0.5) : snap(wy));
+        if (this.tool === 'place') this.placeAt(this.scaled() ? snap(wx, 0.5) : snap(wx), this.scaled() ? snap(wy, 0.5) : snap(wy));
         else if (this.tool === 'text') this.addText(snap(wx, 2.5), snap(wy, 2.5));
         break;
       case 'locked':
@@ -1804,11 +2015,13 @@ export class SchematicEditor {
       el('div', { class: 'pin-row' }, pinInputs.map((x, i) => el('label', { class: 'pin-cell' }, el('small', null, `Anschluss ${i + 1}`), x))),
       el('div', { class: 'field-hint' }, 'Leer lassen = automatisch (z. B. 13-14 nach Reihenfolge). Eigene Nummern haben Vorrang.')) : null;
     const showRef = String(sym.cat).startsWith('Installation') ? el('label', { class: 'row-toggle' }, el('span', null, 'BMK im Plan anzeigen'), toggle(!!part.showRef, (v) => { part._showRef = v; })) : null;
+    const MOUNTS = [['plate', 'Montageplatte'], ['door', 'Tür (außen)'], ['right', 'Seitenwand rechts'], ['left', 'Seitenwand links'], ['top', 'Dach'], ['bottom', 'Boden']];
+    const mountSel = sym.kind === 'cab' ? el('select', { class: 'inp' }, MOUNTS.map(([v, l]) => el('option', { value: v, selected: (part.mount || sym.mount || 'plate') === v ? true : null }, l))) : null;
     const r = await dialog({
       title: sym.name, wide: true,
       body: el('div', null, el('div', { class: 'form-grid' },
         fld('Betriebsmittelkennzeichen (BMK)', ref, ['no', 'nc', 'co'].includes(sym.kind) ? 'Gleiches BMK wie die Spule → Kontaktspiegel und Querverweis entstehen automatisch.' : ''),
-        fld('Wert / Typ', val), fld('Bemerkung / Artikel', note)), pinBox, showRef),
+        fld('Wert / Typ', val), fld('Bemerkung / Artikel', note), mountSel ? fld('Einbauort (3D)', mountSel, 'Wo das Gerät im 3D-Schrank sitzt – z. B. CEE-Steckdose an der Seitenwand, Taster in der Tür.') : null), pinBox, showRef),
       buttons: [{ label: 'Abbrechen', value: null }, ...(sym.kind !== 'cab' && sym.ops ? [{ label: 'Symbol zeichnen …', value: 'sym' }] : []), { label: 'Übernehmen', value: true, primary: true }],
       onOpen: () => setTimeout(() => ref.select(), 60),
     });
@@ -1818,6 +2031,7 @@ export class SchematicEditor {
     let rv = ref.value.trim();
     if (rv && !rv.startsWith('-') && /^[A-Za-z]/.test(rv)) rv = '-' + rv;
     Object.assign(part, { ref: rv, val: val.value.trim(), note: note.value.trim() });
+    if (mountSel) { if (mountSel.value === (sym.mount || 'plate')) delete part.mount; else part.mount = mountSel.value; }
     const pl = pinInputs.map((x) => x.value.trim());
     if (pl.some(Boolean)) part.pl = pl; else delete part.pl;
     if (part._showRef !== undefined) { part.showRef = part._showRef; delete part._showRef; }
@@ -1911,6 +2125,7 @@ export class SchematicEditor {
       { label: 'Stückliste (CSV)', icon: 'list', run: () => this.exportBom() },
       { label: 'Netzliste (CSV)', icon: 'network', run: () => this.exportNets() },
       { label: 'Klemmenplan (CSV)', icon: 'list', run: () => this.exportTerminals() },
+      ...(this.kind === 'cabinet' ? [{ label: 'Leitungsliste mit Längen (CSV)', icon: 'list', run: () => this.exportWireList() }] : []),
     ]);
   }
 
@@ -1937,7 +2152,8 @@ export class SchematicEditor {
   exportSvg() {
     const S = SHEET_SIZES[this.sh.size] || SHEET_SIZES.A4;
     const pen = new SvgPen();
-    renderSheet(pen, this.sheets(), this.idx, this.analysis(), this.nb.schMeta, {});
+    renderSheet(pen, this.sheets(), this.idx, this.analysis(), this.nb.schMeta, this.sheetOpt(this.idx));
+    if (this.kind === 'cabinet' && this.nb.cabWires !== false) { const W = this.cabWiring(this.idx); if (W) drawCabWires(pen, W, { mono: this.nb.cabMono }); }
     offerFile(new Blob([pen.svg(S.w, S.h)], { type: 'image/svg+xml' }), `${safeFileName(this.nb.name)} – Blatt ${this.idx + 1}.svg`, 'SVG ist fertig');
   }
 
@@ -1987,7 +2203,23 @@ export class SchematicEditor {
   }
 
   moreMenu(anchor) {
+    const cab = this.kind === 'cabinet';
+    const plant = this.kind === 'plant';
     menu(anchor, [
+      ...(plant ? [
+        { title: 'Anlage' },
+        { label: this.nb.linkSch ? 'Stromlaufplan: verknüpft – ändern …' : 'Stromlaufplan für Simulation verknüpfen …', icon: 'circuit', run: () => this.plantLink('linkSch', 'schematic', 'Stromlaufplan verknüpfen', 'Motoren (-M…) laufen, wenn ihr Schütz im Stromlaufplan anzieht. Lichtschranken/Sensoren (-B…) melden sich im Stromlaufplan. Taster bedienst du in der 3D-Simulation.') },
+        { label: this.nb.linkCab ? 'Schaltschrank: verknüpft – ändern …' : 'Schaltschrank-Aufbauplan verknüpfen …', icon: 'cabinet', run: () => this.plantLink('linkCab', 'cabinet', 'Schaltschrank verknüpfen', 'In der 3D-Ansicht öffnet „Schrank“ den verknüpften Schaltschrank mit Innenleben.') },
+        { label: '3D-Ansicht & Simulation', icon: 'cube', run: () => this.action('view3d') },
+        { sep: true }] : []),
+      ...(cab ? [
+        { title: 'Schaltschrank' },
+        { label: this.linkName ? `Verknüpft: ${this.linkName}` : 'Stromlaufplan verknüpfen …', icon: 'circuit', run: () => this.linkDialog() },
+        { label: this.nb.cabWires === false ? 'Leitungen einblenden' : 'Leitungen ausblenden', icon: 'wire', run: () => { this.nb.cabWires = this.nb.cabWires === false; this.saveSoon(); this.draw(); } },
+        { label: this.nb.cabMono ? 'Leitungen in Aderfarben' : 'Leitungen einfarbig rot', icon: 'wire', run: () => { this.nb.cabMono = !this.nb.cabMono; this.saveSoon(); this.draw(); } },
+        { label: this.nb.cabList === false ? 'Geräteliste einblenden' : 'Geräteliste ausblenden', icon: 'list', run: () => { this.nb.cabList = this.nb.cabList === false; this.saveSoon(); this.draw(); } },
+        { label: '3D-Ansicht', icon: 'cube', run: () => this.action('view3d') },
+        { sep: true }] : []),
       { label: 'Schriftfeld bearbeiten …', icon: 'pencil', run: () => this.titleDialog() },
       { label: 'Neues Blatt', icon: 'plus', run: () => this.addSheet() },
       { label: 'Plan prüfen', icon: 'checkCircle', run: () => this.checkDialog() },

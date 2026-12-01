@@ -121,7 +121,7 @@ class App {
 
   async openNotebook(id, pageId) {
     const item = await store.getItem(id);
-    if (item && ['schematic', 'install', 'cabinet'].includes(item.mode)) {
+    if (item && ['schematic', 'install', 'cabinet', 'plant'].includes(item.mode)) {
       this.libEl.hidden = true;
       const ok = await this.sch.open(id, pageId);
       if (!ok) { this.libEl.hidden = false; return false; }

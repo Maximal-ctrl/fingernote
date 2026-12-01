@@ -1,0 +1,742 @@
+// Anlagenplan in 3D mit Simulation (wie eine Mini-Digitalzwilling-Ansicht):
+// Förderer (Rollen/Gurt/Kurve), Roboter, Maschinen, Stationen, Schaltschrank, Bedienpult, Schutzzaun, Lichtgitter,
+// Lichtschranken, Abschieber, Paletten, Behälter, Signalsäulen. Teile laufen über die Bänder, der Roboter greift sie,
+// Stationen bearbeiten sie. Mit verknüpftem Stromlaufplan: Motoren laufen, wenn ihr Schütz anzieht; Lichtschranken
+// melden sich im Stromlaufplan; Taster werden im Bedienfeld gedrückt.
+import { el } from './util.js';
+import { getSym, partBox } from './schem-symbols.js';
+import * as store from './store.js';
+
+let THREE = null, OrbitControls = null;
+async function load() {
+  if (THREE) return;
+  THREE = await import('../lib/three.module.min.js');
+  ({ OrbitControls } = await import('../lib/OrbitControls.js'));
+}
+
+const H_CONV = 800; // Förderhöhe (mm)
+
+export async function openPlant3D(sheet, scale, meta = {}) {
+  await load();
+  const k = 1 / (scale || 50);
+  const R = (v) => v / k;
+  const nb = meta.nb || {};
+
+  // ------------------------------------------------ Oberfläche
+  const root = el('div', { class: 'c3d-root p3d' });
+  const stage = el('div', { class: 'c3d-stage' });
+  const info = el('span', { class: 'c3d-info' });
+  const card = el('div', { class: 'c3d-card glass', hidden: true });
+  const side = el('div', { class: 'p3d-side glass' });
+  const ctrl = el('div', { class: 'p3d-ctrl glass', hidden: true });
+  const btn = (t, fn, on, cls = '') => { const b = el('button', { class: `c3d-btn ${on ? 'on' : ''} ${cls}`, type: 'button' }, t); b.addEventListener('click', () => fn(b)); return b; };
+  const toggleBtn = (t, init, fn) => { let v = init; const b = btn(t, () => { v = !v; b.classList.toggle('on', v); fn(v); }, init); return b; };
+  const simBtn = btn('▶ Simulation', () => (running ? stopSim() : startSim()), false, 'primary');
+  root.append(el('div', { class: 'c3d-bar glass' },
+    el('b', null, meta.title || 'Anlage 3D'), info, el('span', { class: 'c3d-sp' }),
+    btn('Isometrie', () => view('iso')), btn('Vorne', () => view('front')), btn('Oben', () => view('top')),
+    el('span', { class: 'c3d-sep' }),
+    toggleBtn('Beschriftung', true, (v) => { labels.visible = v; }),
+    toggleBtn('Liste', true, (v) => { side.hidden = !v; }),
+    nb.linkCab ? btn('Schrank öffnen', () => openCabinet()) : null,
+    el('span', { class: 'c3d-sep' }),
+    simBtn, btn('Zurücksetzen', () => resetSim()),
+    btn('Schließen', () => close())), stage, side, ctrl, card,
+  el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · Bauteil antippen = Infos · Schutztür antippen = öffnen/schließen'));
+  document.body.append(root);
+  requestAnimationFrame(() => root.classList.add('show'));
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  stage.append(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xf3f4f7);
+  const camera = new THREE.PerspectiveCamera(38, 1, 50, 200000);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.45));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(6000, 12000, 8000); scene.add(sun);
+  const fillL = new THREE.DirectionalLight(0xffffff, 0.5); fillL.position.set(-8000, 4000, -6000); scene.add(fillL);
+
+  const mats = new Map();
+  const mat = (color, o = {}) => {
+    const key = color + JSON.stringify(o);
+    if (!o.unique && mats.has(key)) return mats.get(key);
+    const m = new THREE.MeshStandardMaterial({ color, roughness: o.r ?? 0.55, metalness: o.m ?? 0.1, transparent: o.op != null, opacity: o.op ?? 1, emissive: o.em ?? 0, emissiveIntensity: o.ei ?? 1, side: o.ds ? THREE.DoubleSide : THREE.FrontSide });
+    if (!o.unique) mats.set(key, m);
+    return m;
+  };
+  const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(Math.max(1, w), Math.max(1, h), Math.max(1, d)), m); o.position.set(x, y, z); return o; };
+  const cyl = (r, len, m, seg = 20, r2) => new THREE.Mesh(new THREE.CylinderGeometry(r2 ?? r, r, len, seg), m);
+
+  // ------------------------------------------------ Plan auswerten
+  const parts = (sheet.parts || []).filter((p) => getSym(p.type)?.kind === 'cab');
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of parts) { const b = partBox(p); x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }
+  for (const w of sheet.walls || []) for (let i = 0; i < w.pts.length; i += 2) { x0 = Math.min(x0, w.pts[i]); x1 = Math.max(x1, w.pts[i]); y0 = Math.min(y0, w.pts[i + 1]); y1 = Math.max(y1, w.pts[i + 1]); }
+  if (x0 === Infinity) { x0 = 0; y0 = 0; x1 = 200; y1 = 140; }
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const X = (sx) => R(sx - cx), Z = (sy) => R(sy - cy);
+  const SW = R(x1 - x0) + 4000, SD = R(y1 - y0) + 4000;
+
+  // Boden mit Raster und Sicherheitsmarkierung
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(SW, SD), mat(0xd5d8dd, { r: 0.95 }));
+  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  const grid = new THREE.GridHelper(Math.max(SW, SD), Math.round(Math.max(SW, SD) / 1000), 0xb8bcc3, 0xc6c9cf);
+  grid.position.y = 1; scene.add(grid);
+
+  // Hallenwände/Linien aus dem Plan
+  for (const w of sheet.walls || []) {
+    if (w.kind && w.kind !== 'wall') continue;
+    for (let i = 0; i + 2 < w.pts.length; i += 2) {
+      const ax = X(w.pts[i]), az = Z(w.pts[i + 1]), bx = X(w.pts[i + 2]), bz = Z(w.pts[i + 3]);
+      const len = Math.hypot(bx - ax, bz - az);
+      const m = box(len, 2500, Math.max(150, R(w.t || 2.4)), mat(0xe9eaed, { r: 0.9 }), (ax + bx) / 2, 1250, (az + bz) / 2);
+      m.rotation.y = -Math.atan2(bz - az, bx - ax);
+      scene.add(m);
+    }
+  }
+
+  // ------------------------------------------------ Bausteine für Modelle
+  const steel = mat(0x9aa0a8, { m: 0.55, r: 0.35 });
+  const steelD = mat(0x6c717a, { m: 0.5, r: 0.4 });
+  const yellow = mat(0xf2c500, { r: 0.45 });
+  const orange = mat(0xf08c00, { r: 0.45 });
+  const dark = mat(0x2b2f36, { r: 0.6 });
+  const legs = (g, w, h, top) => { for (const x of [-w / 2 + 60, w / 2 - 60, ...(w > 2200 ? [0] : [])]) for (const z of [-h / 2 + 30, h / 2 - 30]) g.add(box(50, top, 50, steelD, x, top / 2, z)); };
+
+  const models = {
+    conv(p, w, h) {
+      const g = new THREE.Group(); legs(g, w, h, H_CONV - 60);
+      g.add(box(w, 120, 40, steel, 0, H_CONV - 20, -h / 2 + 20), box(w, 120, 40, steel, 0, H_CONV - 20, h / 2 - 20));
+      const rm = mat(0xc3c8cf, { m: 0.7, r: 0.25 });
+      for (let x = -w / 2 + 50; x < w / 2; x += 100) { const r = cyl(25, h - 80, rm, 14); r.rotation.x = Math.PI / 2; r.position.set(x, H_CONV - 25, 0); g.add(r); }
+      return g;
+    },
+    belt(p, w, h) {
+      const g = new THREE.Group(); legs(g, w, h, H_CONV - 60);
+      g.add(box(w, 120, 30, steel, 0, H_CONV - 30, -h / 2 + 15), box(w, 120, 30, steel, 0, H_CONV - 30, h / 2 - 15));
+      g.add(box(w - 40, 16, h - 70, mat(0x23262c, { r: 0.85 }), 0, H_CONV - 8, 0));
+      for (const x of [-w / 2 + 30, w / 2 - 30]) { const d = cyl(60, h - 70, steel, 20); d.rotation.x = Math.PI / 2; d.position.set(x, H_CONV - 60, 0); g.add(d); }
+      g.add(box(220, 160, 160, mat(0x1f5eff), w / 2 - 150, H_CONV - 200, h / 2 + 90)); // Antrieb
+      return g;
+    },
+    curve(p, w, h) {
+      const g = new THREE.Group();
+      const c = [-w / 2, h / 2], rI = w / 2, rO = w * 13 / 14;
+      const rm = mat(0xc3c8cf, { m: 0.7, r: 0.25 });
+      for (let i = 0; i < 10; i++) {
+        const a = (270 + (i + 0.5) * 9) * Math.PI / 180;
+        const r = cyl(22, rO - rI - 60, rm, 12); r.rotation.z = Math.PI / 2; r.rotation.y = -a;
+        const rm2 = (rI + rO) / 2;
+        r.position.set(c[0] + Math.cos(a) * rm2, H_CONV - 25, c[1] + Math.sin(a) * rm2);
+        g.add(r);
+        if (i % 3 === 0) for (const rr of [rI + 30, rO - 30]) g.add(box(50, H_CONV - 60, 50, steelD, c[0] + Math.cos(a) * rr, (H_CONV - 60) / 2, c[1] + Math.sin(a) * rr));
+      }
+      for (const rr of [rI, rO]) {
+        const pts = []; for (let i = 0; i <= 16; i++) { const a = (270 + i * 5.625) * Math.PI / 180; pts.push(new THREE.Vector3(c[0] + Math.cos(a) * rr, H_CONV - 15, c[1] + Math.sin(a) * rr)); }
+        g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, 25, 6), steel));
+      }
+      return g;
+    },
+    robot(p, w) {
+      const g = new THREE.Group();
+      g.add(box(w * 0.9, 120, w * 0.9, dark, 0, 60, 0));
+      const base = cyl(w * 0.34, 350, orange, 28); base.position.y = 295; g.add(base);
+      const turret = new THREE.Group(); turret.position.y = 470; g.add(turret);
+      turret.add(box(420, 300, 380, orange, 0, 150, 0));
+      const shoulder = new THREE.Group(); shoulder.position.set(0, 280, 0); turret.add(shoulder);
+      const up = box(220, 1100, 220, orange, 0, 550, 0); shoulder.add(up);
+      const elbow = new THREE.Group(); elbow.position.set(0, 1100, 0); shoulder.add(elbow);
+      const ec = cyl(150, 280, dark, 20); ec.rotation.x = Math.PI / 2; elbow.add(ec);
+      const fore = box(1200, 180, 180, orange, 600, 0, 0); elbow.add(fore);
+      const wrist = new THREE.Group(); wrist.position.set(1200, 0, 0); elbow.add(wrist);
+      wrist.add(box(120, 160, 160, dark, 60, 0, 0));
+      const grip = new THREE.Group(); grip.position.set(150, 0, 0); wrist.add(grip);
+      grip.add(box(60, 200, 60, steel, 0, -80, 0), box(30, 120, 30, steelD, 0, -200, -50), box(30, 120, 30, steelD, 0, -200, 50));
+      g.userData.rig = { turret, shoulder, elbow, wrist, grip, L1: 1100, L2: 1350, base: 750 };
+      return g;
+    },
+    rctrl(p, w, h) { const g = new THREE.Group(); g.add(box(w, 1400, h, dark, 0, 700, 0)); g.add(box(w * 0.85, 1100, 10, mat(0xc62828), 0, 760, h / 2 + 5)); g.add(box(60, 200, 30, steelD, w * 0.3, 760, h / 2 + 20)); return g; },
+    machine(p, w, h) {
+      const g = new THREE.Group();
+      g.add(box(w * 0.72, 2300, h * 0.7, mat(0xb9bec6, { m: 0.3 }), 0, 1150, 0));
+      g.add(box(w * 0.5, 400, h * 0.5, steelD, 0, 2500, 0));
+      // gelbes Schutzgitter
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(box(80, 2600, 80, yellow, sx * w / 2 * 0.95, 1300, sz * h / 2 * 0.95));
+      for (const z of [-1, 1]) g.add(box(w * 0.95, 80, 80, yellow, 0, 2600, z * h / 2 * 0.95), box(w * 0.95, 80, 80, yellow, 0, 1200, z * h / 2 * 0.95));
+      for (const x of [-1, 1]) g.add(box(80, 80, h * 0.95, yellow, x * w / 2 * 0.95, 2600, 0));
+      const win = box(w * 0.4, 700, 20, mat(0x9fc6e8, { op: 0.45, r: 0.1 }), 0, 1300, h * 0.35 + 10); g.add(win);
+      const lamp = box(200, 60, 60, mat(0x4caf50, { em: 0x2e7d32, ei: 0.2, unique: true }), w * 0.25, 2350, h * 0.35); g.add(lamp);
+      g.userData.lamp = lamp;
+      return g;
+    },
+    station(p, w, h) {
+      const g = new THREE.Group();
+      g.add(box(w, 850, h, steelD, 0, 425, 0));
+      g.add(box(w * 0.7, 30, h * 0.6, mat(0x7cbf7c), 0, 865, 0));
+      const head = new THREE.Group(); head.position.set(0, 1500, 0); g.add(head);
+      head.add(box(300, 400, 300, mat(0x3d8f3d), 0, 0, 0));
+      const sp = cyl(40, 300, steel, 12); sp.position.y = -350; head.add(sp);
+      g.add(box(120, 1500, 120, steelD, -w / 2 + 100, 1100, 0));
+      g.userData.spindle = sp; g.userData.head = head;
+      return g;
+    },
+    cabinet(p, w, h) {
+      const g = new THREE.Group();
+      g.add(box(w, 2000, h, mat(0xcfd2d7, { m: 0.25 }), 0, 1100, 0), box(w, 100, h, dark, 0, 50, 0));
+      g.add(box(w - 30, 1900, 8, mat(0xc4c7cc, { m: 0.25 }), 0, 1100, h / 2 + 4));
+      g.add(box(30, 160, 30, dark, w / 2 - 60, 1100, h / 2 + 20));
+      return g;
+    },
+    panel(p, w, h) {
+      const g = new THREE.Group();
+      g.add(box(160, 900, 160, steelD, 0, 450, 0));
+      const top = box(w, 60, h, mat(0xcfd2d7), 0, 950, 0); top.rotation.x = 0.35; g.add(top);
+      [[0x4caf50, -150], [0xe53935, 0], [0xf2c500, 150]].forEach(([c, x]) => { const b = cyl(35, 40, mat(c), 18); b.position.set(x, 1000, 10); b.rotation.x = 0.35; g.add(b); });
+      return g;
+    },
+    fence(p, w) {
+      const g = new THREE.Group();
+      const n = Math.max(1, Math.round(w / 1000));
+      for (let i = 0; i <= n; i++) g.add(box(60, 2000, 60, yellow, -w / 2 + (w / n) * i, 1000, 0));
+      g.add(box(w, 1700, 8, mat(0x6c717a, { op: 0.35, r: 0.8, ds: true }), 0, 1050, 0));
+      for (let y = 300; y <= 1900; y += 200) g.add(box(w, 6, 10, steelD, 0, y, 0));
+      return g;
+    },
+    gate(p, w) {
+      const g = new THREE.Group();
+      g.add(box(60, 2000, 60, yellow, -w / 2, 1000, 0), box(60, 2000, 60, yellow, w / 2, 1000, 0));
+      const leaf = new THREE.Group(); leaf.position.set(-w / 2 + 30, 0, 0); g.add(leaf);
+      leaf.add(box(w - 60, 1700, 10, mat(0xe53935, { op: 0.55, ds: true }), (w - 60) / 2, 1050, 0));
+      leaf.add(box(w - 60, 40, 40, mat(0xe53935), (w - 60) / 2, 1900, 0), box(40, 1700, 40, mat(0xe53935), w - 80, 1050, 0));
+      g.userData.leaf = leaf;
+      return g;
+    },
+    curtain(p, w) {
+      const g = new THREE.Group();
+      for (const x of [-w / 2 + 40, w / 2 - 40]) g.add(box(60, 1600, 60, yellow, x, 800, 0), box(80, 40, 80, dark, x, 20, 0));
+      const beams = new THREE.Group(); g.add(beams);
+      for (let y = 300; y <= 1500; y += 150) beams.add(box(w - 120, 6, 6, mat(0xff5252, { em: 0xff0000, ei: 0.6, unique: true }), 0, y, 0));
+      g.userData.beams = beams;
+      return g;
+    },
+    barrier(p, w) {
+      const g = new THREE.Group();
+      for (const x of [-w / 2 + 30, w / 2 - 30]) g.add(box(40, H_CONV + 150, 40, steelD, x, (H_CONV + 150) / 2, 0), box(60, 60, 60, dark, x, H_CONV + 100, 0));
+      const beam = box(w - 60, 8, 8, mat(0x4caf50, { em: 0x2e7d32, ei: 0.6, unique: true }), 0, H_CONV + 100, 0); g.add(beam);
+      g.userData.beam = beam;
+      return g;
+    },
+    pusher(p, w, h) {
+      const g = new THREE.Group();
+      g.add(box(80, H_CONV + 100, 80, steelD, -w / 2 + 40, (H_CONV + 100) / 2, 0));
+      const body = cyl(55, w * 0.7, steel, 18); body.rotation.z = Math.PI / 2; body.position.set(-w * 0.1, H_CONV + 80, 0); g.add(body);
+      const rod = new THREE.Group(); rod.position.set(w * 0.25, H_CONV + 80, 0); g.add(rod);
+      const r = cyl(18, 200, mat(0xdfe3e8, { m: 0.8, r: 0.2 }), 12); r.rotation.z = Math.PI / 2; r.position.x = 100; rod.add(r);
+      rod.add(box(40, 160, h * 0.9, dark, 200, 0, 0));
+      g.userData.rod = rod;
+      return g;
+    },
+    pallet(p, w, h) { const g = new THREE.Group(); for (const z of [-h / 2 + 50, 0, h / 2 - 50]) g.add(box(w, 100, 100, mat(0xb88a52), 0, 50, z)); for (let i = 0; i < 7; i++) g.add(box(w, 22, h / 8, mat(0xd9b27c), 0, 111, -h / 2 + h / 14 + (h / 7) * i)); return g; },
+    bin(p, w, h) {
+      const g = new THREE.Group(); const m = mat(0x3a63ad, { r: 0.5 });
+      g.add(box(w, 30, h, m, 0, 15, 0), box(w, 400, 20, m, 0, 200, h / 2), box(w, 400, 20, m, 0, 200, -h / 2), box(20, 400, h, m, w / 2, 200, 0), box(20, 400, h, m, -w / 2, 200, 0));
+      return g;
+    },
+    lift(p, w, h) { const g = new THREE.Group(); g.add(box(w, 80, h, steelD, 0, 40, 0)); const t = box(w, 60, h, mat(0xc9ccd2), 0, H_CONV - 30, 0); g.add(t); g.add(box(40, H_CONV - 100, 40, steel, 0, (H_CONV - 100) / 2 + 60, 0)); g.userData.table = t; return g; },
+    source(p, w, h) {
+      const g = new THREE.Group(); g.add(box(w, H_CONV + 200, h, mat(0xb9bec6, { m: 0.3 }), 0, (H_CONV + 200) / 2, 0));
+      g.add(box(w * 0.8, 600, h * 0.8, mat(0x9aa0a8, { op: 0.6 }), 0, H_CONV + 500, 0));
+      return g;
+    },
+    tower(p) {
+      const g = new THREE.Group(); g.add(cyl(30, 1800, steelD, 12)); g.children[0].position.y = 900;
+      const lamps = {};
+      [['g', 0x4caf50, 1850], ['y', 0xffd34d, 1950], ['r', 0xe53935, 2050]].forEach(([k2, c, y]) => { const l = cyl(55, 95, mat(c, { em: c, ei: 0.05, unique: true, op: 0.92 }), 20); l.position.y = y; g.add(l); lamps[k2] = l; });
+      g.userData.lamps = lamps;
+      return g;
+    },
+    estop(p) { const g = new THREE.Group(); g.add(box(160, 1000, 160, yellow, 0, 500, 0)); const m = cyl(60, 60, mat(0xe53935), 20, 50); m.position.y = 1040; g.add(m); return g; },
+  };
+
+  // ------------------------------------------------ Szene aufbauen
+  const items = [];
+  const labels = new THREE.Group();
+  scene.add(labels);
+  const labelSprite = (text, sub) => {
+    const cv = document.createElement('canvas'); const c = cv.getContext('2d');
+    c.font = '600 34px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+    const tw = Math.max(c.measureText(text).width, sub ? c.measureText(sub).width * 0.8 : 0) + 30;
+    cv.width = tw; cv.height = sub ? 92 : 56;
+    c.fillStyle = 'rgba(255,255,255,.92)'; c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 2;
+    c.beginPath(); c.roundRect ? c.roundRect(1, 1, tw - 2, cv.height - 2, 10) : c.rect(1, 1, tw - 2, cv.height - 2); c.fill(); c.stroke();
+    c.fillStyle = '#16161a'; c.font = '600 34px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; c.textBaseline = 'middle'; c.fillText(text, 15, 30);
+    if (sub) { c.fillStyle = '#555'; c.font = '28px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; c.fillText(sub, 15, 68); }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false }));
+    s.scale.set(cv.width * 2.4, cv.height * 2.4, 1);
+    s.renderOrder = 10;
+    return s;
+  };
+  for (const p of parts) {
+    const sym = getSym(p.type);
+    const b = partBox(p);
+    // Abmessungen in Bauteil-Achsen (vor der Drehung)
+    const rot = (p.rot || 0) % 4;
+    const bw = R(b.x1 - b.x0), bh = R(b.y1 - b.y0);
+    const w = rot % 2 ? bh : bw, h = rot % 2 ? bw : bh;
+    const fam = sym.model || 'box';
+    const make = models[fam];
+    const inner = make ? make(p, w, h) : (() => { const g = new THREE.Group(); g.add(box(w, 1000, h, mat(0xcfd2d7), 0, 500, 0)); return g; })();
+    const g = new THREE.Group();
+    g.add(inner);
+    if (p.mir) inner.scale.x = -1;
+    g.position.set(X((b.x0 + b.x1) / 2), 0, Z((b.y0 + b.y1) / 2));
+    g.rotation.y = -rot * Math.PI / 2;
+    g.userData = { part: p, sym, fam, inner };
+    scene.add(g);
+    const height = new THREE.Box3().setFromObject(g).max.y;
+    const lab = labelSprite(`${p.ref ? p.ref + ' ' : ''}${sym.name.replace(/\s*\(.*\)$/, '')}`, p.val || '');
+    lab.position.set(g.position.x, height + 250, g.position.z);
+    labels.add(lab);
+    items.push({ p, sym, fam, g, inner, w, h, rot, mir: !!p.mir, lab, visible: true });
+  }
+  info.textContent = `${items.length} Bauteile · Fläche ${(SW / 1000).toFixed(1).replace('.', ',')} × ${(SD / 1000).toFixed(1).replace('.', ',')} m`;
+
+  // Bauteilliste mit Haken (ein-/ausblenden)
+  const renderList = () => {
+    side.replaceChildren(el('div', { class: 'p3d-h' }, 'Bauteile'), ...items.map((it) => {
+      const c = el('input', { type: 'checkbox' }); c.checked = it.visible;
+      c.addEventListener('change', () => { it.visible = c.checked; it.g.visible = c.checked; it.lab.visible = c.checked; });
+      const row = el('label', { class: 'p3d-row' }, c, el('span', null, `${it.p.ref ? it.p.ref + ' ' : ''}${it.sym.name}`));
+      row.addEventListener('dblclick', () => focusOn(it));
+      return row;
+    }));
+  };
+  renderList();
+
+  // ------------------------------------------------ Geometrie-Helfer für die Simulation
+  const local = (it, x, z) => {
+    // Weltpunkt -> lokale Bauteilkoordinaten (vor Spiegelung)
+    const dx = x - it.g.position.x, dz = z - it.g.position.z;
+    const a = it.g.rotation.y;
+    let lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a);
+    if (it.mir) lx = -lx;
+    return [lx, lz];
+  };
+  const world = (it, lx, lz) => {
+    if (it.mir) lx = -lx;
+    const a = it.g.rotation.y;
+    return [it.g.position.x + lx * Math.cos(a) + lz * Math.sin(a), it.g.position.z - lx * Math.sin(a) + lz * Math.cos(a)];
+  };
+  const convs = items.filter((it) => ['conv', 'belt', 'curve'].includes(it.fam));
+  /** Position auf einem Förderer: {s (0..len), len} oder null */
+  const onConv = (it, x, z, tol = 40) => {
+    const [lx, lz] = local(it, x, z);
+    if (it.fam === 'curve') {
+      const c = [-it.w / 2, it.h / 2], rI = it.w / 2, rO = it.w * 13 / 14;
+      const dx = lx - c[0], dz = lz - c[1], r = Math.hypot(dx, dz);
+      let a = Math.atan2(dz, dx) * 180 / Math.PI; if (a < 0) a += 360;
+      if (r < rI - tol || r > rO + tol || a < 270 - 3 || a > 360 + 0.01) return null;
+      const rm = (rI + rO) / 2, len = rm * Math.PI / 2;
+      return { s: ((a - 270) / 90) * len, len };
+    }
+    if (Math.abs(lz) > it.h / 2 + tol || lx < -it.w / 2 - tol || lx > it.w / 2 + tol) return null;
+    return { s: lx + it.w / 2, len: it.w };
+  };
+  const posOn = (it, s) => {
+    if (it.fam === 'curve') {
+      const c = [-it.w / 2, it.h / 2], rm = (it.w / 2 + it.w * 13 / 14) / 2, len = rm * Math.PI / 2;
+      const a = (270 + (s / len) * 90) * Math.PI / 180;
+      return world(it, c[0] + Math.cos(a) * rm, c[1] + Math.sin(a) * rm);
+    }
+    return world(it, -it.w / 2 + s, 0);
+  };
+  const convLen = (it) => (it.fam === 'curve' ? ((it.w / 2 + it.w * 13 / 14) / 2) * Math.PI / 2 : it.w);
+
+  // ------------------------------------------------ Simulation
+  let running = false, simT = 0, produced = 0, spawnT = 0;
+  const wps = []; // Werkstücke
+  const wpGeo = new THREE.BoxGeometry(220, 160, 220);
+  const wpMats = [mat(0x4a90e2), mat(0xe57373), mat(0x81c784), mat(0xffb74d)];
+  let sch = null; // verknüpfter Stromlaufplan
+  const robots = items.filter((it) => it.fam === 'robot').map((it) => ({ it, rig: it.inner.userData.rig, state: 'idle', t: 0, from: null, to: null, carry: null, pose: null, wait: 0 }));
+  const stations = items.filter((it) => ['station', 'machine'].includes(it.fam)).map((it) => ({ it, wp: null, t: 0 }));
+  const pushers = items.filter((it) => it.fam === 'pusher').map((it) => ({ it, ext: 0, cool: 0 }));
+  const sensors = items.filter((it) => ['barrier', 'curtain'].includes(it.fam));
+  const gates = items.filter((it) => it.fam === 'gate').map((it) => ({ it, open: false, ang: 0 }));
+  const towers = items.filter((it) => it.fam === 'tower');
+  const sources = items.filter((it) => it.fam === 'source');
+  const sinks = items.filter((it) => ['pallet', 'bin'].includes(it.fam)).map((it) => ({ it, n: 0 }));
+
+  async function loadSchematic() {
+    if (!nb.linkSch) return null;
+    try {
+      const data = await store.loadNotebook(nb.linkSch);
+      if (!data) return null;
+      const { analyze } = await import('./schematic.js');
+      const { Simulator } = await import('./sim.js');
+      const sheets = data.pages.map((p) => p.sch).filter(Boolean);
+      return { sim: new Simulator(sheets, analyze(sheets)), name: data.nb.name };
+    } catch (e) { console.error(e); return null; }
+  }
+  function buildCtrl() {
+    if (!sch) { ctrl.hidden = true; return; }
+    ctrl.hidden = false;
+    const list = sch.sim.controls();
+    ctrl.replaceChildren(el('div', { class: 'p3d-h' }, `Bedienfeld · ${sch.name}`), el('div', { class: 'p3d-btns' }, list.map((part) => {
+      const sym = getSym(part.type);
+      const momentary = ['pb_no', 'pb_nc'].includes(part.type);
+      const b = el('button', { class: `p3d-cb ${/nc|estop/.test(part.type) ? 'red' : 'green'}`, type: 'button' }, el('b', null, part.ref), el('small', null, sym.name.replace(/\s*\(.*\)$/, '')));
+      if (momentary) {
+        b.addEventListener('pointerdown', (e) => { e.preventDefault(); sch.sim.press(part); b.classList.add('on'); });
+        const up = () => { sch.sim.release(part); b.classList.remove('on'); };
+        b.addEventListener('pointerup', up); b.addEventListener('pointerleave', () => { if (b.classList.contains('on')) up(); });
+      } else b.addEventListener('click', () => { sch.sim.press(part); b.classList.toggle('on', sch.sim.actuated(part)); });
+      return b;
+    })), el('div', { class: 'p3d-motors' }));
+  }
+  const motorsEl = () => ctrl.querySelector('.p3d-motors');
+
+  const convRunning = (it) => {
+    if (gates.some((g) => g.open)) return false; // Schutztür offen → Stillstand
+    if (sch && it.p.ref) { const on = sch.sim.loadOn(it.p.ref); if (on !== null) return on; }
+    return true;
+  };
+  const spawnOn = (conv) => {
+    if (wps.length > 40) return;
+    // Platz am Anfang?
+    if (wps.some((w) => w.conv === conv && w.s < 300)) return;
+    const m = new THREE.Mesh(wpGeo, wpMats[produced % wpMats.length]);
+    const [wx, wz] = posOn(conv, 110);
+    m.position.set(wx, H_CONV + 80, wz);
+    scene.add(m);
+    wps.push({ m, conv, s: 110, state: 'conv' });
+    produced++;
+  };
+  const startConvs = () => {
+    // Förderer ohne Vorgänger und Förderer an einer Zuführung bekommen neue Teile
+    const out = [];
+    for (const c of convs) {
+      const [sx, sz] = posOn(c, 0);
+      const fed = convs.some((o) => o !== c && (() => { const q = onConv(o, sx - 0, sz - 0, 60); return q && q.s > q.len - 150; })());
+      const nearSrc = sources.some((s) => Math.hypot(s.g.position.x - sx, s.g.position.z - sz) < Math.max(s.w, s.h) + 400);
+      if (nearSrc || (!fed && !sources.length)) out.push(c);
+    }
+    return out;
+  };
+  let feeders = [];
+
+  function stepSim(dt) {
+    simT += dt;
+    if (sch) sch.sim.step(dt);
+    const v = 350; // mm/s
+    // Zuführen
+    spawnT -= dt;
+    if (spawnT <= 0) { spawnT = 4.5; for (const c of feeders) if (convRunning(c)) spawnOn(c); }
+    // Förderer
+    for (const w of wps) {
+      if (w.state !== 'conv') continue;
+      const c = w.conv;
+      if (!convRunning(c)) continue;
+      const len = convLen(c);
+      let ns = w.s + v * dt;
+      // Stau: Teil davor auf demselben Förderer
+      const ahead = wps.filter((o) => o !== w && o.state === 'conv' && o.conv === c && o.s > w.s);
+      if (ahead.some((o) => o.s - ns < 250)) ns = Math.min(w.s, Math.min(...ahead.map((o) => o.s)) - 250);
+      if (ns > len - 110) {
+        // Übergabe an den nächsten Förderer
+        const [ex, ez] = posOn(c, len);
+        const [dx, dz] = posOn(c, len - 10);
+        const ux = (ex - dx) / 10, uz = (ez - dz) / 10;
+        const nx = ex + ux * 120, nz = ez + uz * 120;
+        const next = convs.find((o) => o !== c && onConv(o, nx, nz, 60));
+        const sinkAt = !next && sinks.find((q) => { const [lx, lz] = local(q.it, nx, nz); return Math.abs(lx) < q.it.w / 2 + 500 && Math.abs(lz) < q.it.h / 2 + 500; });
+        if (sinkAt) {
+          // am Bandende auf Palette / in Behälter ablegen (gestapelt)
+          w.state = 'stacked'; sinkAt.n++;
+          const i = sinkAt.n - 1, per = 6;
+          const [lx, lz] = [((i % 3) - 1) * 300, ((Math.floor(i / 3) % 2) - 0.5) * 260];
+          const [px, pz] = world(sinkAt.it, lx, lz);
+          w.m.position.set(px, (sinkAt.it.fam === 'bin' ? 110 : 200) + Math.floor(i / per) * 165, pz);
+          continue;
+        }
+        if (next) {
+          const q = onConv(next, nx, nz, 60);
+          if (!wps.some((o) => o.conv === next && o.state === 'conv' && Math.abs(o.s - q.s) < 250)) { w.conv = next; w.s = Math.max(0, q.s); w.blocked = false; }
+          else { ns = len - 110; w.blocked = true; }
+        } else { ns = len - 110; w.blocked = true; }
+      } else w.blocked = false;
+      if (w.conv === c) w.s = Math.max(w.s, ns);
+      const [px, pz] = posOn(w.conv, w.s);
+      w.m.position.set(px, H_CONV + 80, pz);
+    }
+    // Abschieber: Teil vor dem Zylinder seitlich abschieben
+    for (const ps of pushers) {
+      const it = ps.it;
+      ps.cool -= dt;
+      const target = wps.find((w) => w.state === 'conv' && (() => { const [lx, lz] = local(it, w.m.position.x, w.m.position.z); return lx > it.w / 2 && lx < it.w / 2 + 700 && Math.abs(lz) < it.h; })());
+      if (target && ps.cool <= 0) { ps.ext = 1; ps.cool = 2; target.state = 'pushed'; target.push = 0; target.pdir = (() => { const [ax, az] = world(it, 0, 0), [bx, bz] = world(it, 1, 0); return [bx - ax, bz - az]; })(); }
+      ps.ext = Math.max(0, ps.ext - dt * 0.8);
+      it.inner.userData.rod.position.x = it.w * 0.25 + Math.sin(Math.min(1, ps.ext) * Math.PI) * 450;
+    }
+    for (const w of wps) if (w.state === 'pushed') {
+      w.push += dt;
+      w.m.position.x += w.pdir[0] * 900 * dt; w.m.position.z += w.pdir[1] * 900 * dt;
+      if (w.push > 0.8) w.m.position.y = Math.max(250, w.m.position.y - 2500 * dt);
+      if (w.push > 1.4) { w.state = 'done'; const s = sinks.find((q) => q.it.g.position.distanceTo(w.m.position) < 1500); if (s) s.n++; }
+    }
+    // Roboter
+    for (const rb of robots) stepRobot(rb, dt);
+    // Stationen
+    for (const st of stations) {
+      const ud = st.it.inner.userData;
+      if (st.wp && st.t > 0) {
+        st.t -= dt;
+        if (ud.spindle) ud.spindle.rotation.y += dt * 30;
+        if (ud.head) ud.head.position.y = 1500 - Math.sin(Math.min(1, (3 - st.t) / 3) * Math.PI) * 300;
+        if (ud.lamp) { ud.lamp.material.color.setHex(0xffd34d); ud.lamp.material.emissive.setHex(0xffb300); ud.lamp.material.emissiveIntensity = 0.7; }
+      } else if (ud.lamp) { ud.lamp.material.color.setHex(0x4caf50); ud.lamp.material.emissive.setHex(0x2e7d32); ud.lamp.material.emissiveIntensity = running ? 0.6 : 0.1; }
+    }
+    // Sensoren (Lichtschranke / Lichtgitter)
+    for (const sn of sensors) {
+      const hit = wps.some((w) => w.state !== 'done' && (() => { const [lx, lz] = local(sn, w.m.position.x, w.m.position.z); return Math.abs(lx) < sn.w / 2 && Math.abs(lz) < 200; })());
+      const ud = sn.inner.userData;
+      if (ud.beam) { ud.beam.material.color.setHex(hit ? 0xff5252 : 0x4caf50); ud.beam.material.emissive.setHex(hit ? 0xff0000 : 0x2e7d32); }
+      if (ud.beams) ud.beams.children.forEach((b) => b.material.emissiveIntensity = hit ? 1.4 : 0.6);
+      sn.hit = hit;
+      if (sch && sn.p.ref) sch.sim.setExternal(sn.p.ref, hit);
+    }
+    // Schutztüren
+    for (const g of gates) {
+      g.ang += ((g.open ? 1.6 : 0) - g.ang) * Math.min(1, dt * 4);
+      g.it.inner.userData.leaf.rotation.y = -g.ang;
+      if (sch && g.it.p.ref) sch.sim.setExternal(g.it.p.ref, g.open);
+    }
+    // Abgearbeitete Teile entfernen
+    for (let i = wps.length - 1; i >= 0; i--) if (wps[i].state === 'done') { scene.remove(wps[i].m); wps.splice(i, 1); }
+    const stacked = wps.filter((w) => w.state === 'stacked');
+    if (stacked.length > 24) { const old = stacked[0]; scene.remove(old.m); wps.splice(wps.indexOf(old), 1); }
+    updateTowers();
+    updateStatus();
+  }
+
+  // ---- Roboter: einfache Pick-&-Place-Logik mit Gelenkanimation (2-Gelenk-IK)
+  function poseFor(rb, x, y, z) {
+    const base = rb.it.g.position;
+    const dx = x - base.x, dz = z - base.z;
+    const yaw = Math.atan2(-dz, dx);
+    const L1 = rb.rig.L1, L2 = 1200;
+    const rx = Math.hypot(dx, dz) - 150, ry = y + 300 - rb.rig.base;
+    const d = Math.min(L1 + L2 - 1, Math.max(250, Math.hypot(rx, ry)));
+    const cl = (v) => Math.max(-1, Math.min(1, v));
+    const t1 = Math.atan2(ry, rx) + Math.acos(cl((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)));
+    const g = Math.acos(cl((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2)));
+    const psi = t1 - (Math.PI - g);
+    return { yaw, sz: t1 - Math.PI / 2, ez: psi - t1 + Math.PI / 2 };
+  }
+  function applyPose(rb, ps) {
+    rb.rig.turret.rotation.y = ps.yaw - rb.it.g.rotation.y;
+    rb.rig.shoulder.rotation.z = ps.sz;
+    rb.rig.elbow.rotation.z = ps.ez;
+    rb.rig.wrist.rotation.z = -(ps.sz + ps.ez);
+  }
+  const homePose = (rb) => { const b = rb.it.g.position, a = rb.pose ? rb.pose.yaw : -rb.it.g.rotation.y; return { ...poseFor(rb, b.x + Math.cos(a) * 1300, 1500, b.z - Math.sin(a) * 1300), yaw: a }; };
+  const reach = 2700;
+  const inReach = (rb, x, z) => Math.hypot(x - rb.it.g.position.x, z - rb.it.g.position.z) < reach;
+  function gripWorld(rb) { const v = new THREE.Vector3(); rb.rig.grip.getWorldPosition(v); return v; }
+  function stepRobot(rb, dt) {
+    const lerp = (a, b, t) => a + (b - a) * t;
+    if (rb.state === 'idle') {
+      rb.wait -= dt;
+      if (rb.wait > 0) return;
+      // 1) fertiges Teil aus einer Station holen
+      const done = stations.find((s) => s.wp && s.t <= 0 && inReach(rb, s.it.g.position.x, s.it.g.position.z));
+      const blocked = wps.find((w) => w.state === 'conv' && w.blocked && inReach(rb, w.m.position.x, w.m.position.z));
+      let src = null;
+      if (done) src = { wp: done.wp, station: done, pos: done.wp.m.position.clone() };
+      else if (blocked) src = { wp: blocked, pos: blocked.m.position.clone() };
+      if (!src) return;
+      // Ziel bestimmen
+      let dst = null;
+      if (!src.station) {
+        const freeSt = stations.find((s) => !s.wp && inReach(rb, s.it.g.position.x, s.it.g.position.z));
+        if (freeSt) dst = { station: freeSt, pos: new THREE.Vector3(freeSt.it.g.position.x, freeSt.it.fam === 'machine' ? 1200 : 960, freeSt.it.g.position.z) };
+      }
+      if (!dst && src.wp.processed && !src.station) {
+        const sink = sinks.find((s) => inReach(rb, s.it.g.position.x, s.it.g.position.z));
+        if (sink) dst = { sink, pos: new THREE.Vector3(sink.it.g.position.x, 350, sink.it.g.position.z) };
+      }
+      if (!dst) {
+        const fromConv = src.wp.conv;
+        const nextConv = convs.find((c) => c !== fromConv && (() => { const [sx, sz] = posOn(c, 150); return inReach(rb, sx, sz) && !wps.some((o) => o.conv === c && o.state === 'conv' && o.s < 450); })() && !feeders.includes(c));
+        if (nextConv) { const [sx, sz] = posOn(nextConv, 150); dst = { conv: nextConv, pos: new THREE.Vector3(sx, H_CONV + 80, sz) }; }
+        else {
+          const sink = sinks.find((s) => inReach(rb, s.it.g.position.x, s.it.g.position.z));
+          if (sink) dst = { sink, pos: new THREE.Vector3(sink.it.g.position.x, 350, sink.it.g.position.z) };
+        }
+      }
+      if (!dst) { rb.wait = 0.5; return; }
+      src.wp.state = 'reserved';
+      if (src.station) src.station.wp = null;
+      rb.job = { src, dst };
+      rb.state = 'toPick'; rb.t = 0; rb.from = { ...rb.pose }; rb.to = poseFor(rb, src.pos.x, src.pos.y + 120, src.pos.z);
+    } else {
+      rb.t += dt / 1.1;
+      const t = Math.min(1, rb.t), e = t * t * (3 - 2 * t);
+      let dy = rb.to.yaw - rb.from.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+      rb.pose = { yaw: rb.from.yaw + dy * e, sz: lerp(rb.from.sz, rb.to.sz, e), ez: lerp(rb.from.ez, rb.to.ez, e) };
+      applyPose(rb, rb.pose);
+      if (rb.carry) { const gp = gripWorld(rb); rb.carry.m.position.set(gp.x, gp.y - 300, gp.z); }
+      if (t >= 1) {
+        if (rb.state === 'toPick') {
+          rb.carry = rb.job.src.wp; rb.carry.state = 'held';
+          rb.state = 'toPlace'; rb.t = 0; rb.from = { ...rb.pose };
+          const d = rb.job.dst.pos; rb.to = poseFor(rb, d.x, d.y + 300, d.z);
+        } else if (rb.state === 'toPlace') {
+          const w = rb.carry, d = rb.job.dst;
+          rb.carry = null;
+          if (d.station) { d.station.wp = w; d.station.t = 3; w.processed = true; w.state = 'station'; w.m.position.copy(d.pos).add(new THREE.Vector3(0, 80, 0)); }
+          else if (d.conv) { w.state = 'conv'; w.conv = d.conv; w.s = 150; w.blocked = false; }
+          else { w.state = 'done'; d.sink.n++; }
+          rb.state = 'home'; rb.t = 0; rb.from = { ...rb.pose }; rb.to = homePose(rb);
+        } else { rb.state = 'idle'; rb.wait = 0.2; }
+      }
+    }
+  }
+  function updateTowers() {
+    const stop = !running || gates.some((g) => g.open) || (sch && sch.sim.short);
+    const blocked = wps.some((w) => w.blocked);
+    for (const t of towers) {
+      const L = t.inner.userData.lamps;
+      L.g.material.emissiveIntensity = !stop && !blocked ? 1.2 : 0.05;
+      L.y.material.emissiveIntensity = !stop && blocked ? 1.2 : 0.05;
+      L.r.material.emissiveIntensity = stop ? 1.2 : 0.05;
+    }
+  }
+  function updateStatus() {
+    const done = sinks.reduce((s, q) => s + q.n, 0);
+    info.textContent = `${running ? '● läuft' : '■ gestoppt'} · ${simT.toFixed(0)} s · ${wps.filter((w) => w.state !== 'stacked').length} Teile unterwegs · ${done} fertig abgelegt${gates.some((g) => g.open) ? ' · Schutztür offen!' : ''}`;
+    const me = motorsEl();
+    if (me && sch) {
+      const ms = items.filter((it) => it.p.ref && sch.sim.loadOn(it.p.ref) !== null);
+      me.replaceChildren(...ms.map((it) => el('span', { class: `p3d-m ${sch.sim.loadOn(it.p.ref) ? 'on' : ''}` }, it.p.ref)));
+    }
+  }
+  async function startSim() {
+    if (!sch && nb.linkSch) { sch = await loadSchematic(); buildCtrl(); }
+    feeders = startConvs();
+    running = true; simBtn.textContent = '■ Stopp'; simBtn.classList.add('on');
+    if (!feeders.length && convs.length) feeders = [convs[0]];
+  }
+  function stopSim() { running = false; simBtn.textContent = '▶ Simulation'; simBtn.classList.remove('on'); updateTowers(); updateStatus(); }
+  function resetSim() {
+    for (const w of wps) scene.remove(w.m);
+    wps.length = 0; produced = 0; simT = 0; spawnT = 0;
+    for (const s of stations) { s.wp = null; s.t = 0; }
+    for (const s of sinks) s.n = 0;
+    for (const rb of robots) { rb.state = 'idle'; rb.carry = null; rb.pose = homePose(rb); applyPose(rb, rb.pose); }
+    if (sch) { const S = sch.sim.constructor; sch.sim = new S(sch.sim.sheets, sch.sim.A); buildCtrl(); }
+    updateStatus();
+  }
+  for (const rb of robots) { rb.pose = null; rb.pose = homePose(rb); applyPose(rb, rb.pose); }
+
+  // ------------------------------------------------ Schaltschrank öffnen (verknüpfter Aufbauplan)
+  async function openCabinet() {
+    if (!nb.linkCab) return;
+    try {
+      const data = await store.loadNotebook(nb.linkCab);
+      if (!data) return;
+      const { openCabinet3D } = await import('./cab3d.js');
+      let wiring = null;
+      if (data.nb.linkSch) {
+        const sd = await store.loadNotebook(data.nb.linkSch);
+        if (sd) { const { computeWiring } = await import('./cabwire.js'); try { wiring = computeWiring(data.pages[0].sch, sd.pages.map((p) => p.sch), 1 / (data.nb.cabScale || 5)); } catch (e) { /* */ } }
+      }
+      openCabinet3D(data.pages[0].sch, data.nb.cabScale || 5, { title: `${data.nb.name} – Innenleben`, wiring });
+    } catch (e) { console.error(e); }
+  }
+
+  // ------------------------------------------------ Antippen
+  const ray = new THREE.Raycaster();
+  const pick = (cx2, cy2) => {
+    const r = renderer.domElement.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((cx2 - r.left) / r.width) * 2 - 1, -((cy2 - r.top) / r.height) * 2 + 1), camera);
+    const hits = ray.intersectObjects(items.filter((i) => i.visible).map((i) => i.g), true);
+    if (!hits.length) { card.hidden = true; return; }
+    let o = hits[0].object;
+    while (o && !o.userData.part) o = o.parent;
+    if (!o) return;
+    const it = items.find((i) => i.g === o);
+    const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    if (it.fam === 'gate') { const g = gates.find((q) => q.it === it); g.open = !g.open; }
+    if (it.fam === 'cabinet' && nb.linkCab) { openCabinet(); return; }
+    let state = '';
+    if (sch && it.p.ref) { const on = sch.sim.loadOn(it.p.ref); if (on !== null) state = on ? 'Ein (Schütz angezogen)' : 'Aus'; }
+    if (it.fam === 'gate') state = gates.find((q) => q.it === it).open ? 'offen – Anlage steht' : 'geschlossen';
+    if (['barrier', 'curtain'].includes(it.fam)) state = it.hit ? 'unterbrochen' : 'frei';
+    card.innerHTML = `<b>${esc(it.p.ref || '')} ${esc(it.sym.name)}</b>${it.p.val ? `<span>${esc(it.p.val)}</span>` : ''}<span>${Math.round(it.w)} × ${Math.round(it.h)} mm</span>${state ? `<span>Zustand: ${esc(state)}</span>` : ''}${it.fam === 'cabinet' ? '<small>Tipp: Im Anlagenplan „Mehr → Schaltschrank-Aufbauplan verknüpfen“ – dann öffnet ein Antippen das Innenleben.</small>' : ''}`;
+    card.hidden = false;
+  };
+  let downAt = null;
+  renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY, performance.now()]; });
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6 && performance.now() - downAt[2] < 500) pick(e.clientX, e.clientY);
+    downAt = null;
+  });
+
+  // ------------------------------------------------ Kamera
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.dampingFactor = 0.1; controls.screenSpacePanning = true;
+  controls.maxPolarAngle = Math.PI * 0.495;
+  controls.target.set(0, 600, 0);
+  const span = Math.max(SW, SD);
+  function view(kind) {
+    const t = controls.target;
+    if (kind === 'front') camera.position.set(t.x, t.y + span * 0.25, t.z + span * 0.95);
+    else if (kind === 'top') camera.position.set(t.x, t.y + span * 1.2, t.z + 10);
+    else camera.position.set(t.x + span * 0.6, t.y + span * 0.55, t.z + span * 0.7);
+    camera.lookAt(t); controls.update();
+  }
+  function focusOn(it) { controls.target.copy(it.g.position).add(new THREE.Vector3(0, 600, 0)); camera.position.copy(controls.target).add(new THREE.Vector3(3000, 2500, 3500)); controls.update(); }
+  const resize = () => {
+    const r = stage.getBoundingClientRect();
+    renderer.setSize(r.width, r.height, false);
+    renderer.domElement.style.width = r.width + 'px'; renderer.domElement.style.height = r.height + 'px';
+    camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix();
+  };
+  let anim = true, last = performance.now();
+  const loop = (now) => {
+    if (!anim) return;
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (running) stepSim(dt);
+    else if (sch) { sch.sim.step(dt); updateStatus(); }
+    controls.update(); renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  };
+  window.addEventListener('resize', resize);
+  const onKey = (e) => { if (e.key === 'Escape') close(); if (e.key === ' ') { e.preventDefault(); running ? stopSim() : startSim(); } };
+  document.addEventListener('keydown', onKey);
+  setTimeout(async () => {
+    resize(); view('iso');
+    if (nb.linkSch) { sch = await loadSchematic(); buildCtrl(); }
+    updateTowers(); updateStatus();
+    requestAnimationFrame(loop);
+  }, 30);
+
+  function close() {
+    anim = false;
+    window.removeEventListener('resize', resize);
+    document.removeEventListener('keydown', onKey);
+    controls.dispose();
+    scene.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const m of ms) { if (m.map) m.map.dispose(); m.dispose(); }
+    });
+    renderer.dispose();
+    root.classList.remove('show');
+    setTimeout(() => root.remove(), 180);
+  }
+  return { close, api: { startSim, stopSim, state: () => ({ running, simT, wps: wps.length, done: sinks.reduce((s, q) => s + q.n, 0), robots: robots.map((r) => r.state), stations: stations.map((s) => !!s.wp), sensors: sensors.map((s) => !!s.hit) }), sch: () => sch } };
+}
