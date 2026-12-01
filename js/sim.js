@@ -312,6 +312,40 @@ export class Simulator {
     for (let i = 0; i < 3 && this.runPlcs(i ? 0 : dt); i++) this.solve();
   }
 
+  // ------------------------------------------------ Stromfluss (für die Animation)
+  /** Netze, über die Strom zu eingeschalteten Verbrauchern fließt: Weg von jedem Verbraucheranschluss zur nächsten Quelle */
+  flowNets() {
+    const key = [...this.energized].join() + '|' + [...this.refOn.keys()].join() + '|' + [...this.user].join();
+    if (this.flowKey === key) return this.flowSet;
+    const adj = new Map();
+    const edge = (a, b) => { if (!a || !b || a === b) return; (adj.get(a) || adj.set(a, new Set()).get(a)).add(b); (adj.get(b) || adj.set(b, new Set()).get(b)).add(a); };
+    for (const x of this.parts) {
+      const pn = this.pinNet.get(x.part.id) || [];
+      for (const [a, b] of this.links(x)) edge(pn[a], pn[b]);
+    }
+    const isSrc = (n) => !!potentialOf(n);
+    const flow = new Set();
+    const walk = (start) => {
+      if (!start) return;
+      if (isSrc(start)) { flow.add(start); return; }
+      const prev = new Map([[start, null]]); const q = [start];
+      while (q.length) {
+        const n = q.shift();
+        if (isSrc(n)) { for (let c = n; c; c = prev.get(c)) flow.add(c); return; }
+        for (const m of adj.get(n) || []) if (!prev.has(m)) { prev.set(m, n); q.push(m); }
+      }
+    };
+    for (const id of this.energized) {
+      if (String(id).includes(':')) continue;
+      const x = this.parts.find((q) => q.part.id === id); if (!x) continue;
+      const pn = this.pinNet.get(id) || [];
+      const n = THREE_PH.has(simType(x.part)) || simType(x.part) === 'motor6' ? 3 : Math.min(2, x.sym.pins.length);
+      for (let i = 0; i < n; i++) walk(pn[i]);
+    }
+    this.flowKey = key; this.flowSet = flow;
+    return flow;
+  }
+
   // ------------------------------------------------ Fehlersuche
   /** Mögliche Fehler im Plan: [{part, kind, text}] */
   faultCandidates() {
@@ -419,6 +453,22 @@ export class Simulator {
       c.beginPath(); c.moveTo(w.pts[0], w.pts[1]);
       for (let i = 2; i < w.pts.length; i += 2) c.lineTo(w.pts[i], w.pts[i + 1]);
       c.stroke();
+    }
+    // Stromfluss: laufende Striche auf den Leitungen, die einen eingeschalteten Verbraucher speisen
+    if (this.showFlow !== false) {
+      const flow = this.flowNets();
+      const dash = Math.max(1.2, 5 / scale);
+      c.save();
+      c.setLineDash([dash, dash * 1.6]);
+      c.lineDashOffset = -((performance.now() / 60) % (dash * 2.6));
+      c.strokeStyle = '#ffffff'; c.globalAlpha = 0.9; c.lineWidth = lw * 0.45;
+      for (const w of sh.wires) {
+        if (!flow.has(wn.get(w.id))) continue;
+        c.beginPath(); c.moveTo(w.pts[0], w.pts[1]);
+        for (let i = 2; i < w.pts.length; i += 2) c.lineTo(w.pts[i], w.pts[i + 1]);
+        c.stroke();
+      }
+      c.restore();
     }
     c.globalAlpha = 1;
     // Bauteile
