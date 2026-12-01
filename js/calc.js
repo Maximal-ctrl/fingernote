@@ -119,6 +119,27 @@ const TABS = {
       } };
     },
   },
+  pruef: {
+    name: 'Prüfung 0100-600',
+    build() {
+      const [ch, rCh] = sel('Schutzorgan', [['5', 'LS Charakteristik B (5 · I_n)'], ['10', 'LS Charakteristik C (10 · I_n)'], ['20', 'LS Charakteristik D (20 · I_n)']], '5');
+      const [In, rIn] = inp('Nennstrom I_n', 16, 'A'), [Zs, rZs] = inp('Schleifenimpedanz Z_s gemessen', 0.85, 'Ω');
+      const [Ri, rRi] = inp('Isolationswiderstand R_iso', 250, 'MΩ', 'Prüfspannung 500 V DC · Grenzwert 1 MΩ'), [tA, rtA] = inp('RCD-Auslösezeit bei I_Δn', 22, 'ms'), [Ub, rUb] = inp('Berührungsspannung U_B', 2.1, 'V');
+      return { fields: [rCh, rIn, rZs, rRi, rtA, rUb], hint: 'Abschaltbedingung TN-System: Z_s · I_a ≤ U_0 (U_0 = 230 V, 0,4 s) · Messwert mit Faktor 2/3 wegen Leitererwärmung', calc() {
+        const k = +ch.value, i = num(In), z = num(Zs), ri = num(Ri), t = num(tA), ub = num(Ub);
+        const out = [];
+        if (i > 0) {
+          const ia = k * i, zmax = 230 / ia, zm = (2 / 3) * zmax;
+          out.push(['Abschaltstrom I_a', `${nf(ia, 0)} A`], ['Z_s,max (rechnerisch)', `${nf(zmax, 2)} Ω`], ['Z_s,max für Messwert (2/3)', `${nf(zm, 2)} Ω`]);
+          if (z > 0) out.push(['Z_s gemessen', `${nf(z, 2)} Ω ${z <= zm ? '✓' : '✗ Abschaltung nicht sicher'}`], ['Kurzschlussstrom I_k', `${nf(230 / z, 0)} A`]);
+        }
+        if (Number.isFinite(ri)) out.push(['Isolationswiderstand', `${nf(ri, 1)} MΩ ${ri >= 1 ? '✓ (≥ 1 MΩ)' : '✗ (< 1 MΩ)'}`]);
+        if (Number.isFinite(t)) out.push(['RCD-Auslösezeit', `${nf(t, 0)} ms ${t <= 300 ? '✓ (≤ 300 ms)' : '✗ (> 300 ms)'}`]);
+        if (Number.isFinite(ub)) out.push(['Berührungsspannung', `${nf(ub, 1)} V ${ub <= 50 ? '✓ (≤ 50 V)' : '✗ (> 50 V)'}`]);
+        return out.length ? out : null;
+      } };
+    },
+  },
   comp: {
     name: 'Kompensation',
     build() {

@@ -19,7 +19,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   Grün, Blau, Dunkel
 - **Elektro-Rechner** (im Buch und im Plan unter ⋯): Ohmsches Gesetz & Leistung, Drehstrom/Motor (Ströme, P/Q/S,
   Motorschutz-Einstellung), Spannungsfall mit nötigem Querschnitt, Strombelastbarkeit nach DIN VDE 0298-4 mit
-  Temperatur- und Häufungsfaktor (I_b ≤ I_n ≤ I_z), Widerstände Reihe/Parallel, Blindleistungskompensation –
+  Temperatur- und Häufungsfaktor (I_b ≤ I_n ≤ I_z), Widerstände Reihe/Parallel, Blindleistungskompensation,
+  **Prüfung nach DIN VDE 0100-600** (Schleifenimpedanz mit 2/3-Regel, R_iso, RCD-Auslösezeit, Berührungsspannung) –
   Ergebnis mit einem Tipp ins Notizbuch
 - **Haftnotizen** (⋯ → Haftnotiz): farbige Zettel mit Text – ideal auf der Leinwand zum Sammeln und Sortieren
 - **Tabelle einfügen** (⋯ → Tabelle einfügen): Zeilen, Spalten, Zellengröße – als Linien genau auf dem Karo
