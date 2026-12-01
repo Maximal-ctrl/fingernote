@@ -65,6 +65,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   Stromlaufplans bekommt das passende Gerät (Schütz, Hilfsschütz, LS, FI, Motorschutz, LOGO!/S7, Netzteil, Klemmen …),
   sortiert auf Hutschienen (Einspeisung/Schutz → Steuerung → Klemmen); Taster, Not-Halt und Leuchtmelder kommen auf
   die Tür; leere Platten bekommen automatisch Kabelkanäle und Hutschienen
+- **Simulation im 3D-Schaltschrank** (Stromlaufplan verknüpft → 3D → „Simulation ▶“): Taster, Not-Halt und Schalter
+  an der Tür antippen, Leuchtmelder leuchten in ihrer Farbe, angezogene Schütze/Relais zeigen eine grüne Anzeige
 - **Bauteile direkt in 3D setzen**: im Schaltschrank auf Montageplatte, Tür und alle Wände (innen/außen),
   in der Anlage auf den Hallenboden – antippen zum Drehen, Ändern oder Löschen
 - **FUP-Sprache erweitert**: NAND, NOR, Merker setzen/lesen, Kommentare, Rückwärts- und Vor-/Rückwärtszähler,

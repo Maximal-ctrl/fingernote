@@ -1368,6 +1368,7 @@ export class SchematicEditor {
     const findPart = (id) => { for (let i = 0; i < this.pages.length; i++) { const p = this.pages[i].sch.parts.find((q) => q.id === id); if (p) return [i, p]; } return [-1, null]; };
     window.fingernoteCab = await openCabinet3D(this.sheets()[pi], this.nb.cabScale || 5, {
       title: `${this.nb.name} – 3D`, wiring: this.cabWiring(pi), sheets: this.sheets(), box: this.cabBox(), face: this.sh.meta.mount || 'plate', ...extra,
+      makeSim: this.linkSheets ? async () => { const { Simulator } = await import('./sim.js'); return new Simulator(this.linkSheets, analyze(this.linkSheets)); } : null,
       onPlace: (type, face, sx, sy, u, v) => {
         this.placeType = type; this.placeRot = 0; this.placeMir = false;
         if (face === 'plate') { this.idx = pi; this.placeAt(snap(sx, 0.5), snap(sy, 0.5)); }

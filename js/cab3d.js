@@ -82,6 +82,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const bendLab = el('span', { class: 'c3d-lab' }, '10 × d');
   const doorAng = el('input', { type: 'range', min: '0', max: '115', step: '1', value: '0', class: 'c3d-range' });
   const placeBtn = btn('＋ Gerät setzen', () => togglePalette());
+  const simBtn = meta.makeSim ? btn('Simulation ▶', () => toggleSim()) : null;
   const palette = el('div', { class: 'p3d-pal glass', hidden: true });
   const doorWrap = el('label', { class: 'c3d-slider', hidden: true }, el('span', { class: 'c3d-lab' }, 'Öffnung'), doorAng);
   const doorSeg = el('div', { class: 'c3d-seg' }, el('span', { class: 'c3d-lab' }, 'Tür'), ...[['none', 'aus'], ['closed', 'zu'], ['open', 'offen']].map(([v, l]) => {
@@ -99,7 +100,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     toggleBtn('Gehäuse', true, (v) => { housing.visible = v; outside.visible = v; }),
     el('span', { class: 'c3d-sep' }),
     el('label', { class: 'c3d-slider' }, el('span', { class: 'c3d-lab' }, 'Biegeradius'), bend, bendLab), doorWrap,
-    placeBtn, btn('Schließen', () => close())), stage, palette, card,
+    simBtn, placeBtn, btn('Schließen', () => close())), stage, palette, card,
   el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · zwei Finger ziehen = verschieben · Leitung oder Gerät antippen = Infos'));
   document.body.append(root);
   requestAnimationFrame(() => root.classList.add('show'));
@@ -661,6 +662,55 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   bend.addEventListener('input', () => { bendLab.textContent = `${bend.value} × d`; buildWires(); });
   buildWires();
 
+  // ------------------------------------------------ Simulation (verknüpfter Stromlaufplan)
+  let sim = null, simTimer = 0, simLast = 0;
+  const LAMP_RGB = (v) => (/rot|\brd\b|red/i.test(v) ? 0xef4444 : /grün|gruen|\bgn\b|green/i.test(v) ? 0x22c55e : /blau|\bbu\b|blue/i.test(v) ? 0x3b82f6 : /weiß|weiss|\bwh\b|white/i.test(v) ? 0xf1f5f9 : 0xffd60a);
+  function simParts(ref) { return sim ? sim.parts.filter((x) => (x.part.ref || '').trim() === (ref || '').trim()) : []; }
+  function overlay(g, key, make) { if (!g.userData[key]) { g.userData[key] = make(); g.add(g.userData[key]); } return g.userData[key]; }
+  function simVisuals() {
+    for (const g of pickables) {
+      const p = g.userData.part, sym = g.userData.sym;
+      if (!p || !p.ref) continue;
+      const fam = familyOf(p, sym);
+      const on = sim ? sim.loadOn(p.ref) : null;
+      const box0 = partBox(p), w = R(box0.x1 - box0.x0), h = R(box0.y1 - box0.y0);
+      if (fam === 'dlamp' || fam === 'tower') {
+        const sp = simParts(p.ref).find((x) => x.part.val);
+        const col = LAMP_RGB(`${p.val || ''} ${sp ? sp.part.val : ''}`);
+        const glow = overlay(g, 'glow', () => { const m = new THREE.Mesh(new THREE.SphereGeometry(Math.min(w, h) * (fam === 'tower' ? 0.6 : 0.34), 20, 14), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.75 })); m.position.z = fam === 'tower' ? 60 : 26; return m; });
+        glow.visible = !!on;
+      } else if (on !== null && ['contactor', 'din', 'box'].includes(fam)) {
+        // Schaltstellungsanzeige: grün = Spule angezogen
+        const ind = overlay(g, 'ind', () => { const m = new THREE.Mesh(new THREE.BoxGeometry(Math.max(8, w * 0.7), 9, 3), new THREE.MeshBasicMaterial({ color: 0x22c55e })); m.position.set(0, h * 0.3, depthOf(p.type) + 2); return m; });
+        ind.visible = !!on;
+      }
+      if (fam === 'dbtn' || fam === 'estop') {
+        const act = simParts(p.ref).some((x) => sim && sim.actuated(x.part));
+        g.position.z = g.userData.z0 ?? (g.userData.z0 = g.position.z);
+        if (act) g.position.z = g.userData.z0 - 3;
+      }
+    }
+  }
+  async function toggleSim() {
+    if (sim) {
+      clearInterval(simTimer); sim = null; simVisuals();
+      simBtn.textContent = 'Simulation ▶'; simBtn.classList.remove('on'); info.textContent = '';
+      return;
+    }
+    sim = await meta.makeSim();
+    if (!sim) return;
+    simBtn.textContent = 'Simulation ■'; simBtn.classList.add('on');
+    simLast = performance.now();
+    simTimer = setInterval(() => {
+      const now = performance.now(); sim.step(Math.min(0.5, (now - simLast) / 1000)); simLast = now;
+      simVisuals();
+      const on = sim.summary();
+      info.textContent = on.length ? `Ein: ${on.join(', ')}` : 'Simulation: Taster an der Tür antippen';
+    }, 100);
+    setDoorMode('closed'); view('front');
+    showCard('<b>Simulation läuft</b><span>Taster, Not-Halt und Schalter an der Tür antippen. Leuchtmelder leuchten, Schütze zeigen grün, wenn sie angezogen haben.</span>');
+  }
+
   // ------------------------------------------------ Antippen: Infos
   const ray = new THREE.Raycaster();
   let hl = null;
@@ -676,6 +726,15 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     let o = hits[0].object;
     while (o && !o.userData.kind) o = o.parent;
     if (!o) { card.hidden = true; return; }
+    if (sim && o.userData.kind === 'device' && o.userData.part && o.userData.part.ref) {
+      const ctl = simParts(o.userData.part.ref).filter((x) => sim.operable(x.part));
+      if (ctl.length) {
+        for (const x of ctl) { sim.press(x.part); setTimeout(() => { if (sim) sim.release(x.part); }, 400); }
+        simVisuals();
+        showCard(`<b>${o.userData.part.ref} betätigt</b><span>${ctl.map((x) => x.sym.name).join(', ')}</span>`);
+        return;
+      }
+    }
     const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
     if (o.userData.kind === 'wire') {
       const w = o.userData.w;
@@ -769,6 +828,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     camera.updateProjectionMatrix();
   };
   let anim = true;
+  const stopSim = () => { if (sim) { clearInterval(simTimer); sim = null; } };
   const loop = () => { if (!anim) return; controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); };
   window.addEventListener('resize', resize);
   const onKey = (e) => { if (e.key === 'Escape') close(); };
@@ -783,6 +843,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   if (hasDoorParts) setTimeout(() => showCard('<b>Tür mit Bauteilen</b><span>Oben „Tür: zu / offen“ umschalten – bei „offen“ stellt der Regler den Öffnungswinkel ein.</span>'), 400);
 
   function close() {
+    stopSim();
     anim = false;
     window.removeEventListener('resize', resize);
     document.removeEventListener('keydown', onKey);
@@ -797,5 +858,5 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     root.classList.remove('show');
     setTimeout(() => root.remove(), 180);
   }
-  return { close, scene, stats: () => ({ devices: devices.length, wires: wireCount, ducts: ducts.length, outside: outside.children.length, door: door.children.length }) };
+  return { close, scene, toggleSim, sim: () => sim, pressRef: (ref) => { for (const x of simParts(ref).filter((q) => sim.operable(q.part))) { sim.press(x.part); setTimeout(() => sim && sim.release(x.part), 400); } }, stats: () => ({ devices: devices.length, wires: wireCount, ducts: ducts.length, outside: outside.children.length, door: door.children.length }) };
 }
