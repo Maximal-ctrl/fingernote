@@ -1237,10 +1237,12 @@ export class SchematicEditor {
       const e = refs.get(r) || { types: new Set(), n: 0, terms: [] };
       const st = sym.sim || p.type;
       e.types.add(st); e.n++;
-      if (st === 'terminal') e.terms.push(p.val || String(e.terms.length + 1));
+      if (st === 'terminal') e.terms.push({ v: p.val || String(e.terms.length + 1), id: p.id });
       refs.set(r, e);
     }
     const have = new Set(this.pages.flatMap((pg) => pg.sch.parts.map((p) => (p.ref || '').trim())).filter(Boolean));
+    const termNets = new Map();
+    try { for (const n of analyze(this.linkSheets).nets) for (const q of n.pins) if (q.part.type === 'terminal') termNets.set(q.part.id, [...(termNets.get(q.part.id) || []), n.name]); } catch (err) { console.error(err); }
     const T = (e, ...l) => l.some((t) => e.types.has(t));
     const pick = (r, e) => {
       if (T(e, 'logo_24', 'logo_230')) return ['cab_logo', 'plate', 'A'];
@@ -1280,10 +1282,21 @@ export class SchematicEditor {
       if (have.has(r)) continue;
       const m = pick(r, e);
       if (!m) { field.push(r); continue; }
-      const n = m[0] === 'cab_term' ? Math.min(60, e.terms.length) : 1;
-      for (let i = 0; i < n; i++) todo.push({ ref: r, type: m[0], face: m[1], ord: ORDER.indexOf(m[2]) * 1000 + (m[0] === 'cab_main' ? -500 : 0), val: m[0] === 'cab_term' ? e.terms[i] : '' });
+      const ord = ORDER.indexOf(m[2]) * 1000 + (m[0] === 'cab_main' ? -500 : 0);
+      if (m[0] === 'cab_term') {
+        // Klemmleiste: Endhalter · Klemmen (PE grün-gelb, N blau) · Abschlussplatte · Endhalter
+        todo.push({ ref: '', type: 'cab_holder', face: 'plate', ord, val: '' });
+        for (const t of e.terms.slice(0, 60)) {
+          const nets = termNets.get(t.id) || [];
+          const type = nets.includes('PE') ? 'cab_term_pe' : nets.includes('N') ? 'cab_term_n' : 'cab_term';
+          todo.push({ ref: r, type, face: 'plate', ord, val: t.v });
+        }
+        todo.push({ ref: '', type: 'cab_term_end', face: 'plate', ord, val: '' }, { ref: '', type: 'cab_holder', face: 'plate', ord, val: '' });
+        continue;
+      }
+      todo.push({ ref: r, type: m[0], face: m[1], ord, val: '' });
     }
-    todo.sort((a, b) => a.ord - b.ord || a.ref.localeCompare(b.ref, 'de', { numeric: true }));
+    todo.sort((a, b) => a.ord - b.ord || (a.ref && b.ref ? a.ref.localeCompare(b.ref, 'de', { numeric: true }) : 0));
     if (!todo.length) { toast(field.length ? `Alles bestückt · Feldgeräte (außerhalb des Schranks): ${field.slice(0, 8).join(', ')}` : 'Alle Geräte des Stromlaufplans sind schon im Schrank.', { ms: 4500 }); return; }
     const plateIdx = this.faceIndex('plate');
     if (plateIdx >= 0 && plateIdx !== this.idx) this.goSheet(plateIdx);
@@ -1310,7 +1323,7 @@ export class SchematicEditor {
     }));
     let ri = 0, lastGroup = null;
     const doorList = [];
-    const groupOf = (t) => (/cab_(main|mpcb|contactor|rcd|mcb|ovl|spd|term_fuse|meter)/.test(t) ? 0 : t === 'cab_term' ? 2 : 1);
+    const groupOf = (t) => (/cab_(main|mpcb|contactor|rcd|mcb|ovl|spd|term_fuse|meter)/.test(t) ? 0 : /^cab_(term|holder)/.test(t) ? 2 : 1);
     const free = new Map([...cursor].map(([id, x]) => [id, x]));
     for (const d of todo) {
       if (d.face !== 'plate') { doorList.push(d); continue; }
@@ -1324,10 +1337,10 @@ export class SchematicEditor {
         const part = { id: uid(), type: d.type, x: 0, y: r.pts[1], rot: 0, mir: false, ref: d.ref, val: d.val, note: '', k };
         const b = partBox(part), w = b.x1 - b.x0;
         const cx = cursor.get(r.id);
-        if (cx + w <= x1 + 0.01) { part.x = cx - b.x0; cursor.set(r.id, cx + w + (d.type === 'cab_term' ? 0 : 0.5 * k)); plateSh.parts.push(part); ok = true; placed++; break; }
+        if (cx + w <= x1 + 0.01) { part.x = cx - b.x0; cursor.set(r.id, cx + w + (/^cab_(term|holder)/.test(d.type) ? 0 : 0.5 * k)); plateSh.parts.push(part); ok = true; if (d.ref) placed++; break; }
         ri++;
       }
-      if (!ok) left.push(d.ref);
+      if (!ok && d.ref) left.push(d.ref);
     }
     // --- Tür (außen): Befehls- und Meldegeräte in Reihen
     if (doorList.length) {

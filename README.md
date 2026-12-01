@@ -73,7 +73,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
 - **Automatisch bestücken** (Aufbauplan → Mehr → „Geräte aus Stromlaufplan bestücken“): jedes BMK des verknüpften
   Stromlaufplans bekommt das passende Gerät (Schütz, Hilfsschütz, LS, FI, Motorschutz, LOGO!/S7, Netzteil, Klemmen …),
   sortiert auf Hutschienen (Einspeisung/Schutz → Steuerung → Klemmen); Taster, Not-Halt und Leuchtmelder kommen auf
-  die Tür; leere Platten bekommen automatisch Kabelkanäle und Hutschienen
+  die Tür; leere Platten bekommen automatisch Kabelkanäle und Hutschienen; Klemmleisten mit Endhaltern und
+  Abschlussplatte, PE-Klemmen grün-gelb und N-Klemmen blau (aus dem Potential im Stromlaufplan)
 - **Simulation im 3D-Schaltschrank** (Stromlaufplan verknüpft → 3D → „Simulation ▶“): Taster, Not-Halt und Schalter
   an der Tür antippen, Leuchtmelder leuchten in ihrer Farbe, angezogene Schütze/Relais zeigen eine grüne Anzeige
 - **Bohrplan & Bohrliste** für Tür und Wände (Mehr → Bohrplan einblenden): Mittelpunkte, Bohrungen (Ø 22,3 für
