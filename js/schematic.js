@@ -1146,6 +1146,134 @@ export class SchematicEditor {
     if (W) toast(`${W.wires.length} Leitungen verlegt${W.missing.length ? ` · nicht im Schrank: ${W.missing.slice(0, 6).join(', ')}${W.missing.length > 6 ? ' …' : ''}` : ''}`, { ms: 5000 });
   }
 
+  /** Fehlende Geräte aus dem verknüpften Stromlaufplan auf Hutschienen (Platte) und Tür setzen. */
+  async autoEquip() {
+    if (this.kind !== 'cabinet') return;
+    if (!this.linkSheets) { await this.linkDialog(); if (!this.linkSheets) return; }
+    const k = this.cabK;
+    // BMK → Typen aus dem Stromlaufplan
+    const refs = new Map();
+    for (const sh of this.linkSheets) for (const p of sh.parts) {
+      const r = (p.ref || '').trim(); if (!r) continue;
+      const sym = getSym(p.type); if (!sym || sym.kind === 'net') continue;
+      const e = refs.get(r) || { types: new Set(), n: 0, terms: [] };
+      const st = sym.sim || p.type;
+      e.types.add(st); e.n++;
+      if (st === 'terminal') e.terms.push(p.val || String(e.terms.length + 1));
+      refs.set(r, e);
+    }
+    const have = new Set(this.pages.flatMap((pg) => pg.sch.parts.map((p) => (p.ref || '').trim())).filter(Boolean));
+    const T = (e, ...l) => l.some((t) => e.types.has(t));
+    const pick = (r, e) => {
+      if (T(e, 'logo_24', 'logo_230')) return ['cab_logo', 'plate', 'A'];
+      if (T(e, 'logo_dm8', 'logo_am2')) return ['cab_logo_dm', 'plate', 'A'];
+      if (T(e, 's7_1214')) return ['cab_1214', 'plate', 'A'];
+      if (T(e, 's7_1212')) return ['cab_1212', 'plate', 'A'];
+      if (T(e, 's7_sm1221', 's7_sm1222', 's7_sm1231', 's7_sm1232')) return ['cab_sm1200', 'plate', 'A'];
+      if (T(e, 's7_1511')) return ['cab_1511', 'plate', 'A'];
+      if (T(e, 's7_di16', 's7_dq16', 's7_ai8')) return ['cab_sm1500', 'plate', 'A'];
+      if (T(e, 's7_et200')) return ['cab_et200', 'plate', 'A'];
+      if (T(e, 'sitop')) return ['cab_psu', 'plate', 'T'];
+      if (T(e, 'mpcb')) return ['cab_mpcb', 'plate', 'Q'];
+      if (T(e, 'coil', 'coil_on', 'coil_off')) return T(e, 'main', 'main3') ? ['cab_contactor', 'plate', 'Q'] : ['cab_aux', 'plate', 'K'];
+      if (T(e, 'main', 'main3')) return ['cab_main', 'plate', 'Q'];
+      if (T(e, 'impulse')) return ['cab_impulse', 'plate', 'K'];
+      if (T(e, 'staircase')) return ['cab_stair', 'plate', 'K'];
+      if (T(e, 'rcd')) return ['cab_rcd4', 'plate', 'F'];
+      if (T(e, 'breaker')) return ['cab_mcb1', 'plate', 'F'];
+      if (T(e, 'overload')) return ['cab_ovl', 'plate', 'F'];
+      if (T(e, 'surge')) return ['cab_spd', 'plate', 'F'];
+      if (T(e, 'fuse')) return ['cab_term_fuse', 'plate', 'F'];
+      if (T(e, 'meter')) return ['cab_meter', 'plate', 'P'];
+      if (T(e, 'transformer')) return ['cab_bell', 'plate', 'T'];
+      if (T(e, 'terminal')) return ['cab_term', 'plate', 'X'];
+      if (T(e, 'estop')) return ['cab_door_estop', 'door-out', 'S'];
+      if (T(e, 'pb_nc')) return ['cab_door_btn_red', 'door-out', 'S'];
+      if (T(e, 'pb_no')) return ['cab_door_btn', 'door-out', 'S'];
+      if (T(e, 'switch')) return ['cab_door_sel', 'door-out', 'S'];
+      if (T(e, 'lamp', 'led')) return ['cab_door_lamp', 'door-out', 'P'];
+      if (T(e, 'buzzer')) return ['cab_door_buzzer', 'door-out', 'P'];
+      if (T(e, 'signal3')) return ['cab_door_tower', 'door-out', 'P'];
+      return null;
+    };
+    const ORDER = ['Q', 'F', 'K', 'A', 'T', 'P', 'X', 'S'];
+    const todo = [], field = [];
+    for (const [r, e] of refs) {
+      if (have.has(r)) continue;
+      const m = pick(r, e);
+      if (!m) { field.push(r); continue; }
+      const n = m[0] === 'cab_term' ? Math.min(60, e.terms.length) : 1;
+      for (let i = 0; i < n; i++) todo.push({ ref: r, type: m[0], face: m[1], ord: ORDER.indexOf(m[2]) * 1000 + (m[0] === 'cab_main' ? -500 : 0), val: m[0] === 'cab_term' ? e.terms[i] : '' });
+    }
+    todo.sort((a, b) => a.ord - b.ord || a.ref.localeCompare(b.ref, 'de', { numeric: true }));
+    if (!todo.length) { toast(field.length ? `Alles bestückt · Feldgeräte (außerhalb des Schranks): ${field.slice(0, 8).join(', ')}` : 'Alle Geräte des Stromlaufplans sind schon im Schrank.', { ms: 4500 }); return; }
+    const plateIdx = this.faceIndex('plate');
+    if (plateIdx >= 0 && plateIdx !== this.idx) this.goSheet(plateIdx);
+    const before = this.snap();
+    let placed = 0; const left = [];
+    // --- Montageplatte: Hutschienen von oben nach unten füllen
+    const plateSh = plateIdx >= 0 ? this.pages[plateIdx].sch : this.sh;
+    const plate = (plateSh.walls || []).find((w) => w.kind === 'plate');
+    let rails = (plateSh.walls || []).filter((w) => w.kind === 'rail' && Math.abs(w.pts[1] - w.pts[3]) < 0.01).sort((a, b) => a.pts[1] - b.pts[1]);
+    if (!rails.length && plate) {
+      // Platte ohne Schienen: Kanäle und Hutschienen im üblichen Raster anlegen
+      const [px0, py0, px1, py1] = [Math.min(plate.pts[0], plate.pts[2]), Math.min(plate.pts[1], plate.pts[3]), Math.max(plate.pts[0], plate.pts[2]), Math.max(plate.pts[1], plate.pts[3])];
+      const m = 15 * k, step = 160 * k;
+      for (let y = py0 + 30 * k; y + 60 * k < py1; y += step) {
+        plateSh.walls.push({ id: uid(), kind: 'duct', pts: [px0 + m, y, px1 - m, y], t: 60 * k, k, label: 'Kabelkanal 60' });
+        if (y + 85 * k < py1 - 30 * k) plateSh.walls.push({ id: uid(), kind: 'rail', pts: [px0 + m, y + 85 * k, px1 - m, y + 85 * k], t: 35 * k, k, label: 'TS35' });
+      }
+      rails = plateSh.walls.filter((w) => w.kind === 'rail').sort((a, b) => a.pts[1] - b.pts[1]);
+    }
+    const cursor = new Map(rails.map((r) => {
+      const x0 = Math.min(r.pts[0], r.pts[2]);
+      const used = plateSh.parts.filter((p) => getSym(p.type)?.kind === 'cab' && Math.abs(p.y - r.pts[1]) < 0.01).map(partBox);
+      return [r.id, Math.max(x0 + 2 * k, ...used.map((b) => b.x1 + 0.5 * k))];
+    }));
+    let ri = 0, lastGroup = null;
+    const doorList = [];
+    const groupOf = (t) => (/cab_(main|mpcb|contactor|rcd|mcb|ovl|spd|term_fuse|meter)/.test(t) ? 0 : t === 'cab_term' ? 2 : 1);
+    const free = new Map([...cursor].map(([id, x]) => [id, x]));
+    for (const d of todo) {
+      if (d.face !== 'plate') { doorList.push(d); continue; }
+      // neue Gerätegruppe (Einspeisung/Schutz → Steuerung → Klemmen) auf die nächste Schiene, wenn Platz ist
+      const g = groupOf(d.type);
+      if (lastGroup != null && g !== lastGroup && ri < rails.length - 1 && cursor.get(rails[ri].id) > free.get(rails[ri].id) + 0.01) ri++;
+      lastGroup = g;
+      let ok = false;
+      while (ri < rails.length) {
+        const r = rails[ri], x1 = Math.max(r.pts[0], r.pts[2]);
+        const part = { id: uid(), type: d.type, x: 0, y: r.pts[1], rot: 0, mir: false, ref: d.ref, val: d.val, note: '', k };
+        const b = partBox(part), w = b.x1 - b.x0;
+        const cx = cursor.get(r.id);
+        if (cx + w <= x1 + 0.01) { part.x = cx - b.x0; cursor.set(r.id, cx + w + (d.type === 'cab_term' ? 0 : 0.5 * k)); plateSh.parts.push(part); ok = true; placed++; break; }
+        ri++;
+      }
+      if (!ok) left.push(d.ref);
+    }
+    // --- Tür (außen): Befehls- und Meldegeräte in Reihen
+    if (doorList.length) {
+      let di = this.faceIndex('door-out');
+      if (di < 0) { const cur = this.idx; this.goFace('door-out'); di = this.faceIndex('door-out'); this.goSheet(cur); }
+      const dsh = this.pages[di].sch;
+      const fw = (dsh.walls || []).find((w) => w.kind === 'plate');
+      if (fw) {
+        const [fx0, fy0, fx1] = [Math.min(fw.pts[0], fw.pts[2]), Math.min(fw.pts[1], fw.pts[3]), Math.max(fw.pts[0], fw.pts[2])];
+        const gap = 50 * k;
+        let x = fx0 + 60 * k, y = fy0 + 120 * k + dsh.parts.length * 0;
+        for (const d of doorList) {
+          if (x > fx1 - 50 * k) { x = fx0 + 60 * k; y += 75 * k; }
+          dsh.parts.push({ id: uid(), type: d.type, x, y, rot: 0, mir: false, ref: d.ref, val: '', note: '', k, mount: 'door-out' });
+          x += gap + (d.type === 'cab_door_estop' ? 20 * k : 0); placed++;
+        }
+      } else left.push(...doorList.map((d) => d.ref));
+    }
+    this.A = null; this.cabWFor = null;
+    this.commit(before);
+    this.draw();
+    toast(`${placed} Geräte bestückt${left.length ? ` · kein Platz mehr für: ${[...new Set(left)].slice(0, 6).join(', ')} (Schiene hinzufügen)` : ''}${field.length ? ` · Feldgeräte: ${field.slice(0, 6).join(', ')}` : ''}`, { ms: 6000 });
+  }
+
   async plantLink(key, mode, title, hint) {
     const items = (await store.listItems()).filter((i) => i.kind === 'notebook' && !i.deleted && i.mode === mode);
     if (!items.length) { toast(mode === 'cabinet' ? 'Lege zuerst einen Schaltschrank-Aufbauplan an.' : 'Lege zuerst einen Stromlaufplan an.', { ms: 4000 }); return; }
@@ -2424,6 +2552,7 @@ export class SchematicEditor {
       ...(cab ? [
         { title: 'Schaltschrank' },
         { label: this.linkName ? `Verknüpft: ${this.linkName}` : 'Stromlaufplan verknüpfen …', icon: 'circuit', run: () => this.linkDialog() },
+        { label: 'Geräte aus Stromlaufplan bestücken', icon: 'wand', run: () => this.autoEquip() },
         { label: this.nb.cabWires === false ? 'Leitungen einblenden' : 'Leitungen ausblenden', icon: 'wire', run: () => { this.nb.cabWires = this.nb.cabWires === false; this.saveSoon(); this.draw(); } },
         { label: this.nb.cabMono ? 'Leitungen in Aderfarben' : 'Leitungen einfarbig rot', icon: 'wire', run: () => { this.nb.cabMono = !this.nb.cabMono; this.saveSoon(); this.draw(); } },
         { label: this.nb.cabList === false ? 'Geräteliste einblenden' : 'Geräteliste ausblenden', icon: 'list', run: () => { this.nb.cabList = this.nb.cabList === false; this.saveSoon(); this.draw(); } },
