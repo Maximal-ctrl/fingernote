@@ -300,6 +300,16 @@ export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steueru
     }
     function delBlock(id) { push(); fup.blocks = fup.blocks.filter((b) => b.id !== id); fup.links = fup.links.filter((l) => l.from !== id && l.to !== id); sel = null; changed(); }
 
+    /** Leitungsweg: vorwärts als Z-Form; rückwärts (Rückführung) über eine eigene Bahn unterhalb der Bausteine */
+    function linkPath(l, a, z) {
+      const [ax, ay] = outPort(a), [zx, zy] = inPort(z, l.port);
+      if (zx >= ax + 24) { const mx = Math.max(ax + 20, (ax + zx) / 2); return [ax, ay, mx, ay, mx, zy, zx, zy]; }
+      const lane = fup.links.filter((q) => { const qa = fup.blocks.find((b) => b.id === q.from), qz = fup.blocks.find((b) => b.id === q.to); return qa && qz && inPort(qz, q.port)[0] < outPort(qa)[0] + 24; }).indexOf(l);
+      const off = 12 + (lane % 6) * 7;
+      const yb = Math.max(a.y + blockH(a), z.y + blockH(z)) + 10 + (lane % 6) * 7;
+      return [ax, ay, ax + off, ay, ax + off, yb, zx - off, yb, zx - off, zy, zx, zy];
+    }
+
     // ------------------------------------------------ Zeichnen
     function resize() {
       const r = stage.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
@@ -320,11 +330,10 @@ export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steueru
       for (const l of fup.links) {
         const a = fup.blocks.find((b) => b.id === l.from), z = fup.blocks.find((b) => b.id === l.to);
         if (!a || !z) continue;
-        const [ax, ay] = outPort(a), [zx, zy] = inPort(z, l.port);
-        const mx = Math.max(ax + 20, (ax + zx) / 2);
+        const pts = linkPath(l, a, z);
         ctx.strokeStyle = sel && sel.kind === 'link' && sel.id === l.id ? '#6a5cff' : on(a.id) ? '#16a34a' : '#3d424d';
         ctx.lineWidth = on(a.id) ? 3 : 2;
-        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(mx, ay); ctx.lineTo(mx, zy); ctx.lineTo(zx, zy); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]); ctx.stroke();
       }
       if (drag && drag.kind === 'wire') {
         ctx.strokeStyle = '#6a5cff'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
@@ -408,9 +417,9 @@ export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steueru
       // Verbindung antippen
       for (const l of fup.links) {
         const a = fup.blocks.find((q) => q.id === l.from), z = fup.blocks.find((q) => q.id === l.to); if (!a || !z) continue;
-        const [ax, ay] = outPort(a), [zx, zy] = inPort(z, l.port), mx = Math.max(ax + 20, (ax + zx) / 2);
+        const pts = linkPath(l, a, z);
         const near = (x0, y0, x1, y1) => { const L = Math.hypot(x1 - x0, y1 - y0) || 1; const t = Math.max(0, Math.min(1, ((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / (L * L))); return Math.hypot(x - x0 - t * (x1 - x0), y - y0 - t * (y1 - y0)) < 8; };
-        if (near(ax, ay, mx, ay) || near(mx, ay, mx, zy) || near(mx, zy, zx, zy)) { sel = { kind: 'link', id: l.id }; changed(); return; }
+        for (let i = 0; i + 3 < pts.length; i += 2) if (near(pts[i], pts[i + 1], pts[i + 2], pts[i + 3])) { sel = { kind: 'link', id: l.id }; changed(); return; }
       }
       sel = null; changed();
       drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
