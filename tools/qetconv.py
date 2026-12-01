@@ -172,11 +172,55 @@ def convert(fp, rel):
         elif lt == 'master' and ki.get('type') == 'coil':
             kind = 'coil'
     nm = best(names, os.path.splitext(os.path.basename(fp))[0].replace('_', ' '))
+    # Simulationsrolle aus dem Namen und der Anschlusszahl (nur eindeutige Fälle)
+    txt = ' | '.join([names.get('de', ''), names.get('en', ''), names.get('fr', '')]).lower() or rel.lower()
+    sim = None
+    np_ = len(pp)
+    has = lambda rx: re.search(rx, txt) is not None
+    nc_word = r'öffner|oeffner|\bnc\b|normally.?closed|break.?contact|\bouverture'
+    no_word = r'schlie(ss|ß)er|\bno\b|normally.?open|make.?contact|\bfermeture'
+    electric = rel.replace(os.sep, '/').startswith('10_electric/')
+    if not electric:
+        pass
+    elif np_ == 2 and kind is None:
+        dename = names.get('de', '').lower()
+        if (re.match(r'(melde|signal|blink|rundum)?(leuchte|lampe|leuchtmelder|licht)', dename) or (has(r'meldeleuchte|leuchtmelder|\blampe\b|leuchte\b|\blamp\b|signal.?light|voyant|pilot.?light') and not has(r'taster|button'))) and not has(r'fassung|socket|douille'):
+            sim = 'lamp'
+        elif (has(r'not.?(halt|aus)|emergency.?stop|arr[eê]t.?d.?urgence') and not (has(no_word) and not has(nc_word))) or (has(r'pilz') and has(nc_word)):
+            sim, kind = 'estop', 'nc'
+        elif has(r'taster|push.?button|bouton.?poussoir|poussoir|fu(ß|ss)schalter|foot.?switch|pilz'):
+            sim, kind = ('pb_nc', 'nc') if has(nc_word) else ('pb_no', 'no')
+        elif has(r'endschalter|positionsschalter|limit.?switch|fin.?de.?course|n(ä|ae)herungsschalter|proximity|nocken|cam\b'):
+            sim, kind = ('limit', 'nc') if has(nc_word) else ('limit', 'no')
+        elif has(nc_word) and not has(r'sicherung|fuse'):
+            kind = 'nc'
+        elif has(no_word) and not has(r'sicherung|fuse'):
+            kind = 'no'
+        elif has(r'sicherung|\bfuse|fusible') and not has(r'trenn|disconn|halter|holder|porte|klemme|terminal|borne'):
+            sim = 'fuse'
+        elif has(r'hupe|\bhorn|summer|buzzer|klingel|sonnerie|avertisseur|sirene|siren|\bgong'):
+            sim = 'buzzer'
+        elif has(r'heizung|heizelement|heizwiderstand|heater|heating.?element|chauffage'):
+            sim = 'heater'
+        elif has(r'magnetventil|solenoid.?valve|[ée]lectrovanne|electro.?valve'):
+            sim = 'valve'
+        elif has(r'spule|\bcoil|bobine|^relais|\brelay\b'):
+            sim, kind = 'coil', 'coil'
+        elif has(r'motor|moteur') and not has(r'schutz|protect|disjonct|ventil|valve|uhr|clock|betätigt|actuated|vanne'):
+            sim = 'motor'
+        elif has(r'schalter|switch|interrupteur') and not has(r'schutz|leistung|breaker|protect|disjonct|trenn|disconn|sectionn'):
+            sim, kind = 'switch', 'no'
+    elif np_ == 2 and kind == 'coil':
+        sim = 'coil'
+    elif np_ == 3 and electric and has(r'motor|moteur') and has(r'drehstrom|three|3.?phas|triphas|asynchron') and not has(r'schutz|protect|disjonct'):
+        sim = 'motor3'
     d = {'name': nm, 'pins': pp, 'ops': out, 'prefix': prefix_for(rel, kind)}
     if names.get('en') and names.get('en') != nm:
         d['en'] = names['en']
     if kind:
         d['kind'] = kind
+    if sim:
+        d['sim'] = sim
     return d
 
 

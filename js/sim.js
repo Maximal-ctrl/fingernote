@@ -28,6 +28,9 @@ const LOADS = new Set(['lamp', 'motor', 'motor3', 'buzzer', 'heater', 'bell', 'g
 const THREE_PH = new Set(['motor3', 'motor_brake']);
 const COILS = new Set(['coil', 'coil_on', 'coil_off', 'impulse', 'staircase']);
 
+/** Simulationsrolle: eingebaute Typen direkt, Bauteile der erweiterten Bibliothek über ihr Feld „sim“ (z. B. 'pb_no', 'lamp'). */
+export const simType = (part) => { const s = getSym(part.type); return (s && s.sim) || part.type; };
+
 /** LOGO!-Stil: Relaisausgänge als Kontaktpaare Qn.1/Qn.2 (alle Q-Anschlüsse enden auf .1 oder .2). */
 export const pairStyle = (pins) => { const q = pins.filter((n) => /^Q/.test(n)); return q.length > 0 && q.every((n) => /\.[12]$/.test(n)); };
 
@@ -86,7 +89,7 @@ export class Simulator {
   /** Ist der Verbraucher (z. B. Motor -M1) mit diesem BMK eingeschaltet? null = nicht im Plan. */
   loadOn(ref) {
     const r = (ref || '').trim();
-    const list = this.parts.filter((x) => (x.part.ref || '').trim() === r && (LOADS.has(x.part.type) || COILS.has(x.part.type)));
+    const list = this.parts.filter((x) => (x.part.ref || '').trim() === r && (LOADS.has(simType(x.part)) || COILS.has(simType(x.part))));
     if (!list.length) return null;
     return list.some((x) => this.energized.has(x.part.id));
   }
@@ -100,7 +103,7 @@ export class Simulator {
   /** Leitende Verbindungen eines Bauteils als Paare von Anschlussnummern. */
   links(x) {
     const { part, sym } = x;
-    const t = part.type, k = sym.kind;
+    const t = simType(part), k = sym.kind;
     const act = this.actuated(part);
     if (PROTECT.has(t)) {
       if (this.tripped.has(part.id) || (t !== 'overload' && this.user.get(part.id))) return [];
@@ -178,7 +181,7 @@ export class Simulator {
       for (const n of this.A.nets) addPot(n.name, potentialOf(n.name));
       for (const x of this.parts) {
         const pn = this.pinNet.get(x.part.id) || [];
-        const t = x.part.type;
+        const t = simType(x.part);
         if (['battery', 'dcsource', 'solar'].includes(t)) { addPot(pn[0], { sys: 'DC', ph: '+', src: x.part.id }); addPot(pn[1], { sys: 'DC', ph: '-', src: x.part.id }); }
         if (['acsource', 'generator'].includes(t)) { addPot(pn[0], { sys: 'AC', ph: 'L1' }); addPot(pn[1], { sys: 'AC', ph: 'N' }); }
         if (t === 'sitop') { addPot(pn[3], { sys: 'DC', ph: '+' }); addPot(pn[4], { sys: 'DC', ph: '+' }); addPot(pn[5], { sys: 'DC', ph: '-' }); addPot(pn[6], { sys: 'DC', ph: '-' }); }
@@ -206,7 +209,7 @@ export class Simulator {
       }
       if (short) {
         // Schutzorgan auslösen, das an dieser Gruppe hängt (zuerst das nächstgelegene)
-        const victim = this.parts.find((x) => PROTECT.has(x.part.type) && x.part.type !== 'overload' && !this.tripped.has(x.part.id) && (this.pinNet.get(x.part.id) || []).some((n) => n && find(n) === short));
+        const victim = this.parts.find((x) => PROTECT.has(simType(x.part)) && simType(x.part) !== 'overload' && !this.tripped.has(x.part.id) && (this.pinNet.get(x.part.id) || []).some((n) => n && find(n) === short));
         if (victim) {
           this.tripped.add(victim.part.id);
           this.events.push(`Kurzschluss – ${victim.part.ref || victim.sym.name} hat ausgelöst`);
@@ -230,7 +233,7 @@ export class Simulator {
       const sensorPowered = new Set(), driveOn = new Set();
       this.motorMode = this.motorMode || new Map();
       for (const x of this.parts) {
-        const t = x.part.type, pn = this.pinNet.get(x.part.id) || [];
+        const t = simType(x.part), pn = this.pinNet.get(x.part.id) || [];
         if (THREE_PH.has(t)) {
           if (three(pn[0], pn[1], pn[2])) energized.add(x.part.id);
           continue;
@@ -275,7 +278,7 @@ export class Simulator {
   updateCoils() {
     const refOn = new Map();
     for (const x of this.parts) {
-      const t = x.part.type;
+      const t = simType(x.part);
       if (!COILS.has(t)) continue;
       const ref = (x.part.ref || '').trim();
       const st = this.coilState.get(x.part.id) || { on: false, since: this.t, last: false, latched: false, until: 0 };
@@ -291,7 +294,7 @@ export class Simulator {
       if (ref && st.on) refOn.set(ref, true);
     }
     // Überlastrelais: ausgelöst → Hilfskontakte mit gleichem BMK betätigt
-    for (const id of this.tripped) { const x = this.parts.find((q) => q.part.id === id); if (x && x.part.type === 'overload' && x.part.ref) refOn.set(x.part.ref.trim(), true); }
+    for (const id of this.tripped) { const x = this.parts.find((q) => q.part.id === id); if (x && simType(x.part) === 'overload' && x.part.ref) refOn.set(x.part.ref.trim(), true); }
     this.refOn = refOn;
   }
 
@@ -305,12 +308,12 @@ export class Simulator {
 
   /** Bauteil, das man in der Simulation bedienen kann? */
   operable(part) {
-    const t = part.type;
+    const t = simType(part);
     return MOMENTARY.has(t) || TOGGLE.has(t) || PROTECT.has(t);
   }
 
   press(part) {
-    const t = part.type;
+    const t = simType(part);
     if (MOMENTARY.has(t)) this.user.set(part.id, true);
     else if (PROTECT.has(t)) {
       if (this.tripped.has(part.id)) { this.tripped.delete(part.id); this.events.push(`${part.ref || 'Schutzorgan'} wieder eingeschaltet`); }
@@ -321,12 +324,12 @@ export class Simulator {
   }
 
   release(part) {
-    if (MOMENTARY.has(part.type)) { this.user.delete(part.id); this.step(0); }
+    if (MOMENTARY.has(simType(part))) { this.user.delete(part.id); this.step(0); }
   }
 
   /** Zustand eines Bauteils für die Anzeige. */
   state(part) {
-    const t = part.type;
+    const t = simType(part);
     if (PROTECT.has(t)) return this.tripped.has(part.id) ? 'tripped' : this.user.get(part.id) ? 'off' : 'on';
     if (COILS.has(t)) return (this.coilState.get(part.id) || {}).on ? 'on' : this.energized.has(part.id) ? 'wait' : 'off';
     if (LOADS.has(t) || t === 'transformer' || t === 'motor6') return this.energized.has(part.id) ? 'on' : 'off';
@@ -379,16 +382,16 @@ export class Simulator {
       const sym = getSym(part.type);
       const pins = partPins(part);
       const cx = part.x, cy = part.y;
-      if (part.type === 'lamp' || part.type === 'led' || part.type === 'fluor') {
+      if (simType(part) === 'lamp' || simType(part) === 'led' || simType(part) === 'fluor') {
         if (st === 'on') {
           // Farbe aus dem Wert (z. B. „rot“, „grün“, „RD“, „GN“) – sonst gelb
           const v = String(part.val || '').toLowerCase();
           const rgb = /rot|\brd\b|red/.test(v) ? '239,68,68' : /grün|gruen|\bgn\b|green/.test(v) ? '34,197,94' : /blau|\bbu\b|blue/.test(v) ? '59,130,246' : /weiß|weiss|\bwh\b|white/.test(v) ? '230,230,240' : '255,214,10';
           c.fillStyle = `rgba(${rgb},.78)`; c.beginPath(); c.arc(cx, cy, 6.5, 0, 7); c.fill(); c.fillStyle = `rgba(${rgb},.25)`; c.beginPath(); c.arc(cx, cy, 10, 0, 7); c.fill();
         }
-      } else if (['motor', 'motor3', 'motor6', 'motor_brake', 'pump', 'fan'].includes(part.type)) {
+      } else if (['motor', 'motor3', 'motor6', 'motor_brake', 'pump', 'fan'].includes(simType(part))) {
         if (st === 'on') {
-          const my = part.type === 'motor' || part.type === 'pump' || part.type === 'fan' ? cy : cy + 2;
+          const my = simType(part) === 'motor' || simType(part) === 'pump' || simType(part) === 'fan' ? cy : cy + 2;
           const a = (this.t * 4) % (Math.PI * 2);
           c.strokeStyle = '#139a52'; c.lineWidth = lw;
           c.beginPath(); c.arc(cx, my, 8.5, a, a + 4.2); c.stroke();
@@ -397,28 +400,28 @@ export class Simulator {
           const mode = this.motorMode && this.motorMode.get(part.id);
           if (mode) { c.fillStyle = '#139a52'; c.font = '700 3.4px sans-serif'; c.textAlign = 'left'; c.fillText(mode === 'Y' ? 'Stern Y' : 'Dreieck Δ', cx + 10, my - 6); }
         }
-      } else if (part.type === 'valve' || part.type === 'brake') {
+      } else if (simType(part) === 'valve' || simType(part) === 'brake') {
         if (st === 'on') { c.fillStyle = 'rgba(31,94,255,.35)'; c.fillRect(cx - 5, cy - 3, 10, 6); }
-      } else if (part.type === 'signal3') {
+      } else if (simType(part) === 'signal3') {
         [['rt', -8, '#ef4444'], ['ge', -2, '#facc15'], ['gn', 4, '#22c55e']].forEach(([kk, dy, col]) => { if (this.energized.has(part.id + ':' + kk)) { c.fillStyle = col; c.globalAlpha = 0.9; c.fillRect(cx - 9, cy + dy - 1, 18, 8); c.globalAlpha = 1; } });
-      } else if ((part.type === 'vfd' || part.type === 'softstart') && this.driveOn && this.driveOn.has(part.id)) {
+      } else if ((simType(part) === 'vfd' || simType(part) === 'softstart') && this.driveOn && this.driveOn.has(part.id)) {
         c.fillStyle = 'rgba(19,154,82,.25)'; c.fillRect(cx - 10, cy - 12, 20, 24);
         c.fillStyle = '#139a52'; c.font = '700 2.8px sans-serif'; c.textAlign = 'left'; c.fillText('RUN', cx + 11, cy - 10);
-      } else if (['buzzer', 'bell', 'gong', 'speaker'].includes(part.type)) {
+      } else if (['buzzer', 'bell', 'gong', 'speaker'].includes(simType(part))) {
         if (st === 'on') { c.strokeStyle = '#f08c00'; c.lineWidth = lw * 0.8; for (let r = 6; r <= 10; r += 2) { c.beginPath(); c.arc(cx, cy, r + ((this.t * 8) % 2), -0.6, 0.6); c.stroke(); } }
-      } else if (['coil', 'coil_on', 'coil_off', 'impulse', 'staircase'].includes(part.type)) {
+      } else if (['coil', 'coil_on', 'coil_off', 'impulse', 'staircase'].includes(simType(part))) {
         if (st !== 'off') { c.fillStyle = st === 'on' ? 'rgba(19,154,82,.35)' : 'rgba(240,140,0,.35)'; c.fillRect(cx - 6, cy - 4, 12, 8); }
         if (st === 'wait') { c.fillStyle = '#f08c00'; c.font = '600 2.6px sans-serif'; c.textAlign = 'left'; c.fillText('⏱', cx + 7, cy - 4); }
-      } else if (part.type === 'heater' && st === 'on') { c.fillStyle = 'rgba(229,56,59,.3)'; c.fillRect(cx - 3, cy - 6, 6, 12); }
+      } else if (simType(part) === 'heater' && st === 'on') { c.fillStyle = 'rgba(229,56,59,.3)'; c.fillRect(cx - 3, cy - 6, 6, 12); }
       // Kontakte: geschlossen = grüner Balken, offen = grau
       const k = sym.kind;
-      if (['no', 'nc', 'co'].includes(k) || PROTECT.has(part.type) || part.type === 'main3') {
+      if (['no', 'nc', 'co'].includes(k) || PROTECT.has(simType(part)) || simType(part) === 'main3') {
         const x = this.parts.find((q) => q.part.id === part.id);
         const closed = x ? this.links(x) : [];
         c.lineWidth = lw * 1.4;
         for (const [a, b] of closed) { const A = pins[a], B = pins[b]; if (!A || !B) continue; c.strokeStyle = 'rgba(19,154,82,.85)'; c.beginPath(); c.moveTo(A.x, A.y); c.lineTo(B.x, B.y); c.stroke(); }
         if (st === 'pressed') { c.fillStyle = 'rgba(31,94,255,.9)'; c.beginPath(); c.arc(cx - 6, cy, 1.4, 0, 7); c.fill(); }
-        if (st === 'tripped' || st === 'off' && PROTECT.has(part.type)) { c.strokeStyle = '#e5383b'; c.lineWidth = lw; c.beginPath(); c.moveTo(cx - 4, cy - 4); c.lineTo(cx + 4, cy + 4); c.moveTo(cx + 4, cy - 4); c.lineTo(cx - 4, cy + 4); c.stroke(); }
+        if (st === 'tripped' || st === 'off' && PROTECT.has(simType(part))) { c.strokeStyle = '#e5383b'; c.lineWidth = lw; c.beginPath(); c.moveTo(cx - 4, cy - 4); c.lineTo(cx + 4, cy + 4); c.moveTo(cx + 4, cy - 4); c.lineTo(cx - 4, cy + 4); c.stroke(); }
       }
       // SPS: Status-LEDs an den Ein-/Ausgängen, „RUN“ bei Versorgung
       const pst = this.plc && this.plc.get(part.id);
@@ -447,7 +450,7 @@ export class Simulator {
     const on = [];
     for (const x of this.parts) {
       const st = this.state(x.part);
-      if (st === 'on' && (COILS.has(x.part.type) || ['motor', 'motor3', 'motor6', 'motor_brake', 'lamp', 'valve', 'pump', 'fan'].includes(x.part.type))) on.push((x.part.ref || x.sym.name) + (x.part.type === 'motor6' && this.motorMode.get(x.part.id) ? ` (${this.motorMode.get(x.part.id)})` : ''));
+      if (st === 'on' && (COILS.has(simType(x.part)) || ['motor', 'motor3', 'motor6', 'motor_brake', 'lamp', 'valve', 'pump', 'fan'].includes(simType(x.part)))) on.push((x.part.ref || x.sym.name) + (simType(x.part) === 'motor6' && this.motorMode.get(x.part.id) ? ` (${this.motorMode.get(x.part.id)})` : ''));
     }
     return on;
   }

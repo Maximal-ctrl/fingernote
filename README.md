@@ -72,6 +72,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
 - **Erweiterte Bibliothek mit über 8000 Schaltzeichen** (allpolig, einpolig, EN 60617, Herstellerartikel von
   ABB, Siemens, Wago, Phoenix Contact, Schneider u. v. m., Pneumatik, Hydraulik, Logik, Energietechnik) –
   Suche direkt in der Bauteilliste oder im großen Bibliotheks-Fenster mit Ordnern, wird erst bei Bedarf geladen
+  – Schließer, Öffner, Spulen/Relais, Taster, Not-Halt, Endschalter, Leuchten, Hupen, Sicherungen, Motoren,
+  Heizungen und Ventile daraus laufen in der Simulation mit
 - **Antriebe & Sensoren**: Motor mit 6 Klemmen (Stern/Dreieck wird erkannt), Motor mit Bremse, Magnetventil,
   Pumpe, Lüfter, Frequenzumrichter, Sanftanlasser, 3-Leiter-Sensoren (PNP), Signalsäule – alle simulierbar
 - **Installationsplan** (neue Buchart): Wände, Türen, Fenster, Installationssymbole nach DIN EN 60617-11
