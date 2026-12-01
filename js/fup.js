@@ -197,11 +197,24 @@ export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steueru
         pal.append(t);
       }
     }
+    // Testmodus: Programm im Editor laufen lassen, Eingänge per Antippen setzen
+    let test = null;
+    const testBtn = el('button', { class: 'btn', onclick: () => toggleTest() }, 'Testen ▶');
+    function toggleTest() {
+      if (test) { clearInterval(test.timer); test = null; testBtn.textContent = 'Testen ▶'; testBtn.classList.remove('primary'); changed(); return; }
+      const rt = new FupRuntime(JSON.parse(JSON.stringify(fup)));
+      test = { rt, on: new Set(), last: performance.now() };
+      test.timer = setInterval(() => { const now = performance.now(); rt.fup = fup; rt.step(Math.min(0.5, (now - test.last) / 1000), (k) => test.on.has(k)); test.last = now; paint(); ctxBar(); }, 100);
+      testBtn.textContent = 'Test beenden ■'; testBtn.classList.add('primary');
+      toast('Testmodus: Eingänge (grün) antippen = 1/0 umschalten · Ausgänge zeigen das Ergebnis', { ms: 4000 });
+      sel = null; changed();
+    }
     const root = el('div', { class: 'sx-root fup-root' },
       el('div', { class: 'sx-head' },
         el('button', { class: 'btn', onclick: () => close(null) }, 'Abbrechen'),
         el('div', { class: 'sx-title' }, el('b', null, title), el('span', { class: 'fup-sub' }, 'Bausteine links antippen · von ● (Ausgang) zu ○ (Eingang) ziehen = verbinden · Baustein antippen = Einstellungen')),
         el('button', { class: 'btn', onclick: () => { const s = undo.pop(); if (s) { Object.assign(fup, JSON.parse(s)); sel = null; changed(); } } }, 'Rückgängig'),
+        testBtn,
         el('button', { class: 'btn', onclick: () => showCheck() }, 'Prüfen'),
         el('button', { class: 'btn', onclick: () => showST() }, 'Als Text (ST)'),
         el('button', { class: 'btn primary', onclick: () => close(fup) }, 'Speichern')),
@@ -287,7 +300,7 @@ export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steueru
       ctx.fillStyle = 'rgba(60,80,120,.18)';
       const x0 = -view.x / view.s, y0 = -view.y / view.s, x1 = x0 + cv.width / d / view.s, y1 = y0 + cv.height / d / view.s;
       for (let y = Math.floor(y0 / 24) * 24; y < y1; y += 24) for (let x = Math.floor(x0 / 24) * 24; x < x1; x += 24) ctx.fillRect(x - 1, y - 1, 2, 2);
-      const rt = live && live();
+      const rt = test ? test.rt : live && live();
       const on = (id) => rt && rt.val.get(id);
       // Verbindungen
       for (const l of fup.links) {
@@ -361,6 +374,7 @@ export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steueru
       const b = sel && sel.kind === 'block' && fup.blocks.find((q) => q.id === sel.id);
       if (b) bar.append(el('b', null, BLOCKS[b.type].name), el('button', { class: 'ctx-btn', onclick: () => editBlock(b) }, 'Einstellungen'), el('button', { class: 'ctx-btn', onclick: () => { push(); const c = { ...JSON.parse(JSON.stringify(b)), id: 'b' + uid(), x: b.x + 30, y: b.y + 30 }; fup.blocks.push(c); sel = { kind: 'block', id: c.id }; changed(); } }, 'Duplizieren'), el('button', { class: 'ctx-btn danger', onclick: () => delBlock(b.id) }, 'Löschen'));
       else if (sel && sel.kind === 'link') bar.append(el('b', null, 'Verbindung'), el('button', { class: 'ctx-btn danger', onclick: () => { push(); fup.links = fup.links.filter((l) => l.id !== sel.id); sel = null; changed(); } }, 'Löschen'));
+      else if (test) bar.append(el('b', null, 'Testmodus'), el('span', { class: 'ctx-hint' }, `Eingänge an: ${[...test.on].map((k) => (signals.find((q) => q.key === k) || {}).label || k).join(', ') || 'keine'} · Ausgänge an: ${[...test.rt.out].filter(([, v]) => v).map(([k]) => (actions.find((q) => q.key === k) || {}).label || k).join(', ') || 'keine'}`));
       else bar.append(el('span', { class: 'ctx-hint' }, `${fup.blocks.length} Bausteine · ${fup.links.length} Verbindungen${live && live() ? ' · Live-Anzeige: grün = 1' : ''}`));
     }
 
@@ -375,6 +389,7 @@ export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steueru
       // Ausgang angefasst → Verbindung ziehen
       for (const b of fup.blocks) { if (BLOCKS[b.type].outs === 0) continue; const [px, py] = outPort(b); if (Math.hypot(px - x, py - y) < 13) { drag = { kind: 'wire', from: b.id, ax: px, ay: py, mx: x, my: y }; return; } }
       const hit = [...fup.blocks].reverse().find((b) => x >= b.x - 6 && x <= b.x + BW && y >= b.y && y <= b.y + blockH(b));
+      if (test && hit && hit.type === 'in') { const k = hit.p.sig; if (test.on.has(k)) test.on.delete(k); else test.on.add(k); paint(); return; }
       if (hit) { sel = { kind: 'block', id: hit.id }; drag = { kind: 'move', b: hit, dx: x - hit.x, dy: y - hit.y, moved: false, t: performance.now() }; changed(); return; }
       // Verbindung antippen
       for (const l of fup.links) {
@@ -430,7 +445,7 @@ export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steueru
     window.addEventListener('resize', onResize);
     let liveT = live ? setInterval(paint, 150) : 0;
     function close(v) {
-      clearInterval(liveT);
+      clearInterval(liveT); if (test) clearInterval(test.timer);
       document.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize);
       root.classList.remove('show'); setTimeout(() => root.remove(), 180);
       resolve(v);
