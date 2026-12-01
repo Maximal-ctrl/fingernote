@@ -876,3 +876,6 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .calc-r { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; }
 .calc-r span { color: var(--text-2); }
 .calc-r b { text-align: right; font-variant-numeric: tabular-nums; }
+.qet-tile { position: relative; }
+.qet-sim { position: absolute; top: 5px; right: 6px; font-style: normal; font-size: 10px; color: #16a34a; }
+.qet-simrow { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text-2); }

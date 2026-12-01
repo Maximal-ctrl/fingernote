@@ -219,6 +219,15 @@ def convert(fp, rel):
         d['en'] = names['en']
     if kind:
         d['kind'] = kind
+    if sim == 'coil' and electric:
+        if has(r'ansprech[\s\S]{0,8}und[\s\S]{0,8}r(ü|ue)ckfall|anzug[\s\S]{0,8}und[\s\S]{0,8}abfall|schnell|rapide|fast'):
+            pass
+        elif has(r'ansprechverz|anzugverz|on.?delay|temporis(é|e) (à|a) l.?enclenchement|travail'):
+            sim = 'coil_on'
+        elif has(r'r(ü|ue)ckfallverz|abfallverz|off.?delay|temporis(é|e) (à|a) la? d(é|e)clenchement|repos'):
+            sim = 'coil_off'
+        elif has(r'stromsto(ß|ss)|impuls|bistabil|t(é|e)l(é|e)rupteur|latching|impulse'):
+            sim = 'impulse'
     if sim:
         d['sim'] = sim
     return d
@@ -275,7 +284,7 @@ for top in sorted(os.listdir(SRC)):
                     continue
                 eid = 'qet_' + hashlib.sha1(rel.encode()).hexdigest()[:10]
                 chunk[eid] = d
-                entries.append([eid, d['name'], ' › '.join(names), d.get('en', '')])
+                entries.append([eid, d['name'], ' › '.join(names), d.get('en', ''), 1 if (d.get('sim') or d.get('kind')) else 0])
         if not chunk:
             continue
         js = json.dumps(chunk, ensure_ascii=False, separators=(',', ':'))

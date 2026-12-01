@@ -36,19 +36,20 @@ const SYN = {
 };
 
 /** Suche im Verzeichnis. Liefert [{folder, id, name, path}] */
-export async function search(q, limit = 60, folderId = null) {
+export async function search(q, limit = 60, folderId = null, onlySim = false) {
   const idx = await loadIndex();
   const words = norm(q).split(/\s+/).filter(Boolean);
   const out = [];
   for (const f of idx.folders) {
     if (folderId && f.id !== folderId) continue;
     const fn = norm(f.name);
-    for (const [id, name, path, en] of f.items) {
+    for (const [id, name, path, en, sim] of f.items) {
+      if (onlySim && !sim) continue;
       if (words.length) {
         const hay = norm(`${name} ${en || ''} ${path} ${fn}`);
         if (!words.every((w) => hay.includes(w) || (SYN[w] && SYN[w].split(' ').some((s) => hay.includes(s))))) continue;
       }
-      out.push({ folder: f.id, id, name, path: path || f.name, score: words.length && norm(name).startsWith(words[0]) ? 0 : 1 });
+      out.push({ folder: f.id, id, name, path: path || f.name, sim: !!sim, score: words.length && norm(name).startsWith(words[0]) ? 0 : 1 });
       if (!words.length && out.length >= limit) return out;
     }
   }
@@ -93,7 +94,7 @@ export function svgPreview(def, size = 58) {
 /** Kachel mit nachgeladener Vorschau */
 export function tile(item, onPick, active = false) {
   const prev = el('span', { class: 'qet-prev qet-wait' });
-  const b = el('button', { class: `sym-tile qet-tile ${active ? 'on' : ''}`, title: `${item.name}\n${item.path}` }, prev, el('span', null, item.name));
+  const b = el('button', { class: `sym-tile qet-tile ${active ? 'on' : ''}`, title: `${item.name}\n${item.path}${item.sim ? '\nläuft in der Simulation mit' : ''}` }, prev, el('span', null, item.name), item.sim ? el('i', { class: 'qet-sim', title: 'simulierbar' }, '▶') : null);
   let loaded = false;
   const load = () => {
     if (loaded) return; loaded = true;
@@ -114,17 +115,19 @@ export function tile(item, onPick, active = false) {
 export function openBrowser() {
   let pick = null;
   const searchInp = el('input', { class: 'inp qet-search', type: 'search', placeholder: 'Suchen, z. B. Schütz, Motorschutz, Wago 2002, Lichtschranke …' });
+  const simOnly = el('input', { type: 'checkbox', class: 'switch' });
+  const simRow = el('label', { class: 'qet-simrow' }, simOnly, el('span', null, 'nur simulierbare Bauteile (▶)'));
   const folders = el('div', { class: 'qet-folders' });
   const grid = el('div', { class: 'sym-grid qet-grid' });
   const info = el('div', { class: 'qet-info' }, 'Lade Verzeichnis …');
-  const body = el('div', { class: 'qet-root' }, searchInp, el('div', { class: 'qet-main' }, folders, el('div', { class: 'qet-right' }, info, grid)),
+  const body = el('div', { class: 'qet-root' }, searchInp, simRow, el('div', { class: 'qet-main' }, folders, el('div', { class: 'qet-right' }, info, grid)),
     el('div', { class: 'qet-credit' }, QET_CREDIT));
   let folder = null, timer = 0, gen = 0;
   const run = async () => {
     const my = ++gen;
     const q = searchInp.value.trim();
-    if (!q && !folder) { grid.innerHTML = ''; info.textContent = 'Ordner wählen oder Suchbegriff eingeben'; return; }
-    const res = await search(q, q ? 240 : 2000, folder);
+    if (!q && !folder && !simOnly.checked) { grid.innerHTML = ''; info.textContent = 'Ordner wählen oder Suchbegriff eingeben'; return; }
+    const res = await search(q, q || simOnly.checked ? 400 : 2000, folder, simOnly.checked);
     if (my !== gen) return;
     grid.innerHTML = '';
     info.textContent = `${res.length >= (q ? 240 : 2000) ? 'mehr als ' : ''}${res.length} Bauteile${folder ? ' in diesem Ordner' : ''}`;
@@ -144,6 +147,7 @@ export function openBrowser() {
     }
   }).catch(() => { info.textContent = 'Die erweiterte Bibliothek ist offline nicht verfügbar – bitte mit dem Internet verbinden.'; });
   searchInp.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 220); });
+  simOnly.addEventListener('change', run);
   return dialog({
     title: 'Erweiterte Bibliothek', body, wide: true, cls: 'qet-dlg',
     buttons: [{ label: 'Schließen', value: null }],
