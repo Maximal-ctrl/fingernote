@@ -11,7 +11,7 @@ import { offerFile } from './editor-ui.js';
 
 export const SHEET_SIZES = { A4: { w: 297, h: 210, cols: 8, rows: 4, label: 'A4 quer' }, A3: { w: 420, h: 297, cols: 10, rows: 6, label: 'A3 quer' } };
 const GRID = 5;
-const LW = 0.35;
+const LW = 0.4; // Strichbreite (DIN EN 61082: 0,25–0,5 mm) – etwas kräftiger für bessere Lesbarkeit
 const INK = '#16161a';
 const SEL = '#6a5cff';
 const FRAME = '#16161a';
@@ -2257,15 +2257,15 @@ export function schematicHelp() {
 
 function symbolPreview(type) {
   const c = document.createElement('canvas');
-  const d = Math.min(window.devicePixelRatio || 1, 2), size = 46;
+  const d = Math.min(window.devicePixelRatio || 1, 2), size = 58;
   c.width = c.height = size * d;
   c.style.width = c.style.height = size + 'px';
   const ctx = c.getContext('2d');
   const part = { type, x: 0, y: 0, rot: 0, ref: getSym(type).kind === 'net' ? 'L1' : '' };
   const b = partBox(part);
-  const k = Math.min((size - 8) / Math.max(1, b.x1 - b.x0), (size - 8) / Math.max(1, b.y1 - b.y0)) * d;
+  const k = Math.min((size - 6) / Math.max(1, b.x1 - b.x0), (size - 6) / Math.max(1, b.y1 - b.y0), 3.2) * d;
   ctx.setTransform(k, 0, 0, k, (size * d) / 2 - ((b.x0 + b.x1) / 2) * k, (size * d) / 2 - ((b.y0 + b.y1) / 2) * k);
-  const pen = new CanvasPen(ctx, 1.4 * d / k);
+  const pen = new CanvasPen(ctx, 1.7 * d / k);
   const color = getComputedStyle(document.documentElement).getPropertyValue('--text').trim() || '#16161a';
   drawSymbol(pen, part, color);
   if (getSym(type).kind === 'net') pen.text(1.6, -1, 'L1', 3, 'left', color, 'alphabetic', true);
