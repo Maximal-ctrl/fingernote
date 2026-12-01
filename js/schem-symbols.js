@@ -170,6 +170,7 @@ Object.assign(SYMBOLS, {
   ...siemensSymbols(),
   ...cabinetSymbols(),
   ...plantSymbols(),
+  ...driveSymbols(),
 });
 
 /** SPS-Baugruppe als Kasten mit Anschlüssen (Bezeichnungen nach Siemens-Klemmenbelegung). */
@@ -337,6 +338,36 @@ function cabinetSymbols() {
 
 /** Symbole für Installationspläne (Grundriss, nach DIN EN 60617-11). Anschluss in der Mitte. */
 /** Anlagenplan (Draufsicht in echten mm): Fördertechnik, Roboter, Maschinen, Sicherheit. 3D-Modell über „model“. */
+/** Antriebe, Ventile, 3-Leiter-Sensoren, Umrichter – auch in der Simulation nutzbar. */
+function driveSymbols() {
+  const V = 'Verbraucher & Melder', A = 'Antriebe & Ventile', B = 'Sensoren';
+  const motorBody = [['c', 0, 2, 7], ['t', 0, 0.6, 'M', 5], ['t', 0, 5.4, '3~', 3]];
+  return {
+    motor6: { name: 'Drehstrommotor 6 Klemmen (Stern-Dreieck)', cat: A, prefix: 'M', val: '400 V', pins: [[-5, -10, 'U1'], [0, -10, 'V1'], [5, -10, 'W1'], [-5, 15, 'W2'], [0, 15, 'U2'], [5, 15, 'V2']],
+      ops: [['l', -5, -10, -4.2, -4.4], ['l', 0, -10, 0, -5], ['l', 5, -10, 4.2, -4.4], ...motorBody, ['l', -5, 15, -4.2, 7.4], ['l', 0, 15, 0, 9], ['l', 5, 15, 4.2, 7.4]] },
+    motor_brake: { name: 'Drehstrommotor mit Bremse', cat: A, prefix: 'M', val: '400 V', pins: [[-5, -10, 'U'], [0, -10, 'V'], [5, -10, 'W']],
+      ops: [['l', -5, -10, -4.2, -4.4], ['l', 0, -10, 0, -5], ['l', 5, -10, 4.2, -4.4], ...motorBody, ['r', 8, -1, 6, 6], ['l', 7, 2, 8, 2], ['l', 9.5, 0, 12.5, 4]] },
+    valve: { name: 'Magnetventil (Spule)', cat: A, prefix: 'MB', val: '24 V DC', pins: [[0, -10, '1'], [0, 10, '2']],
+      ops: [['l', 0, -10, 0, -3], ['r', -5, -3, 10, 6], ['l', -5, 3, 5, -3], ['l', 0, 3, 0, 10], ['r', 6, -4, 8, 8], ['p', [7, 2, 10, -2, 13, 2], false, false]] },
+    brake: { name: 'Bremse / Kupplung (elektromagn.)', cat: A, prefix: 'MB', val: '', pins: [[0, -10, '1'], [0, 10, '2']],
+      ops: [['l', 0, -10, 0, -3], ['r', -5, -3, 10, 6], ['l', -2, -3, -2, 3], ['l', 2, -3, 2, 3], ['l', 0, 3, 0, 10]] },
+    pump: { name: 'Pumpe (Motor)', cat: A, prefix: 'M', val: '', pins: [[0, -10, '1'], [0, 10, '2']],
+      ops: [['l', 0, -10, 0, -6], ['c', 0, 0, 6], ['p', [-3, 4, 0, -5, 3, 4], true, false], ['l', 0, 6, 0, 10]] },
+    fan: { name: 'Lüfter', cat: A, prefix: 'M', val: '', pins: [[0, -10, '1'], [0, 10, '2']],
+      ops: [['l', 0, -10, 0, -6], ['c', 0, 0, 6], ['p', [-3, -3, 0, 0, -3, 3], false, false], ['p', [3, -3, 0, 0, 3, 3], false, false], ['l', 0, 6, 0, 10]] },
+    vfd: { name: 'Frequenzumrichter', cat: A, prefix: 'T', val: '0,75 kW', pins: [[-5, -15, 'L1'], [0, -15, 'L2'], [5, -15, 'L3'], [-5, 15, 'U'], [0, 15, 'V'], [5, 15, 'W'], [-15, 0, 'DI1']],
+      ops: [['r', -10, -12, 20, 24], ['l', -5, -15, -5, -12], ['l', 0, -15, 0, -12], ['l', 5, -15, 5, -12], ['l', -5, 12, -5, 15], ['l', 0, 12, 0, 15], ['l', 5, 12, 5, 15], ['l', -15, 0, -10, 0], ['l', -10, 12, 10, -12], ['t', -4, -5, '~', 4], ['t', 4, 5, '~', 4], ['t', -7, 2.5, 'DI1', 2, 'left']] },
+    softstart: { name: 'Sanftanlasser', cat: A, prefix: 'T', val: '', pins: [[-5, -15, 'L1'], [0, -15, 'L2'], [5, -15, 'L3'], [-5, 15, 'T1'], [0, 15, 'T2'], [5, 15, 'T3'], [-15, 0, 'IN']],
+      ops: [['r', -10, -12, 20, 24], ['l', -5, -15, -5, -12], ['l', 0, -15, 0, -12], ['l', 5, -15, 5, -12], ['l', -5, 12, -5, 15], ['l', 0, 12, 0, 15], ['l', 5, 12, 5, 15], ['l', -15, 0, -10, 0], ['p', [-6, 6, 6, -6, 6, 6], false, false], ['t', -7, 2.5, 'IN', 2, 'left']] },
+    sensor3: { name: 'Näherungsschalter PNP (3-Leiter)', cat: B, prefix: 'B', val: '24 V DC', pins: [[0, -10, 'BN'], [0, 10, 'BU'], [10, 0, 'BK']],
+      ops: [['l', 0, -10, 0, -5], ['r', -5, -5, 10, 10], ['p', [0, -3, 3, 0, 0, 3, -3, 0], true, false], ['l', 0, 5, 0, 10], ['l', 5, 0, 10, 0], ['t', -7, -3, '+', 2.6], ['t', -7, 7, '−', 2.6]] },
+    sensor3_opt: { name: 'Lichtschranke PNP (3-Leiter)', cat: B, prefix: 'B', val: '24 V DC', pins: [[0, -10, 'BN'], [0, 10, 'BU'], [10, 0, 'BK']],
+      ops: [['l', 0, -10, 0, -5], ['r', -5, -5, 10, 10], ['l', -3, -2, 2, -2], ['l', -3, 2, 2, 2], ['p', [2, -3, 3.5, -2, 2, -1], true, true], ['p', [2, 1, 3.5, 2, 2, 3], true, true], ['l', 0, 5, 0, 10], ['l', 5, 0, 10, 0]] },
+    signal3: { name: 'Signalsäule (rot/gelb/grün)', cat: V, prefix: 'P', val: '24 V DC', pins: [[-5, -15, 'rt'], [0, -15, 'ge'], [5, -15, 'gn'], [0, 15, 'M']],
+      ops: [['r', -7, -11, 14, 6, '#ef4444'], ['r', -7, -5, 14, 6, '#facc15'], ['r', -7, 1, 14, 6, '#22c55e'], ['r', -4, 7, 8, 4], ['l', -5, -15, -5, -11], ['l', 0, -15, 0, -11], ['l', 5, -15, 5, -11], ['l', 0, 11, 0, 15]] },
+  };
+}
+
 function plantSymbols() {
   const F = 'Anlage – Fördertechnik', M = 'Anlage – Maschinen & Roboter', S = 'Anlage – Sicherheit & Bedienung';
   const arrow = (len) => [['l', -len * 0.18, 0, len * 0.18, 0], ['p', [len * 0.18, 0, len * 0.1, -len * 0.05, len * 0.1, len * 0.05], true, true]];
@@ -422,7 +453,7 @@ function installSymbols() {
   };
 }
 
-export const CATEGORIES = ['Eigene Bauteile', 'Kontakte & Schalter', 'Relais & Schutz', 'Verbraucher & Melder', 'Quellen & Erde', 'Verbindungen', 'Siemens SPS', 'Passiv', 'Halbleiter', 'Installation', 'Installation – Raum'];
+export const CATEGORIES = ['Eigene Bauteile', 'Kontakte & Schalter', 'Relais & Schutz', 'Verbraucher & Melder', 'Antriebe & Ventile', 'Sensoren', 'Quellen & Erde', 'Verbindungen', 'Siemens SPS', 'Passiv', 'Halbleiter', 'Installation', 'Installation – Raum'];
 export const CABINET_CATEGORIES = ['Eigene Bauteile', 'Schaltschrank', 'Schaltschrank – SPS', 'Schaltschrank – Tür & Klemmen', 'Schaltschrank – Außen'];
 export const PLANT_CATEGORIES = ['Eigene Bauteile', 'Anlage – Fördertechnik', 'Anlage – Maschinen & Roboter', 'Anlage – Sicherheit & Bedienung'];
 export const INSTALL_CATEGORIES = ['Eigene Bauteile', 'Installation', 'Installation – Raum', 'Verbraucher & Melder', 'Relais & Schutz', 'Kontakte & Schalter', 'Verbindungen', 'Quellen & Erde', 'Passiv', 'Halbleiter'];

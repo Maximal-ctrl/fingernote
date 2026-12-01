@@ -1171,6 +1171,23 @@ export class SchematicEditor {
     });
   }
 
+  /** SPS (LOGO!/S7) im Stromlaufplan mit FUP programmieren – Eingänge I…, Ausgänge Q… */
+  async plcProgram(part) {
+    const sym = getSym(part.type);
+    const { openFupEditor } = await import('./fup.js');
+    const names = sym.pins.map((p) => p[2]);
+    const signals = names.filter((n) => /^(I|DI|AI)/.test(n)).map((n) => ({ key: 'in:' + n, label: `${n}${part.ref ? ' (' + part.ref + ')' : ''}`, group: 'Eingänge' }));
+    const pairs = names.filter((n) => /^Q/.test(n)).every((n) => /\.[12]$/.test(n));
+    const actions = names.filter((n) => /^(Q|DQ)/.test(n) && !(pairs && /\.2$/.test(n))).map((n) => ({ key: 'out:' + n, label: `${pairs ? n.replace(/\.1$/, '') : n}${part.ref ? ' (' + part.ref + ')' : ''}`, group: 'Ausgänge' }));
+    const r = await openFupEditor({ fup: part.fup, signals, actions, title: `Programm ${part.ref || ''} · ${sym.name}`, live: () => (this.sim && this.sim.plc && this.sim.plc.get(part.id) ? this.sim.plc.get(part.id).rt : null) });
+    if (!r) return;
+    const before = this.snap();
+    part.fup = r;
+    this.commit(before);
+    if (this.sim) { const S = this.sim.constructor; this.sim = new S(this.sheets(), this.analysis()); this.simChanged(); }
+    toast('SPS-Programm gespeichert – in der Simulation (▶) aktiv');
+  }
+
   async fupDialog() {
     const { openFupEditor, plantIO } = await import('./fup.js');
     const io = plantIO(this.sheets().flatMap((s) => s.parts));
@@ -2173,10 +2190,11 @@ export class SchematicEditor {
       body: el('div', null, el('div', { class: 'form-grid' },
         fld('Betriebsmittelkennzeichen (BMK)', ref, ['no', 'nc', 'co'].includes(sym.kind) ? 'Gleiches BMK wie die Spule → Kontaktspiegel und Querverweis entstehen automatisch.' : ''),
         fld('Wert / Typ', val), fld('Bemerkung / Artikel', note), mountSel ? fld('Einbauort (3D)', mountSel, 'Wo das Gerät im 3D-Schrank sitzt – z. B. CEE-Steckdose an der Seitenwand, Taster in der Tür.') : null), pinBox, showRef),
-      buttons: [{ label: 'Abbrechen', value: null }, ...(sym.kind !== 'cab' && sym.ops ? [{ label: 'Symbol zeichnen …', value: 'sym' }] : []), { label: 'Übernehmen', value: true, primary: true }],
+      buttons: [{ label: 'Abbrechen', value: null }, ...(sym.kind === 'plc' ? [{ label: 'Programm (FUP) …', value: 'prog' }] : []), ...(sym.kind !== 'cab' && sym.ops ? [{ label: 'Symbol zeichnen …', value: 'sym' }] : []), { label: 'Übernehmen', value: true, primary: true }],
       onOpen: () => setTimeout(() => ref.select(), 60),
     });
     if (r === 'sym') { this.symbolEditor(sym.custom ? sym : { ...sym, custom: false }, part); return; }
+    if (r === 'prog') { this.plcProgram(part); return; }
     if (!r) return;
     const before = this.snap();
     let rv = ref.value.trim();

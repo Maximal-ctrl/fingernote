@@ -59,6 +59,10 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
 - **Simulation im Stromlaufplan**: Taster/Schalter antippen, Spulen ziehen an, Selbsthaltung/Verriegelung,
   Zeitrelais, Stromstoß- und Treppenlichtschalter, Leuchten leuchten, Motoren drehen, Strompfade farbig,
   Kurzschluss löst die Sicherung aus
+- **SPS-Programm im Stromlaufplan**: LOGO!/S7 antippen → „Programm (FUP)“ – Eingänge/Ausgänge der Steuerung
+  als Bausteine, läuft in der Simulation mit (LED-Anzeige an I/Q, RUN/STOP)
+- **Antriebe & Sensoren**: Motor mit 6 Klemmen (Stern/Dreieck wird erkannt), Motor mit Bremse, Magnetventil,
+  Pumpe, Lüfter, Frequenzumrichter, Sanftanlasser, 3-Leiter-Sensoren (PNP), Signalsäule – alle simulierbar
 - **Installationsplan** (neue Buchart): Wände, Türen, Fenster, Installationssymbole nach DIN EN 60617-11
   (Steckdosen, Aus-/Serien-/Wechsel-/Kreuzschalter, Leuchten, Verteiler, Rauchmelder, LAN/TV/TAE …),
   Leitungen mit Aderzahl und Bezeichnung (z. B. NYM-J 3×1,5), Maßstab im Schriftfeld

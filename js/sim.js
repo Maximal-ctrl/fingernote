@@ -3,6 +3,7 @@
 // Leuchten/Motoren/Melder zeigen ihren Zustand, Leitungen werden nach Potential eingefärbt,
 // Kurzschlüsse lösen die Sicherung/den LS aus. Rein logisch (keine Ströme/Spannungen in Zahlen).
 import { getSym, partPins, xf } from './schem-symbols.js';
+import { FupRuntime } from './fup.js';
 
 // Potentiale aus Netznamen
 export function potentialOf(name) {
@@ -21,10 +22,14 @@ const COLORS = { L1: '#8b4513', L2: '#1d1d1f', L3: '#7d7f86', N: '#1f5eff', '+':
 export const potColor = (p) => (p ? COLORS[p.ph] || '#e5383b' : null);
 
 const MOMENTARY = new Set(['pb_no', 'pb_nc']);
-const TOGGLE = new Set(['switch', 'limit', 'pressure', 'thermo', 'float', 'sensor', 'estop']);
+const TOGGLE = new Set(['switch', 'limit', 'pressure', 'thermo', 'float', 'sensor', 'estop', 'sensor3', 'sensor3_opt']);
 const PROTECT = new Set(['fuse', 'breaker', 'mpcb', 'rcd', 'overload']);
-const LOADS = new Set(['lamp', 'motor', 'motor3', 'buzzer', 'heater', 'bell', 'gong', 'speaker', 'fluor', 'led', 'voltmeter', 'block']);
+const LOADS = new Set(['lamp', 'motor', 'motor3', 'buzzer', 'heater', 'bell', 'gong', 'speaker', 'fluor', 'led', 'voltmeter', 'block', 'valve', 'brake', 'pump', 'fan', 'motor_brake']);
+const THREE_PH = new Set(['motor3', 'motor_brake']);
 const COILS = new Set(['coil', 'coil_on', 'coil_off', 'impulse', 'staircase']);
+
+/** LOGO!-Stil: Relaisausgänge als Kontaktpaare Qn.1/Qn.2 (alle Q-Anschlüsse enden auf .1 oder .2). */
+export const pairStyle = (pins) => { const q = pins.filter((n) => /^Q/.test(n)); return q.length > 0 && q.every((n) => /\.[12]$/.test(n)); };
 
 /** Verzögerungszeit aus dem Wert des Bauteils (z. B. „5 s“, „500 ms“, „2 min“). */
 function delayOf(part, def = 3) {
@@ -55,8 +60,12 @@ export class Simulator {
       this.pinNet.get(q.part.id)[q.pin.i] = n.name;
     }
     this.parts = sheets.flatMap((sh, s) => sh.parts.map((part) => ({ part, s, sym: getSym(part.type) }))).filter((x) => x.sym);
+    // SPS mit FUP-Programm
+    this.plc = new Map();
+    for (const x of this.parts) if (x.sym.kind === 'plc' && x.part.fup && x.part.fup.blocks && x.part.fup.blocks.length) this.plc.set(x.part.id, { rt: new FupRuntime(x.part.fup), out: new Set(), ins: new Set(), powered: false });
     // Not-Halt und Öffner-Schalter starten unbetätigt; Thermostate/Schwimmer: unbetätigt
     this.solve();
+    this.step(0);
   }
 
   /** Ist das Bauteil (über Benutzer, Spule oder gleiches BMK) betätigt? */
@@ -106,7 +115,50 @@ export class Simulator {
     if (t === 'sensor') return act ? [[0, 1]] : [];
     if (['terminal', 'plug', 'ammeter', 'inductor', 'resistor', 'ptc', 'ntc', 'ldr', 'meter'].includes(t)) return [[0, 1]];
     if (t === 'transformer') return [];
+    if (k === 'plc') return this.plcLinks(x);
     return [];
+  }
+
+  // ------------------------------------------------ SPS (LOGO!/S7) mit FUP-Programm
+  /** Relaisausgänge: Qn.1–Qn.2 bzw. 1L/2L–Qx leiten, wenn der Ausgang gesetzt ist. */
+  plcLinks(x) {
+    const st = this.plc && this.plc.get(x.part.id);
+    if (!st || !st.out.size) return [];
+    const pins = x.sym.pins.map((p) => p[2]);
+    const out = [];
+    for (const q of st.out) {
+      if (pairStyle(pins)) { out.push([pins.indexOf(q), pins.indexOf(q.replace(/\.1$/, '.2'))]); continue; }
+      // Relaismodul mit gemeinsamer Wurzel (1L für die erste, 2L für die zweite Hälfte)
+      const qs = pins.filter((n) => /^Q/.test(n));
+      const iq = pins.indexOf(q);
+      if (pins.includes('1L')) out.push([pins.indexOf(qs.indexOf(q) < qs.length / 2 || !pins.includes('2L') ? '1L' : '2L'), iq]);
+    }
+    return out;
+  }
+
+  /** SPS-Programme auswerten (nach jedem Rechenschritt). Gibt true zurück, wenn sich Ausgänge geändert haben. */
+  runPlcs(dt) {
+    if (!this.plc) return false;
+    let changed = false;
+    for (const [id, st] of this.plc) {
+      const x = this.parts.find((q) => q.part.id === id);
+      if (!x) continue;
+      const pn = this.pinNet.get(id) || [];
+      const pins = x.sym.pins.map((p) => p[2]);
+      const pot = (name) => { const i = pins.indexOf(name); return i >= 0 && this.groupPot ? this.groupPot(pn[i]) : null; };
+      const hot = (p) => p && (p.ph === '+' || /^L/.test(p.ph));
+      // Versorgung: L+/M (24 V) oder L1/N (230 V)
+      const a = pot('L+') || pot('L1') || pot('L'), b = pot('M') || pot('N');
+      st.powered = !!(a && b && hot(a) && !hot(b));
+      const ins = new Set();
+      if (st.powered) pins.forEach((n, i) => { if (/^(I|DI|AI)/.test(n) && hot(this.groupPot(pn[i]))) ins.add(n); });
+      st.ins = ins;
+      st.rt.step(dt, (key) => ins.has(key.replace(/^in:/, '')));
+      const out = new Set();
+      if (st.powered) for (const n of pins) if (/^(Q|DQ)/.test(n) && !(pairStyle(pins) && /\.2$/.test(n)) && st.rt.out.get('out:' + n)) out.add(n);
+      if ([...out].join() !== [...st.out].join()) { st.out = out; changed = true; }
+    }
+    return changed;
   }
 
   /** Ein Rechenschritt: Netze verbinden, Potentiale bestimmen, Verbraucher/Spulen prüfen. */
@@ -131,6 +183,15 @@ export class Simulator {
         if (['acsource', 'generator'].includes(t)) { addPot(pn[0], { sys: 'AC', ph: 'L1' }); addPot(pn[1], { sys: 'AC', ph: 'N' }); }
         if (t === 'sitop') { addPot(pn[3], { sys: 'DC', ph: '+' }); addPot(pn[4], { sys: 'DC', ph: '+' }); addPot(pn[5], { sys: 'DC', ph: '-' }); addPot(pn[6], { sys: 'DC', ph: '-' }); }
         if (t === 'transformer' && this.energized.has(x.part.id)) { addPot(pn[2], { sys: 'AC2', ph: 'L1' }); addPot(pn[3], { sys: 'AC2', ph: 'N' }); }
+        // 3-Leiter-Sensoren (PNP): betätigt und versorgt → Schaltausgang BK führt +24 V
+        if ((t === 'sensor3' || t === 'sensor3_opt') && this.actuated(x.part) && this.sensorPowered && this.sensorPowered.has(x.part.id)) addPot(pn[2], { sys: 'DC', ph: '+' });
+        // Frequenzumrichter / Sanftanlasser: Netz da und Freigabe (DI1/IN) → Ausgang U/V/W dreiphasig
+        if ((t === 'vfd' || t === 'softstart') && this.driveOn && this.driveOn.has(x.part.id)) { addPot(pn[3], { sys: 'AC', ph: 'L1', drv: x.part.id }); addPot(pn[4], { sys: 'AC', ph: 'L2', drv: x.part.id }); addPot(pn[5], { sys: 'AC', ph: 'L3', drv: x.part.id }); }
+        // SPS-Transistorausgänge (z. B. S7-1200 DC/DC/DC): gesetzter Ausgang liefert +24 V
+        if (x.sym.kind === 'plc' && this.plc && this.plc.get(x.part.id)) {
+          const st = this.plc.get(x.part.id), pins = x.sym.pins.map((p) => p[2]);
+          if (!pairStyle(pins) && !pins.includes('1L')) for (const q of st.out) addPot(pn[pins.indexOf(q)], { sys: 'DC', ph: '+' });
+        }
       }
       const potOfNet = (net) => {
         if (!net) return null;
@@ -164,23 +225,47 @@ export class Simulator {
         }
         return false;
       };
+      const phaseOf = (net) => (potOfNet(net) || []).find((p) => p.sys === 'AC' && p.ph !== 'N');
+      const three = (a, b, c) => { const ph = [a, b, c].map(phaseOf); return ph.every(Boolean) && new Set(ph.map((p) => p.ph)).size === 3; };
+      const sensorPowered = new Set(), driveOn = new Set();
+      this.motorMode = this.motorMode || new Map();
       for (const x of this.parts) {
         const t = x.part.type, pn = this.pinNet.get(x.part.id) || [];
-        if (t === 'motor3') {
-          const ph = [0, 1, 2].map((i) => (potOfNet(pn[i]) || []).find((p) => p.sys === 'AC' && p.ph !== 'N'));
-          if (ph.every(Boolean) && new Set(ph.map((p) => p.ph)).size === 3) energized.add(x.part.id);
+        if (THREE_PH.has(t)) {
+          if (three(pn[0], pn[1], pn[2])) energized.add(x.part.id);
           continue;
         }
+        if (t === 'motor6') {
+          // Stern: U2/V2/W2 miteinander verbunden (ohne Spannung) – Dreieck: U2/V2/W2 an den Außenleitern
+          if (three(pn[0], pn[1], pn[2])) {
+            const sameGroup = pn[3] && pn[4] && pn[5] && find(pn[3]) === find(pn[4]) && find(pn[4]) === find(pn[5]);
+            if (sameGroup && !phaseOf(pn[3])) { energized.add(x.part.id); this.motorMode.set(x.part.id, 'Y'); }
+            else if (three(pn[3], pn[4], pn[5])) { energized.add(x.part.id); this.motorMode.set(x.part.id, 'Δ'); }
+            else this.motorMode.delete(x.part.id);
+          } else this.motorMode.delete(x.part.id);
+          continue;
+        }
+        if (t === 'sensor3' || t === 'sensor3_opt') { if (live(pn[0], pn[1])) sensorPowered.add(x.part.id); continue; }
+        if (t === 'vfd' || t === 'softstart') {
+          const en = (potOfNet(pn[6]) || []).some((p) => p.ph === '+' || (p.sys === 'AC' && p.ph !== 'N'));
+          if (three(pn[0], pn[1], pn[2]) && en) driveOn.add(x.part.id);
+          continue;
+        }
+        if (t === 'signal3') { for (const [i, k] of [[0, 'rt'], [1, 'ge'], [2, 'gn']]) if (live(pn[i], pn[3])) energized.add(x.part.id + ':' + k); continue; }
         if (COILS.has(t) || LOADS.has(t) || t === 'transformer') {
           if (live(pn[0], pn[1])) energized.add(x.part.id);
         }
       }
       this.energized = energized;
       this.groupPot = (net) => { const l = potOfNet(net); return l ? l[0] : null; };
+      // Sensor-/Umrichterzustand für den nächsten Durchlauf (Quellen hängen davon ab)
+      const srcKey = [...sensorPowered].join() + '|' + [...driveOn].join();
+      const srcChanged = srcKey !== this.srcKey;
+      this.sensorPowered = sensorPowered; this.driveOn = driveOn; this.srcKey = srcKey;
       // Spulen → BMK betätigt
       const before = JSON.stringify([...this.refOn]);
       this.updateCoils();
-      if (JSON.stringify([...this.refOn]) === before) break;
+      if (JSON.stringify([...this.refOn]) === before && !srcChanged) break;
     }
     // Leitungsfarben je Netz
     this.netPot = new Map();
@@ -214,6 +299,8 @@ export class Simulator {
   step(dt) {
     this.t += dt;
     this.solve();
+    // SPS-Zyklus: Eingänge lesen → Programm → Ausgänge schreiben → Schaltung neu rechnen
+    for (let i = 0; i < 3 && this.runPlcs(i ? 0 : dt); i++) this.solve();
   }
 
   /** Bauteil, das man in der Simulation bedienen kann? */
@@ -230,11 +317,11 @@ export class Simulator {
       else if (t === 'overload') { this.tripped.add(part.id); this.events.push(`${part.ref || 'Überlastrelais'} ausgelöst (Test)`); }
       else this.user.set(part.id, !this.user.get(part.id));
     } else if (TOGGLE.has(t)) this.user.set(part.id, !this.user.get(part.id));
-    this.solve();
+    this.step(0);
   }
 
   release(part) {
-    if (MOMENTARY.has(part.type)) { this.user.delete(part.id); this.solve(); }
+    if (MOMENTARY.has(part.type)) { this.user.delete(part.id); this.step(0); }
   }
 
   /** Zustand eines Bauteils für die Anzeige. */
@@ -242,7 +329,8 @@ export class Simulator {
     const t = part.type;
     if (PROTECT.has(t)) return this.tripped.has(part.id) ? 'tripped' : this.user.get(part.id) ? 'off' : 'on';
     if (COILS.has(t)) return (this.coilState.get(part.id) || {}).on ? 'on' : this.energized.has(part.id) ? 'wait' : 'off';
-    if (LOADS.has(t) || t === 'transformer') return this.energized.has(part.id) ? 'on' : 'off';
+    if (LOADS.has(t) || t === 'transformer' || t === 'motor6') return this.energized.has(part.id) ? 'on' : 'off';
+    if (t === 'signal3' || t === 'vfd' || t === 'softstart' || (this.plc && this.plc.has(part.id))) return 'dev';
     if (this.operable(part)) return this.actuated(part) ? 'pressed' : 'off';
     const k = getSym(t)?.kind;
     if (['no', 'nc', 'co'].includes(k) || t === 'main3') return this.actuated(part) ? 'pressed' : 'off';
@@ -292,15 +380,30 @@ export class Simulator {
       const pins = partPins(part);
       const cx = part.x, cy = part.y;
       if (part.type === 'lamp' || part.type === 'led' || part.type === 'fluor') {
-        if (st === 'on') { c.fillStyle = 'rgba(255,214,10,.75)'; c.beginPath(); c.arc(cx, cy, 6.5, 0, 7); c.fill(); c.fillStyle = 'rgba(255,214,10,.25)'; c.beginPath(); c.arc(cx, cy, 10, 0, 7); c.fill(); }
-      } else if (part.type === 'motor' || part.type === 'motor3') {
         if (st === 'on') {
+          // Farbe aus dem Wert (z. B. „rot“, „grün“, „RD“, „GN“) – sonst gelb
+          const v = String(part.val || '').toLowerCase();
+          const rgb = /rot|\brd\b|red/.test(v) ? '239,68,68' : /grün|gruen|\bgn\b|green/.test(v) ? '34,197,94' : /blau|\bbu\b|blue/.test(v) ? '59,130,246' : /weiß|weiss|\bwh\b|white/.test(v) ? '230,230,240' : '255,214,10';
+          c.fillStyle = `rgba(${rgb},.78)`; c.beginPath(); c.arc(cx, cy, 6.5, 0, 7); c.fill(); c.fillStyle = `rgba(${rgb},.25)`; c.beginPath(); c.arc(cx, cy, 10, 0, 7); c.fill();
+        }
+      } else if (['motor', 'motor3', 'motor6', 'motor_brake', 'pump', 'fan'].includes(part.type)) {
+        if (st === 'on') {
+          const my = part.type === 'motor' || part.type === 'pump' || part.type === 'fan' ? cy : cy + 2;
           const a = (this.t * 4) % (Math.PI * 2);
           c.strokeStyle = '#139a52'; c.lineWidth = lw;
-          c.beginPath(); c.arc(cx, cy, 8, a, a + 4.2); c.stroke();
-          const ex = cx + Math.cos(a + 4.2) * 8, ey = cy + Math.sin(a + 4.2) * 8;
+          c.beginPath(); c.arc(cx, my, 8.5, a, a + 4.2); c.stroke();
+          const ex = cx + Math.cos(a + 4.2) * 8.5, ey = my + Math.sin(a + 4.2) * 8.5;
           c.fillStyle = '#139a52'; c.beginPath(); c.arc(ex, ey, 1.2, 0, 7); c.fill();
+          const mode = this.motorMode && this.motorMode.get(part.id);
+          if (mode) { c.fillStyle = '#139a52'; c.font = '700 3.4px sans-serif'; c.textAlign = 'left'; c.fillText(mode === 'Y' ? 'Stern Y' : 'Dreieck Δ', cx + 10, my - 6); }
         }
+      } else if (part.type === 'valve' || part.type === 'brake') {
+        if (st === 'on') { c.fillStyle = 'rgba(31,94,255,.35)'; c.fillRect(cx - 5, cy - 3, 10, 6); }
+      } else if (part.type === 'signal3') {
+        [['rt', -8, '#ef4444'], ['ge', -2, '#facc15'], ['gn', 4, '#22c55e']].forEach(([kk, dy, col]) => { if (this.energized.has(part.id + ':' + kk)) { c.fillStyle = col; c.globalAlpha = 0.9; c.fillRect(cx - 9, cy + dy - 1, 18, 8); c.globalAlpha = 1; } });
+      } else if ((part.type === 'vfd' || part.type === 'softstart') && this.driveOn && this.driveOn.has(part.id)) {
+        c.fillStyle = 'rgba(19,154,82,.25)'; c.fillRect(cx - 10, cy - 12, 20, 24);
+        c.fillStyle = '#139a52'; c.font = '700 2.8px sans-serif'; c.textAlign = 'left'; c.fillText('RUN', cx + 11, cy - 10);
       } else if (['buzzer', 'bell', 'gong', 'speaker'].includes(part.type)) {
         if (st === 'on') { c.strokeStyle = '#f08c00'; c.lineWidth = lw * 0.8; for (let r = 6; r <= 10; r += 2) { c.beginPath(); c.arc(cx, cy, r + ((this.t * 8) % 2), -0.6, 0.6); c.stroke(); } }
       } else if (['coil', 'coil_on', 'coil_off', 'impulse', 'staircase'].includes(part.type)) {
@@ -317,6 +420,19 @@ export class Simulator {
         if (st === 'pressed') { c.fillStyle = 'rgba(31,94,255,.9)'; c.beginPath(); c.arc(cx - 6, cy, 1.4, 0, 7); c.fill(); }
         if (st === 'tripped' || st === 'off' && PROTECT.has(part.type)) { c.strokeStyle = '#e5383b'; c.lineWidth = lw; c.beginPath(); c.moveTo(cx - 4, cy - 4); c.lineTo(cx + 4, cy + 4); c.moveTo(cx + 4, cy - 4); c.lineTo(cx - 4, cy + 4); c.stroke(); }
       }
+      // SPS: Status-LEDs an den Ein-/Ausgängen, „RUN“ bei Versorgung
+      const pst = this.plc && this.plc.get(part.id);
+      if (pst) {
+        for (const pin of pins) {
+          const on = pst.ins.has(pin.name) || pst.out.has(pin.name);
+          if (!/^(I|DI|AI|Q|DQ)/.test(pin.name || '')) continue;
+          c.fillStyle = on ? '#22c55e' : 'rgba(120,120,120,.35)';
+          c.beginPath(); c.arc(pin.x, pin.y, 1.1, 0, 7); c.fill();
+        }
+        const b0 = pins.reduce((m, q) => ({ x: Math.min(m.x, q.x), y: Math.min(m.y, q.y) }), { x: Infinity, y: Infinity });
+        c.fillStyle = pst.powered ? '#16a34a' : '#9ca3af'; c.font = '700 2.6px sans-serif'; c.textAlign = 'left';
+        c.fillText(pst.powered ? 'RUN' : 'STOP', part.x - 4, b0.y - 2);
+      }
       // Bedienbare Bauteile markieren
       if (this.operable(part)) {
         c.strokeStyle = 'rgba(31,94,255,.55)'; c.lineWidth = lw * 0.7; c.setLineDash([1.5, 1.2]);
@@ -331,7 +447,7 @@ export class Simulator {
     const on = [];
     for (const x of this.parts) {
       const st = this.state(x.part);
-      if (st === 'on' && (COILS.has(x.part.type) || ['motor', 'motor3', 'lamp'].includes(x.part.type))) on.push(x.part.ref || x.sym.name);
+      if (st === 'on' && (COILS.has(x.part.type) || ['motor', 'motor3', 'motor6', 'motor_brake', 'lamp', 'valve', 'pump', 'fan'].includes(x.part.type))) on.push((x.part.ref || x.sym.name) + (x.part.type === 'motor6' && this.motorMode.get(x.part.id) ? ` (${this.motorMode.get(x.part.id)})` : ''));
     }
     return on;
   }
