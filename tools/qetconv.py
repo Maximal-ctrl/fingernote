@@ -1,0 +1,245 @@
+"""QElectroTech-Elemente (.elmt, CC BY 3.0) → FingerNote-Symbolformat (JSON, nach Ordnern aufgeteilt).
+Aufruf: python3 -I qetconv.py <quelle> <ziel>"""
+import sys, os, json, math, re, hashlib
+import xml.etree.ElementTree as ET
+
+SRC, DST = sys.argv[1], sys.argv[2]
+SKIP_TOP = {'98_graphics'}
+S = 0.5  # 1 px QET = 0,5 mm (QET-Raster 10 px = unser 5-mm-Raster)
+COLORS = {'red': '#ef4444', 'green': '#22c55e', 'blue': '#3b82f6', 'yellow': '#facc15', 'gray': '#9ca3af', 'grey': '#9ca3af',
+          'lightgray': '#d1d5db', 'darkgray': '#6b7280', 'cyan': '#22d3ee', 'magenta': '#d946ef', 'brown': '#92400e', 'orange': '#f97316',
+          'purple': '#9333ea', 'darkred': '#991b1b', 'darkgreen': '#166534', 'darkblue': '#1e3a8a', 'lightgreen': '#86efac', 'lightblue': '#93c5fd'}
+
+
+def r(v):
+    v = round(v * 100) / 100
+    return int(v) if v == int(v) else v
+
+
+def style(e):
+    st = dict(kv.split(':', 1) for kv in (e.get('style') or '').split(';') if ':' in kv)
+    fill = st.get('filling', 'none')
+    f = None
+    if fill in ('black',):
+        f = True
+    elif fill == 'white':
+        f = 'w'
+    elif fill in COLORS:
+        f = COLORS[fill]
+    elif fill.startswith('#'):
+        f = fill
+    dashed = st.get('line-style', 'normal') in ('dashed', 'dotted', 'dashdotted')
+    return f, dashed
+
+
+def fl(e, k, d=0.0):
+    try:
+        return float(e.get(k, d))
+    except (TypeError, ValueError):
+        return d
+
+
+def name_of(names_el):
+    out = {}
+    if names_el is None:
+        return out
+    for n in names_el.findall('name'):
+        if n.get('lang') in ('de', 'en', 'fr') and (n.text or '').strip():
+            out[n.get('lang')] = n.text.strip()
+    return out
+
+
+def best(names, fallback):
+    return names.get('de') or names.get('en') or names.get('fr') or fallback
+
+
+def ellipse_pts(x, y, w, h, start=0.0, span=360.0):
+    cx, cy, rx, ry = x + w / 2, y + h / 2, w / 2, h / 2
+    n = max(8, int(abs(span) / 15) + 1)
+    pts = []
+    for i in range(n + 1):
+        a = math.radians(start + span * i / n)
+        pts += [cx + rx * math.cos(a), cy - ry * math.sin(a)]
+    return pts
+
+
+PREFIX_RULES = [
+    (r'motor|moteur', 'M'), (r'transfo|transformer', 'T'), (r'fuse|fusib|protect|disjonct|circuit.?breaker|breaker|sectionn|rcd|differential', 'F'),
+    (r'terminal|bornier|borne|connector|plug|socket|connect', 'X'), (r'sensor|capteur|detect|probe|thermo|press|limit|fin.?de.?course', 'B'),
+    (r'signal|lamp|light|voyant|buzz|horn|sonn|haut.?parl|indicat|meter|measur', 'P'), (r'coil|bobine|relay|relais|contactor|contacteur', 'K'),
+    (r'button|push|switch|bouton|interrup|selector|commutat|contact', 'S'), (r'valve|vanne|distribut|cylind|verin', 'MB'), (r'resist', 'R'),
+    (r'capac|condens', 'C'), (r'induct|self', 'L'), (r'diode|transist|thyrist|triac|semicond', 'V'), (r'battery|batter|generat|source|supply|alim', 'G'),
+    (r'plc|automate|module|cpu|io_|logic', 'A'), (r'heat|chauff|resistance', 'E'),
+]
+
+
+def prefix_for(path, kind):
+    if kind == 'coil':
+        return 'K'
+    p = path.lower()
+    for rx, pf in PREFIX_RULES:
+        if re.search(rx, p):
+            return pf
+    if kind in ('no', 'nc', 'co'):
+        return 'S'
+    return 'A'
+
+
+def convert(fp, rel):
+    try:
+        root = ET.parse(fp).getroot()
+    except ET.ParseError:
+        return None
+    if root.tag != 'definition' or root.get('type') != 'element':
+        return None
+    names = name_of(root.find('names'))
+    desc = root.find('description')
+    if desc is None:
+        return None
+    ops, pins = [], []
+    for e in desc:
+        t = e.tag
+        f, dashed = style(e)
+        if t == 'line':
+            ops.append(['d' if dashed else 'l', fl(e, 'x1'), fl(e, 'y1'), fl(e, 'x2'), fl(e, 'y2')])
+        elif t == 'rect':
+            ops.append(['r', fl(e, 'x'), fl(e, 'y'), fl(e, 'width'), fl(e, 'height')] + ([f] if f else []))
+        elif t == 'circle':
+            d = fl(e, 'diameter')
+            ops.append(['c', fl(e, 'x') + d / 2, fl(e, 'y') + d / 2, d / 2] + ([f] if f else []))
+        elif t == 'ellipse':
+            w, h = fl(e, 'width'), fl(e, 'height')
+            if abs(w - h) < 0.01:
+                ops.append(['c', fl(e, 'x') + w / 2, fl(e, 'y') + h / 2, w / 2] + ([f] if f else []))
+            else:
+                ops.append(['p', ellipse_pts(fl(e, 'x'), fl(e, 'y'), w, h), True] + ([f] if f else []))
+        elif t == 'arc':
+            ops.append(['p', ellipse_pts(fl(e, 'x'), fl(e, 'y'), fl(e, 'width'), fl(e, 'height'), fl(e, 'start'), fl(e, 'angle')), False])
+        elif t == 'polygon':
+            pts = []
+            i = 1
+            while e.get(f'x{i}') is not None:
+                pts += [fl(e, f'x{i}'), fl(e, f'y{i}')]
+                i += 1
+            if len(pts) >= 4:
+                closed = e.get('closed', 'true') != 'false'
+                ops.append(['p', pts, closed] + ([f] if f and closed else []))
+        elif t == 'text':
+            txt = (e.get('text') or '').strip()
+            if not txt:
+                continue
+            m = re.match(r'[^,]*,([\d.]+)', e.get('font') or '')
+            size = float(m.group(1)) if m else fl(e, 'size', 6)
+            ops.append(['t', fl(e, 'x'), fl(e, 'y') - size * 0.35, txt[:40], size, 'left'])
+        elif t == 'terminal':
+            pins.append([fl(e, 'x'), fl(e, 'y'), (e.get('name') or '').strip()])
+    if not ops:
+        return None
+    # Anschlüsse aufs 5-mm-Raster: ganze Zeichnung so verschieben, dass der erste Anschluss passt
+    dx = dy = 0.0
+    if pins:
+        gx, gy = pins[0][0] * S, pins[0][1] * S
+        dx, dy = round(gx / 5) * 5 - gx, round(gy / 5) * 5 - gy
+    X = lambda v: r(v * S + dx)
+    Y = lambda v: r(v * S + dy)
+    out = []
+    for o in ops:
+        k = o[0]
+        if k in ('l', 'd'):
+            out.append([k, X(o[1]), Y(o[2]), X(o[3]), Y(o[4])])
+        elif k == 'r':
+            out.append(['r', X(o[1]), Y(o[2]), r(o[3] * S), r(o[4] * S)] + o[5:])
+        elif k == 'c':
+            out.append(['c', X(o[1]), Y(o[2]), r(o[3] * S)] + o[4:])
+        elif k == 'p':
+            pts = [X(v) if i % 2 == 0 else Y(v) for i, v in enumerate(o[1])]
+            out.append(['p', pts, o[2]] + o[3:])
+        elif k == 't':
+            out.append(['t', X(o[1]), Y(o[2]), o[3], r(max(1.2, o[4] * S * 1.05)), 'left'])
+    pp = []
+    used = set()
+    for i, (x, y, n) in enumerate(pins):
+        nm = n if n and n not in used else str(i + 1)
+        used.add(nm)
+        pp.append([r(round((x * S + dx) * 2) / 2), r(round((y * S + dy) * 2) / 2), nm])
+    # Art für die Simulation (nur eindeutige Fälle mit genau 2 Anschlüssen)
+    kind = None
+    ki = {k.get('name'): (k.text or '').strip() for k in root.iter('kindInformation')}
+    lt = root.get('link_type', 'simple')
+    if len(pp) == 2:
+        if lt == 'slave' and ki.get('type') == 'simple':
+            kind = {'NO': 'no', 'NC': 'nc'}.get(ki.get('state'))
+        elif lt == 'master' and ki.get('type') == 'coil':
+            kind = 'coil'
+    nm = best(names, os.path.splitext(os.path.basename(fp))[0].replace('_', ' '))
+    d = {'name': nm, 'pins': pp, 'ops': out, 'prefix': prefix_for(rel, kind)}
+    if names.get('en') and names.get('en') != nm:
+        d['en'] = names['en']
+    if kind:
+        d['kind'] = kind
+    return d
+
+
+def dir_name(path, fallback):
+    f = os.path.join(path, 'qet_directory')
+    if os.path.exists(f):
+        try:
+            return best(name_of(ET.parse(f).getroot().find('names')), fallback)
+        except ET.ParseError:
+            pass
+    return re.sub(r'^\d+_', '', fallback).replace('_', ' ').capitalize()
+
+
+os.makedirs(DST, exist_ok=True)
+index = {'folders': [], 'count': 0}
+total_bytes = 0
+for top in sorted(os.listdir(SRC)):
+    tp = os.path.join(SRC, top)
+    if not os.path.isdir(tp) or top.startswith('.') or top in SKIP_TOP:
+        continue
+    units = []
+    for sub in sorted(os.listdir(tp)):
+        sp = os.path.join(tp, sub)
+        if not os.path.isdir(sp) or sub in SKIP_TOP:
+            continue
+        if 'manufacturers' in sub:
+            for m in sorted(os.listdir(sp)):
+                if os.path.isdir(os.path.join(sp, m)):
+                    units.append((os.path.join(sp, m), f'{top}_{sub}_{m}', dir_name(tp, top) + ' › ' + dir_name(sp, sub) + ' › ' + dir_name(os.path.join(sp, m), m)))
+        else:
+            units.append((sp, f'{top}_{sub}', dir_name(tp, top) + ' › ' + dir_name(sp, sub)))
+    for sp, cid, title in units:
+        chunk_id = re.sub(r'[^a-z0-9]+', '_', cid.lower()).strip('_')
+        chunk = {}
+        entries = []
+        for dp, dns, fns in os.walk(sp):
+            dns.sort()
+            relparts = [q for q in os.path.relpath(dp, sp).split(os.sep) if q != '.']
+            # Ordnerpfad mit deutschen Namen
+            names = []
+            acc = sp
+            for part in relparts:
+                acc = os.path.join(acc, part)
+                names.append(dir_name(acc, part))
+            for fn in sorted(fns):
+                if not fn.endswith('.elmt'):
+                    continue
+                fp = os.path.join(dp, fn)
+                rel = os.path.relpath(fp, SRC)
+                d = convert(fp, rel)
+                if not d:
+                    continue
+                eid = 'qet_' + hashlib.sha1(rel.encode()).hexdigest()[:10]
+                chunk[eid] = d
+                entries.append([eid, d['name'], ' › '.join(names), d.get('en', '')])
+        if not chunk:
+            continue
+        js = json.dumps(chunk, ensure_ascii=False, separators=(',', ':'))
+        total_bytes += len(js.encode())
+        with open(os.path.join(DST, chunk_id + '.json'), 'w', encoding='utf-8') as fh:
+            fh.write(js)
+        index['folders'].append({'id': chunk_id, 'name': title, 'items': entries})
+        index['count'] += len(entries)
+with open(os.path.join(DST, 'index.json'), 'w', encoding='utf-8') as fh:
+    json.dump(index, fh, ensure_ascii=False, separators=(',', ':'))
+print('Elemente', index['count'], 'Ordner', len(index['folders']), 'MB', round(total_bytes / 1e6, 1))

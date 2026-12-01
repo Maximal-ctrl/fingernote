@@ -701,7 +701,7 @@ export class SchematicEditor {
         const add = el('button', { class: 'sym-tile add', title: 'Eigenes Bauteil erstellen', html: `${icon('plus')}<span>${this.scaled() ? 'Neues Gerät' : 'Neues Bauteil'}</span>` });
         add.addEventListener('click', () => (this.scaled() ? this.deviceEditor() : this.symbolEditor()));
         grid.append(add);
-        for (const [k, v] of Object.entries(allSymbols()).filter(([, v]) => v.custom && (v.kind === 'cab') === this.scaled())) {
+        for (const [k, v] of Object.entries(allSymbols()).filter(([, v]) => v.custom && !v.ext && (v.kind === 'cab') === this.scaled())) {
           const b = el('button', { class: `sym-tile ${this.placeType === k && this.tool === 'place' ? 'on' : ''}`, title: v.name }, symbolPreview(k), el('span', null, v.name));
           b.addEventListener('click', () => this.startPlace(k));
           const ed = el('button', { class: 'sym-edit', 'aria-label': 'Bearbeiten', html: icon('pencil') });
@@ -728,7 +728,46 @@ export class SchematicEditor {
       }
       list.append(grid);
     }
-    if (!list.children.length) list.append(el('div', { class: 'side-empty' }, 'Kein Bauteil gefunden'));
+    if (!this.scaled()) this.fillExt(list, s);
+    else if (!list.children.length) list.append(el('div', { class: 'side-empty' }, 'Kein Bauteil gefunden'));
+  }
+
+  /** Erweiterte Bibliothek (QElectroTech, > 8000 Schaltzeichen) unten in der Bauteilliste */
+  fillExt(list, s) {
+    const head = el('div', { class: 'nav-h qet-h' }, 'Erweiterte Bibliothek');
+    const open = el('button', { class: 'btn qet-open', html: `${icon('search')}<span>Über 8000 Bauteile durchsuchen …</span>` });
+    open.addEventListener('click', async () => {
+      const { openBrowser } = await import('./qetlib.js');
+      const d = await openBrowser();
+      if (d) this.useExt(d);
+    });
+    list.append(head, open);
+    const used = Object.entries(allSymbols()).filter(([, v]) => v.ext && (!s || `${v.name} ${v.en || ''}`.toLowerCase().includes(s)));
+    if (used.length) {
+      const grid = el('div', { class: 'sym-grid' });
+      for (const [k, v] of used) {
+        const b = el('button', { class: `sym-tile ${this.placeType === k && this.tool === 'place' ? 'on' : ''}`, title: v.name }, symbolPreview(k), el('span', null, v.name));
+        b.addEventListener('click', () => this.startPlace(k));
+        grid.append(b);
+      }
+      list.append(grid);
+    }
+    if (s.length >= 2) {
+      const grid = el('div', { class: 'sym-grid' });
+      const wait = el('div', { class: 'side-empty' }, 'Suche in der erweiterten Bibliothek …');
+      list.append(wait, grid);
+      import('./qetlib.js').then(async ({ search, tile }) => {
+        const res = await search(s, 30);
+        if (!wait.isConnected) return;
+        wait.textContent = res.length ? `${res.length >= 30 ? 'Erste 30' : res.length} Treffer – mehr über „durchsuchen“` : 'Kein Treffer in der erweiterten Bibliothek';
+        for (const it of res) grid.append(tile(it, (d) => this.useExt(d)));
+      }).catch(() => { wait.textContent = 'Erweiterte Bibliothek offline nicht verfügbar'; });
+    }
+  }
+
+  useExt(def) {
+    registerCustom([def]);
+    this.startPlace(def.id);
   }
 
   // ------------------------------------------------------------ Öffnen / Speichern

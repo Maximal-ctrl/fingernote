@@ -815,3 +815,24 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .fup-sub { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fup-dlg { display: flex; flex-direction: column; gap: 12px; min-width: min(380px, 80vw); }
 @media (max-width: 760px) { .fup-pal { width: 150px; } .fup-sub { display: none; } }
+
+/* Erweiterte Bibliothek (QElectroTech) */
+.qet-dlg.dlg { width: min(1100px, 100%); height: min(860px, 100%); display: flex; flex-direction: column; }
+.qet-dlg .dlg-body { flex: 1; min-height: 0; display: flex; }
+.qet-root { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.qet-search { width: 100%; }
+.qet-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 250px 1fr; gap: 12px; }
+.qet-folders { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding-right: 4px; -webkit-overflow-scrolling: touch; }
+.qet-folder { display: flex; justify-content: space-between; gap: 6px; text-align: left; padding: 7px 10px; border-radius: 10px; font-size: 12.5px; color: var(--text-2); }
+.qet-folder small { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.qet-folder.on { background: var(--accent-soft, rgba(80,110,255,.14)); color: var(--text); font-weight: 650; }
+.qet-right { overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch; }
+.qet-info { font-size: 12.5px; color: var(--text-3); margin: 2px 0 8px; }
+.qet-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.qet-prev { display: inline-flex; width: 58px; height: 58px; align-items: center; justify-content: center; color: var(--text); }
+.qet-prev svg { display: block; }
+.qet-wait { border-radius: 8px; background: var(--line); opacity: .4; }
+.qet-credit { font-size: 10.5px; color: var(--text-3); line-height: 1.35; }
+.qet-open { width: 100%; justify-content: center; margin: 2px 0 8px; display: flex; gap: 6px; align-items: center; }
+.qet-open svg { width: 18px; height: 18px; }
+@media (max-width: 700px) { .qet-main { grid-template-columns: 1fr; grid-template-rows: 120px 1fr; } }

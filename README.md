@@ -61,6 +61,9 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   Kurzschluss löst die Sicherung aus
 - **SPS-Programm im Stromlaufplan**: LOGO!/S7 antippen → „Programm (FUP)“ – Eingänge/Ausgänge der Steuerung
   als Bausteine, läuft in der Simulation mit (LED-Anzeige an I/Q, RUN/STOP)
+- **Erweiterte Bibliothek mit über 8000 Schaltzeichen** (allpolig, einpolig, EN 60617, Herstellerartikel von
+  ABB, Siemens, Wago, Phoenix Contact, Schneider u. v. m., Pneumatik, Hydraulik, Logik, Energietechnik) –
+  Suche direkt in der Bauteilliste oder im großen Bibliotheks-Fenster mit Ordnern, wird erst bei Bedarf geladen
 - **Antriebe & Sensoren**: Motor mit 6 Klemmen (Stern/Dreieck wird erkannt), Motor mit Bremse, Magnetventil,
   Pumpe, Lüfter, Frequenzumrichter, Sanftanlasser, 3-Leiter-Sensoren (PNP), Signalsäule – alle simulierbar
 - **Installationsplan** (neue Buchart): Wände, Türen, Fenster, Installationssymbole nach DIN EN 60617-11
@@ -126,3 +129,10 @@ Neue Version hochladen und in `sw.js` die `VERSION` erhöhen (siehe `CLAUDE.md`)
 ## Technik
 Reines HTML/CSS/JavaScript ohne Build-Schritt. PDF-Import über [pdf.js](https://mozilla.github.io/pdf.js/)
 (Apache-2.0, im Ordner `lib/`). Einige Symbolformen sind an [Lucide](https://lucide.dev) angelehnt (ISC).
+
+## Lizenzhinweis Schaltzeichen
+
+Die Schaltzeichen der *erweiterten Bibliothek* (`lib/qet/`) stammen aus der Elementsammlung von
+[QElectroTech](https://qelectrotech.org) (© QElectroTech-Team) und stehen unter der Lizenz
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Sie wurden mit `tools/qetconv.py` in das
+FingerNote-Format umgerechnet (Maßstab, Raster, Namen). Lizenztext: `lib/qet/LICENSE.txt`.

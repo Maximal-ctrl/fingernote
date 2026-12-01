@@ -461,7 +461,7 @@ export const INSTALL_CATEGORIES = ['Eigene Bauteile', 'Installation', 'Installat
 // ---------------------------------------------------------------- Eigene Bauteile
 const CUSTOM = {};
 export function getSym(type) { return SYMBOLS[type] || CUSTOM[type] || null; }
-export function registerCustom(list) { for (const c of list || []) if (c && c.id) CUSTOM[c.id] = { ...c, cat: 'Eigene Bauteile', custom: true }; }
+export function registerCustom(list) { for (const c of list || []) if (c && c.id) CUSTOM[c.id] = { ...c, cat: c.ext ? 'Erweiterte Bibliothek' : 'Eigene Bauteile', custom: true }; }
 export function unregisterCustom(id) { delete CUSTOM[id]; }
 export function allSymbols() { return { ...SYMBOLS, ...CUSTOM }; }
 
