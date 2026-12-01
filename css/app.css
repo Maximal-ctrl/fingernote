@@ -887,3 +887,7 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .lupe-sp { flex: 1; }
 .lupe-pad { width: 100%; height: min(30vh, 260px); border-radius: 12px; background: #fff; touch-action: none; box-shadow: inset 0 0 0 1px var(--line); cursor: crosshair; }
 .lupe-frame { position: absolute; left: 0; top: 0; border: 2px solid var(--accent); border-radius: 6px; background: rgba(106, 92, 255, 0.06); z-index: 20; touch-action: none; cursor: move; pointer-events: auto; }
+.mat-wrap { max-height: 60vh; overflow: auto; }
+.mat-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mat-tbl th, .mat-tbl td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.mat-tbl th { color: var(--text-3); font-weight: 650; position: sticky; top: 0; background: var(--surface); }

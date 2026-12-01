@@ -116,6 +116,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
 - **Installationsplan** (neue Buchart): Wände, Türen, Fenster, Installationssymbole nach DIN EN 60617-11
   (Steckdosen, Aus-/Serien-/Wechsel-/Kreuzschalter, Leuchten, Verteiler, Rauchmelder, LAN/TV/TAE …),
   Leitungen mit Aderzahl und Bezeichnung (z. B. NYM-J 3×1,5), Maßstab im Schriftfeld
+  – **Material & Leitungslängen** (Export → Material …): Geräte gezählt, Leitungslängen je Typ aus dem Maßstab
+  (+10 % Zuschlag), als CSV sicherbar
 - **PDFs** als Buch importieren oder in ein Buch einfügen – jede Seite direkt beschreibbar
 - **Import aus OneNote** (über das Microsoft-Konto): alle Notizbücher, Abschnittsgruppen und Abschnitte als
   Ordner und Bücher – mit Text (Überschriften, Listen, Checklisten, Tabellen), Bildern und Handschrift

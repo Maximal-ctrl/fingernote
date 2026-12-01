@@ -2718,6 +2718,7 @@ export class SchematicEditor {
       { label: 'Netzliste (CSV)', icon: 'network', run: () => this.exportNets() },
       { label: 'Klemmenplan (CSV)', icon: 'list', run: () => this.exportTerminals() },
       ...(this.kind === 'cabinet' ? [{ label: 'Leitungsliste mit Längen (CSV)', icon: 'list', run: () => this.exportWireList() }] : []),
+      ...(this.kind === 'install' ? [{ label: 'Material & Leitungslängen …', icon: 'list', run: () => this.installMaterial() }] : []),
     ]);
   }
 
@@ -2758,6 +2759,36 @@ export class SchematicEditor {
   csv(rows) {
     const esc = (v) => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     return new Blob(['﻿' + rows.map((r) => r.map(esc).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  }
+
+  /** Installationsplan: Geräte zählen, Leitungslängen je Typ aus dem Maßstab (+10 % Zuschlag) */
+  async installMaterial() {
+    const devs = new Map(), cables = new Map();
+    let noScale = false;
+    this.sheets().forEach((sh) => {
+      const m = String(sh.meta && sh.meta.scale || '').match(/1\s*:\s*(\d+)/);
+      const sc = m ? +m[1] : 50;
+      if (!m) noScale = true;
+      for (const p of sh.parts) {
+        const sym = getSym(p.type); if (!sym || ['net', 'gnd'].includes(sym.kind) || /^r_/.test(p.type)) continue;
+        const k = sym.name + (p.val ? ` (${p.val})` : '');
+        devs.set(k, (devs.get(k) || 0) + 1);
+      }
+      for (const w of sh.wires) {
+        let L = 0; for (let i = 0; i + 3 < w.pts.length; i += 2) L += Math.hypot(w.pts[i + 2] - w.pts[i], w.pts[i + 3] - w.pts[i + 1]);
+        const k = w.label || (w.n ? `Leitung ${w.n}-adrig (ohne Bezeichnung)` : 'Leitung (ohne Bezeichnung)');
+        cables.set(k, (cables.get(k) || 0) + (L * sc) / 1000);
+      }
+    });
+    const rows = [['Art', 'Benennung', 'Menge', 'Einheit']];
+    [...devs].sort((a, b) => a[0].localeCompare(b[0], 'de')).forEach(([k, n]) => rows.push(['Gerät', k, n, 'Stk']));
+    [...cables].sort((a, b) => a[0].localeCompare(b[0], 'de')).forEach(([k, m]) => rows.push(['Leitung', k, Math.ceil(m * 1.1), 'm (inkl. 10 % Zuschlag)']));
+    if (rows.length === 1) { toast('Noch keine Geräte oder Leitungen im Plan'); return; }
+    const tbl = el('table', { class: 'mat-tbl' }, el('tr', null, ...rows[0].map((h) => el('th', null, h))), ...rows.slice(1).map((r) => el('tr', null, ...r.map((c) => el('td', null, String(c))))));
+    const v = await dialog({ title: 'Material & Leitungslängen', wide: true, body: el('div', null,
+      el('p', { class: 'field-hint' }, `Leitungslängen aus der Zeichnung über den Maßstab im Schriftfeld${noScale ? ' (nicht angegeben – 1:50 angenommen)' : ''}; Höhenwechsel/Steigleitungen bitte ergänzen.`), el('div', { class: 'mat-wrap' }, tbl)),
+      buttons: [{ label: 'Als CSV sichern', value: 'csv' }, { label: 'Schließen', value: null, primary: true }] });
+    if (v === 'csv') offerFile(this.csv(rows), `${safeFileName(this.nb.name)} – Materialliste.csv`, 'Materialliste ist fertig');
   }
 
   exportBom() {
