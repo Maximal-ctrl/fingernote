@@ -1451,6 +1451,60 @@ export class Editor {
     toast('Bild eingefügt – ziehen zum Verschieben, Ecke ziehen zum Skalieren');
   }
 
+  /** Schaltzeichen (FingerNote-Symbolformat) als bearbeitbare Striche einfügen – Anschlüsse liegen auf dem 5-mm-Raster */
+  insertSymbol(def, scale = 1) {
+    const L = this.currentLayout();
+    const page = L.page;
+    const K = ink.MM * scale, BOX = ink.MM * 5;
+    const c = this.toPage(L, this.W / 2, this.H / 2);
+    const ox = page.infinite ? 0 : (page.w % BOX) / 2, oy = page.infinite ? 0 : (page.h % BOX) / 2;
+    const cx = Math.round((c.x - ox) / BOX) * BOX + ox, cy = Math.round((c.y - oy) / BOX) * BOX + oy;
+    const P = (x, y) => [round2(cx + x * K), round2(cy + y * K)];
+    const ts = this.toolState;
+    const col = ts.pen.colors[ts.pen.ci], w = Math.max(2, Math.min(4, ts.pen.widths[ts.pen.wi]));
+    const strokes = [], texts = [];
+    const add = (list, closed, width = w, arc = false) => {
+      if (closed && list.length) list = [...list, list[0]];
+      if (list.length < 2) return;
+      const pts = [];
+      for (const [x, y] of list) pts.push(...P(x, y), 0.5);
+      strokes.push({ id: uid(), t: 'ball', c: col, w: width, pts, sim: true, sh: !arc });
+    };
+    const circ = (x, y, r, a0 = 0, a1 = 360) => { const out = []; const n = Math.max(10, Math.round(Math.abs(a1 - a0) / 10)); for (let i = 0; i <= n; i++) { const a = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180; out.push([x + Math.cos(a) * r, y + Math.sin(a) * r]); } return out; };
+    for (const o of def.ops || []) {
+      switch (o[0]) {
+        case 'l': add([[o[1], o[2]], [o[3], o[4]]]); break;
+        case 'd': { // gestrichelt
+          const L2 = Math.hypot(o[3] - o[1], o[4] - o[2]), n = Math.max(1, Math.round(L2 / 1.6));
+          for (let i = 0; i < n; i += 2) { const t0 = i / n, t1 = Math.min(1, (i + 1) / n); add([[o[1] + (o[3] - o[1]) * t0, o[2] + (o[4] - o[2]) * t0], [o[1] + (o[3] - o[1]) * t1, o[2] + (o[4] - o[2]) * t1]]); }
+          break;
+        }
+        case 'r': add([[o[1], o[2]], [o[1] + o[3], o[2]], [o[1] + o[3], o[2] + o[4]], [o[1], o[2] + o[4]]], true); break;
+        case 'c': if (o[4] && o[4] !== 'w' && o[3] * K < 8) add([[o[1] - 0.01, o[2]], [o[1] + 0.01, o[2]]], false, Math.max(w, o[3] * 2 * K)); else add(circ(o[1], o[2], o[3]), false, w, true); break;
+        case 'a': add(circ(o[1], o[2], o[3], o[4], o[5]), false, w, true); break;
+        case 'p': { const l = []; for (let i = 0; i < o[1].length; i += 2) l.push([o[1][i], o[1][i + 1]]); add(l, !!o[2], w, l.length > 12); break; }
+        case 't': {
+          const size = round2(Math.max(10, (o[4] || 3) * K * 1.1));
+          const tw = round2(Math.max(size * 0.7 * String(o[3]).length, size * 1.5) + 6);
+          const [tx, ty] = P(o[1], o[2]);
+          const x = o[5] === 'left' ? tx : o[5] === 'right' ? tx - tw : tx - tw / 2;
+          texts.push({ id: uid(), x: round2(x), y: round2(ty - size * 0.62), w: tw, size, c: col, text: String(o[3]) });
+          break;
+        }
+        default: break;
+      }
+    }
+    if (!strokes.length && !texts.length) { toast('Dieses Zeichen hat keine Striche.'); return; }
+    const before = this.snap(page);
+    page.strokes = [...page.strokes, ...strokes];
+    page.texts = [...page.texts, ...texts];
+    this.pushContent(page, before);
+    this.tool = 'lasso';
+    this.ui.refreshTool();
+    this.setSelection(L, new Set([...strokes, ...texts].map((q) => q.id)));
+    toast(`${def.name || 'Schaltzeichen'} eingefügt – ziehen zum Verschieben, Ecke ziehen zum Skalieren`);
+  }
+
   // ------------------------------------------------------------ Eingabe
   bindInput() {
     const c = this.live;

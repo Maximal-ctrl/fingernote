@@ -17,6 +17,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
 - **Papiervorlagen:** Blanko, Liniert, Kariert, Punktiert, Cornell, Notenpapier, **Liniert/Kariert mit Rand**
   (Schulheft), **Millimeterpapier**, **Isometrisch**, **Aufgabenliste**, **Wochenplaner**; Papier Weiß, Creme, Grau,
   Grün, Blau, Dunkel
+- **Schaltzeichen im Notizbuch:** Menü „⋯ → Schaltzeichen einfügen“ – alle Symbole des Stromlaufplans und die
+  über 8000 Zeichen der erweiterten Bibliothek als bearbeitbare Striche, Anschlüsse genau auf dem 5-mm-Karo
 - **Kapitel** in jedem Buch (wie Abschnitte in OneNote), Seiten zwischen Kapiteln verschiebbar
 - **Stromlaufplan-Editor** (neue Buchart): Symbole nach IEC 60617 (Kontakte, Taster, Schütze, Zeitrelais,
   Sicherungen, Motoren, Leuchten, Halbleiter, Quellen …), Blätter A4/A3 mit Spalten und Schriftfeld,

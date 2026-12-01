@@ -830,6 +830,7 @@ export class EditorUI {
     items.push(
       { sep: true },
       { label: 'Bild einfügen', icon: 'image', run: () => this.pickImage() },
+      { label: 'Schaltzeichen einfügen …', icon: 'network', run: () => this.symbolDialog() },
       { label: ed.infinite ? 'PDF auf die Leinwand legen' : 'PDF-Seiten einfügen', icon: 'pdf', run: () => this.importPdf() },
       { label: 'Exportieren & teilen …', icon: 'share', run: () => this.exportDialog() },
       { sep: true },
@@ -838,6 +839,49 @@ export class EditorUI {
       { label: ed.infinite ? 'Alles zeigen' : 'Auf Seitenbreite zoomen', icon: 'fit', run: () => { ed.fit(); this.updateZoomIndicator(); } },
       { label: 'Gesten & Tipps', icon: 'info', run: () => showHelp() });
     menu(btn, items);
+  }
+
+  /** Schaltzeichen-Auswahl: eingebaute Symbole + erweiterte Bibliothek (> 8000) */
+  async symbolDialog() {
+    const [{ allSymbols, CATEGORIES, INSTALL_CATEGORIES }, Q] = await Promise.all([import('./schem-symbols.js'), import('./qetlib.js')]);
+    const cats = [...new Set([...CATEGORIES, ...INSTALL_CATEGORIES])].filter((c) => c !== 'Eigene Bauteile');
+    const builtins = Object.entries(allSymbols()).filter(([, v]) => v.ops && v.kind !== 'cab' && (cats.includes(v.cat) || v.custom)).map(([id, v]) => ({ ...v, id }));
+    let size = getSettings().symScale || 1;
+    const inp = el('input', { class: 'inp qet-search', type: 'search', placeholder: 'Suchen: Schließer, Schütz, Motor, Steckdose, Wechselschalter …' });
+    const grid = el('div', { class: 'sym-grid qet-grid' });
+    const info = el('div', { class: 'qet-info' });
+    const sizeSeg = segmented([[0.6, 'Klein'], [1, 'Normal (Raster 5 mm)'], [1.6, 'Groß']], size, (v) => { size = v; saveSettings({ symScale: v }); });
+    let closeFn = () => {}, gen = 0;
+    const pick = (def) => { closeFn(null); this.ed.insertSymbol(def, size); };
+    const tileFor = (def) => { const b = el('button', { class: 'sym-tile qet-tile', title: def.name }, Q.svgPreview(def), el('span', null, def.name)); b.addEventListener('click', () => pick(def)); return b; };
+    const run = async () => {
+      const my = ++gen, q = inp.value.trim().toLowerCase();
+      grid.innerHTML = '';
+      const own = builtins.filter((d) => !q || `${d.name} ${d.cat} ${d.prefix || ''}`.toLowerCase().includes(q));
+      if (!q) {
+        for (const c of [...cats, 'Erweiterte Bibliothek', 'Eigene Bauteile']) {
+          const l = own.filter((d) => d.cat === c || (c === 'Eigene Bauteile' && d.custom && !d.ext) || (c === 'Erweiterte Bibliothek' && d.ext));
+          if (!l.length) continue;
+          grid.append(el('div', { class: 'nav-h qet-span' }, c), ...l.map(tileFor));
+        }
+        info.textContent = `${own.length} Schaltzeichen · Suchbegriff eingeben, um zusätzlich über 8000 Zeichen der erweiterten Bibliothek zu durchsuchen`;
+        return;
+      }
+      grid.append(...own.map(tileFor));
+      info.textContent = `${own.length} eingebaute Treffer · suche in der erweiterten Bibliothek …`;
+      try {
+        const res = await Q.search(q, 120);
+        if (my !== gen) return;
+        if (res.length) grid.append(el('div', { class: 'nav-h qet-span' }, 'Erweiterte Bibliothek'));
+        for (const it of res) grid.append(Q.tile(it, (d) => pick(d)));
+        info.textContent = `${own.length} eingebaute + ${res.length >= 120 ? 'über 120' : res.length} Treffer aus der erweiterten Bibliothek`;
+      } catch { if (my === gen) info.textContent = `${own.length} Treffer · erweiterte Bibliothek offline nicht verfügbar`; }
+    };
+    let t = 0;
+    inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 200); });
+    const body = el('div', { class: 'qet-root' }, inp, sizeSeg, info, el('div', { class: 'qet-right' }, grid), el('div', { class: 'qet-credit' }, Q.QET_CREDIT));
+    run();
+    await dialog({ title: 'Schaltzeichen einfügen', body, wide: true, cls: 'qet-dlg', buttons: [{ label: 'Schließen', value: null }], onOpen: (box, close) => { closeFn = close; setTimeout(() => inp.focus(), 250); } });
   }
 
   async pickImage() {
