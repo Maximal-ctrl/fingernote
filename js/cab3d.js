@@ -81,14 +81,19 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const bend = el('input', { type: 'range', min: '4', max: '15', step: '1', value: '10', class: 'c3d-range' });
   const bendLab = el('span', { class: 'c3d-lab' }, '10 × d');
   const doorAng = el('input', { type: 'range', min: '0', max: '115', step: '1', value: '0', class: 'c3d-range' });
-  const doorWrap = el('label', { class: 'c3d-slider', hidden: true }, el('span', { class: 'c3d-lab' }, 'Tür'), doorAng);
+  const doorWrap = el('label', { class: 'c3d-slider', hidden: true }, el('span', { class: 'c3d-lab' }, 'Öffnung'), doorAng);
+  const doorSeg = el('div', { class: 'c3d-seg' }, el('span', { class: 'c3d-lab' }, 'Tür'), ...[['none', 'aus'], ['closed', 'zu'], ['open', 'offen']].map(([v, l]) => {
+    const b = el('button', { class: 'c3d-btn', type: 'button', dataset: { door: v } }, l);
+    b.addEventListener('click', () => setDoorMode(v));
+    return b;
+  }));
   root.append(el('div', { class: 'c3d-bar glass' },
     el('b', null, meta.title || 'Schaltschrank 3D'), info, el('span', { class: 'c3d-sp' }),
     btn('Isometrie', () => view('iso')), btn('Vorne', () => view('front')), btn('Oben', () => view('top')), btn('Seite', () => view('side')),
     el('span', { class: 'c3d-sep' }),
     toggleBtn('Verdrahtung', true, (v) => { wireGroup.visible = v; }),
     toggleBtn('Kanaldeckel', false, (v) => { lids.visible = v; }),
-    toggleBtn('Tür', false, (v) => { door.visible = v; doorWrap.hidden = !v; if (v && +doorAng.value === 0) { doorAng.value = '0'; setDoor(0); } }),
+    doorSeg,
     toggleBtn('Gehäuse', true, (v) => { housing.visible = v; outside.visible = v; }),
     el('span', { class: 'c3d-sep' }),
     el('label', { class: 'c3d-slider' }, el('span', { class: 'c3d-lab' }, 'Biegeradius'), bend, bendLab), doorWrap,
@@ -140,8 +145,9 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const mountOf = (p) => p.mount || getSym(p.type).mount || 'plate';
   const inner = allParts.filter((p) => mountOf(p) === 'plate');
   const maxDev = inner.reduce((m, p) => Math.max(m, depthOf(p.type)), 0);
-  const HW = Math.round((PW + 50) / 50) * 50, HH = Math.round((PH + 50) / 50) * 50;
-  const HD = Math.max(200, Math.ceil((maxDev + 7.5 + 70) / 50) * 50);
+  const box3 = meta.box || null;
+  const HW = box3 ? box3.w : Math.round((PW + 50) / 50) * 50, HH = box3 ? box3.h : Math.round((PH + 50) / 50) * 50;
+  const HD = box3 ? box3.d : Math.max(200, Math.ceil((maxDev + 7.5 + 70) / 50) * 50);
   const T = 2;
   const zBack = -12 - T, zFront = HD - 12 - T; // Rückwand / Vorderkante
 
@@ -154,7 +160,8 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   housing.add(box(T, HH, HD, hm, HW / 2 - T / 2, 0, zBack + HD / 2));
   housing.add(box(HW, T, HD, hm, 0, HH / 2 - T / 2, zBack + HD / 2));
   housing.add(box(HW, T, HD, hm, 0, -HH / 2 + T / 2, zBack + HD / 2));
-  housing.add(box(HW - 20, 100, HD - 20, mat(0x2b2e34, { r: 0.85 }), 0, -HH / 2 - 50, zBack + HD / 2));
+  { const pm = mat(0x2b2e34, { r: 0.85 }); const py = -HH / 2 - 50;
+    housing.add(box(HW - 20, 100, 12, pm, 0, py, zBack + HD - 16), box(HW - 20, 100, 12, pm, 0, py, zBack + 16), box(12, 100, HD - 20, pm, -HW / 2 + 16, py, zBack + HD / 2), box(12, 100, HD - 20, pm, HW / 2 - 16, py, zBack + HD / 2)); }
   const fr = mat(0xbcc0c6, { r: 0.45, m: 0.3 });
   for (const [w, h, x, y] of [[HW, 22, 0, HH / 2 - 11], [HW, 22, 0, -HH / 2 + 11], [22, HH, -HW / 2 + 11, 0], [22, HH, HW / 2 - 11, 0]]) housing.add(box(w, h, 8, fr, x, y, zFront - 4));
   // Erdungsbolzen
@@ -466,10 +473,71 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     }
     pickables.push(g);
   }
+  // ---- Flächen-Blätter: Tür innen/außen, Seitenwände, Dach, Boden (innen/außen)
+  const T2 = T;
+  const zMid = zBack + HD / 2;
+  const faceSheets = (meta.sheets || []).filter((sh) => sh.meta && sh.meta.mount && sh.meta.mount !== 'plate');
+  for (const fs of faceSheets) {
+    const face = fs.meta.mount;
+    const outer = face.endsWith('-out');
+    // Bezugspunkt: Mitte des Flächenumrisses
+    const ref = (fs.walls || []).find((w) => w.kind === 'plate');
+    let fx = 100, fy = 100;
+    if (ref) { fx = (ref.pts[0] + ref.pts[2]) / 2; fy = (ref.pts[1] + ref.pts[3]) / 2; }
+    else if (fs.parts.length) { let a = Infinity, b2 = Infinity, c2 = -Infinity, d2 = -Infinity; for (const p of fs.parts) { const bb = partBox(p); a = Math.min(a, bb.x0); b2 = Math.min(b2, bb.y0); c2 = Math.max(c2, bb.x1); d2 = Math.max(d2, bb.y1); } fx = (a + c2) / 2; fy = (b2 + d2) / 2; }
+    const U = (sx) => R(sx - fx), V = (sy) => -R(sy - fy);
+    const G = new THREE.Group();
+    // Schienen und Kanäle auf der Fläche
+    for (const w of fs.walls || []) {
+      if (w.kind !== 'rail' && w.kind !== 'duct') continue;
+      const [ax, ay, bx, by] = w.pts;
+      const horiz = Math.abs(ay - by) <= Math.abs(ax - bx);
+      const len = R(horiz ? Math.abs(bx - ax) : Math.abs(by - ay)), wid = R(w.t || 7);
+      const gw = horiz ? len : wid, gh = horiz ? wid : len;
+      const mx = U((ax + bx) / 2), my = V((ay + by) / 2);
+      if (w.kind === 'rail') { G.add(box(gw, gh * 0.72, 1.2, railMat, mx, my, 6.9)); G.add(box(gw, gh, 1, railDark, mx, my, 0.5)); }
+      else { const dep = wid <= 30 ? 40 : 60; G.add(box(gw, gh, 2, ductMat, mx, my, 1)); for (const sgn of [1, -1]) G.add(box(horiz ? gw : 2, horiz ? 2 : gh, dep, ductMat, horiz ? mx : mx + sgn * (gw / 2 - 1), horiz ? my + sgn * (gh / 2 - 1) : my, dep / 2)); }
+    }
+    const fRails = (fs.walls || []).filter((r) => r.kind === 'rail' && Math.abs(r.pts[1] - r.pts[3]) < 0.01).map((r) => r.pts[1]);
+    for (const p of fs.parts) {
+      const sym = getSym(p.type);
+      if (!sym || sym.kind !== 'cab') continue;
+      const bb = partBox(p);
+      const w = R(bb.x1 - bb.x0), h = R(bb.y1 - bb.y0);
+      const devLike = (sym.mount || 'plate') === 'plate';
+      const g = devLike ? modelDevice(p, sym, w, h, depthOf(p.type)) : modelOutside(p, sym, w, h);
+      g.position.set(U((bb.x0 + bb.x1) / 2), V((bb.y0 + bb.y1) / 2), devLike && fRails.some((y) => Math.abs(y - p.y) < 0.01) ? 7.5 : 0);
+      g.userData.face = face;
+      G.add(g);
+      pickables.push(g);
+    }
+    // Fläche → Lage am Schrank (Blickrichtung beim Bestücken: von dort, wo man steht)
+    const holder = new THREE.Group();
+    holder.add(G);
+    if (face === 'door-out') { holder.position.set(HW / 2, 0, 3); door.add(holder); continue; }
+    if (face === 'door-in') { holder.position.set(HW / 2, 0, -15); holder.rotation.y = Math.PI; door.add(holder); continue; }
+    if (face === 'right-out') { holder.position.set(HW / 2, 0, zMid); holder.rotation.y = Math.PI / 2; }
+    else if (face === 'right-in') { holder.position.set(HW / 2 - T2, 0, zMid); holder.rotation.y = -Math.PI / 2; }
+    else if (face === 'left-out') { holder.position.set(-HW / 2, 0, zMid); holder.rotation.y = -Math.PI / 2; }
+    else if (face === 'left-in') { holder.position.set(-HW / 2 + T2, 0, zMid); holder.rotation.y = Math.PI / 2; }
+    else if (face === 'top-out') { holder.position.set(0, HH / 2, zMid); holder.rotation.x = -Math.PI / 2; }
+    else if (face === 'bottom-in') { holder.position.set(0, -HH / 2 + T2, zMid); holder.rotation.x = -Math.PI / 2; }
+    else if (face === 'top-in' || face === 'bottom-out') { holder.position.set(0, face === 'top-in' ? HH / 2 - T2 : -HH / 2, zMid); holder.rotation.x = Math.PI / 2; G.rotation.z = Math.PI; }
+    (outer ? outside : housing).add(holder);
+  }
   // Tür zeigen, sobald Türbauteile vorhanden sind
   const hasDoorParts = door.children.length > 3;
+  setDoorMode(hasDoorParts ? 'open' : 'none');
+  if (meta.face && meta.face.startsWith('door')) setDoorMode('open');
   function setDoor(deg) { doorPivot.rotation.y = -deg * Math.PI / 180; }
   doorAng.addEventListener('input', () => setDoor(+doorAng.value));
+  function setDoorMode(m) {
+    door.visible = m !== 'none';
+    doorWrap.hidden = m !== 'open';
+    doorSeg.querySelectorAll('[data-door]').forEach((b) => b.classList.toggle('on', b.dataset.door === m));
+    if (m === 'closed') { doorAng.value = '0'; setDoor(0); }
+    if (m === 'open') { if (+doorAng.value < 10) doorAng.value = '105'; setDoor(+doorAng.value); }
+  }
 
   // ------------------------------------------------ Verdrahtung
   const wireGroup = new THREE.Group();
@@ -600,7 +668,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
         : `<b>Leitung ${esc(w.id || '')} · ${esc(w.net)}</b><span>${esc(w.from)} → ${esc(w.to)}</span><span>Farbe: ${esc(w.colorName)} · ${String(w.mm2).replace('.', ',')} mm² · ca. ${w.len} mm</span>`);
     } else {
       const p = o.userData.part, sym = o.userData.sym;
-      showCard(`<b>${esc(p.ref || '')} ${esc(sym.name)}</b>${p.val ? `<span>${esc(p.val)}</span>` : ''}${p.note ? `<span>${esc(p.note)}</span>` : ''}<small>Einbauort: ${({ plate: 'Montageplatte', door: 'Tür', left: 'Seitenwand links', right: 'Seitenwand rechts', top: 'Dach', bottom: 'Boden' })[mountOf(p)]}</small>`);
+      showCard(`<b>${esc(p.ref || '')} ${esc(sym.name)}</b>${p.val ? `<span>${esc(p.val)}</span>` : ''}${p.note ? `<span>${esc(p.note)}</span>` : ''}<small>Einbauort: ${({ plate: 'Montageplatte', door: 'Tür', left: 'Seitenwand links', right: 'Seitenwand rechts', top: 'Dach', bottom: 'Boden', 'door-out': 'Tür außen', 'door-in': 'Tür innen', 'left-out': 'Seitenwand links außen', 'left-in': 'Seitenwand links innen', 'right-out': 'Seitenwand rechts außen', 'right-in': 'Seitenwand rechts innen', 'top-out': 'Dach außen', 'top-in': 'Dach innen', 'bottom-out': 'Boden außen', 'bottom-in': 'Boden innen' })[o.userData.face || mountOf(p)]}</small>`);
     }
   };
   let downAt = null;
@@ -642,7 +710,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
   setTimeout(() => { resize(); view('iso'); loop(); }, 30);
-  if (hasDoorParts) setTimeout(() => showCard('<b>Tür mit Bauteilen</b><span>Mit „Tür“ einblenden und über den Regler öffnen.</span>'), 400);
+  if (hasDoorParts) setTimeout(() => showCard('<b>Tür mit Bauteilen</b><span>Oben „Tür: zu / offen“ umschalten – bei „offen“ stellt der Regler den Öffnungswinkel ein.</span>'), 400);
 
   function close() {
     anim = false;

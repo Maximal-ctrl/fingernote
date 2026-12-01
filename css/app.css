@@ -773,3 +773,23 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .c3d-btn.primary { background: #2e9e47; color: #fff; }
 .c3d-btn.primary.on { background: #e53935; color: #fff; }
 @media (max-width: 760px) { .p3d .p3d-side { display: none; } }
+
+/* Schaltschrank: Flächenwahl */
+.ctx-btn.face-btn { display: inline-flex; align-items: center; gap: 6px; background: var(--accent-soft, rgba(106,92,255,.12)); color: var(--text); }
+.ctx-btn.face-btn .ic { width: 17px; height: 17px; }
+.ctx-btn.face-btn .fb-l { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.face-pop { padding: 14px; width: min(400px, calc(100vw - 24px)); }
+.face-net { display: flex; flex-direction: column; gap: 6px; }
+.face-row { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 6px; align-items: stretch; }
+.face-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.face-pair.v { grid-template-columns: 1fr; }
+.face-tile { position: relative; padding: 8px 6px; min-height: 40px; border-radius: 10px; background: var(--surface-2); font-size: 12px; font-weight: 650; color: var(--text); text-align: center; line-height: 1.2; hyphens: auto; -webkit-hyphens: auto; }
+.face-row > .face-tile { min-height: 96px; background: #dfe3ea; color: #16161a; }
+.face-tile.on { background: var(--accent); color: #fff; }
+.face-tile.has::after { content: ""; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: #2e9e47; }
+.face-legend { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-2); margin: 8px 0 2px; }
+.face-dot { width: 7px; height: 7px; border-radius: 50%; background: #2e9e47; }
+.face-box { display: flex; gap: 10px; }
+.face-box label { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 650; }
+.face-num { width: 74px; height: 34px; padding: 0 8px; }
+.c3d-seg { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px; border-radius: 12px; background: rgba(127,127,127,.12); }

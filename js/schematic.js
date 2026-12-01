@@ -2,7 +2,7 @@
 // automatische BMK, Kontaktspiegel & Querverweise, Prüfung, Stückliste, Netzliste, PDF/SVG/PNG.
 import { el, uid, clamp, debounce, safeFileName, dateStamp, getSettings, saveSettings } from './util.js';
 import { icon } from './icons.js';
-import { toast, dialog, menu, prompt, confirm, progress, closePopover, toggle } from './ui.js';
+import { toast, dialog, menu, prompt, confirm, progress, closePopover, popover, toggle } from './ui.js';
 import { openSymbolEditor } from './symed.js';
 import { SYMBOLS, CATEGORIES, INSTALL_CATEGORIES, CABINET_CATEGORIES, PLANT_CATEGORIES, cab, xf, partPins, partBox, isVertical, drawSymbol, getSym, registerCustom, unregisterCustom, allSymbols } from './schem-symbols.js';
 import * as store from './store.js';
@@ -15,6 +15,15 @@ const LW = 0.4; // Strichbreite (DIN EN 61082: 0,25–0,5 mm) – etwas kräftig
 const INK = '#16161a';
 const SEL = '#6a5cff';
 const FRAME = '#16161a';
+
+/** Flächen eines Schaltschranks, die bestückt werden können (je ein Blatt). */
+export const CAB_FACES = [
+  ['plate', 'Montageplatte'], ['door-out', 'Tür – außen'], ['door-in', 'Tür – innen'],
+  ['left-out', 'Seitenwand links – außen'], ['left-in', 'Seitenwand links – innen'],
+  ['right-out', 'Seitenwand rechts – außen'], ['right-in', 'Seitenwand rechts – innen'],
+  ['top-out', 'Dach – außen'], ['top-in', 'Dach – innen'], ['bottom-out', 'Boden – außen'], ['bottom-in', 'Boden – innen'],
+];
+export const faceName = (f) => (CAB_FACES.find((x) => x[0] === (f || 'plate')) || CAB_FACES[0])[1];
 
 export function newSheetData(size = 'A4', title = 'Blatt 1') {
   return { size, parts: [], wires: [], texts: [], ink: [], walls: [], meta: { title, date: new Date().toLocaleDateString('de-DE'), rev: '' } };
@@ -369,7 +378,8 @@ function drawCabExtras(pen, sh, S, cab) {
     for (const [ay, dir] of [[y0, 1], [y1, -1]]) pen.poly([xd, ay, xd - 0.55, ay + dir * 1.6, xd + 0.55, ay + dir * 1.6], true, DIM, null);
     pen.text(xd - 0.9, (y0 + y1) / 2, String(H), 2.3, 'center', DIM, 'alphabetic', false, true);
     const hw = Math.round((W + 50) / 50) * 50, hh = Math.round((H + 50) / 50) * 50;
-    pen.text(x0, yd - 4.2, `Montageplatte ${W} × ${H} mm (Gehäuse ${hw} × ${hh} mm) · Maßstab 1:${Math.round(1 / k)}`, 2.6, 'left', DIM, 'alphabetic', true);
+    const fm = sh.meta && sh.meta.mount && sh.meta.mount !== 'plate';
+    pen.text(x0, yd - 4.2, fm ? `${faceName(sh.meta.mount)} ${W} × ${H} mm · Maßstab 1:${Math.round(1 / k)}` : `Montageplatte ${W} × ${H} mm (Gehäuse ${hw} × ${hh} mm) · Maßstab 1:${Math.round(1 / k)}`, 2.6, 'left', DIM, 'alphabetic', true);
   }
   // Geräteliste rechts neben der Platte
   if (!cab.list) return;
@@ -378,7 +388,7 @@ function drawCabExtras(pen, sh, S, cab) {
   if (!devs.length || tw < 55) return;
   const rh = 3.4, ty0 = 22;
   const maxRows = Math.floor((S.h - 40 - ty0) / rh) - 1;
-  pen.text(tx, ty0 - 2.5, 'Geräte auf der Montageplatte', 2.6, 'left', DIM, 'alphabetic', true);
+  pen.text(tx, ty0 - 2.5, `Geräte – ${faceName(sh.meta && sh.meta.mount)}`, 2.6, 'left', DIM, 'alphabetic', true);
   const c1 = 14, c3 = Math.min(26, tw * 0.3);
   pen.poly([tx, ty0, tx + tw, ty0, tx + tw, ty0 + rh, tx, ty0 + rh], true, '#eef2fb', '#9aa6c4', 0.2);
   pen.text(tx + 1, ty0 + 2.4, 'BMK', 2, 'left', '#16161a', 'alphabetic', true);
@@ -985,6 +995,13 @@ export class SchematicEditor {
     if (!box) return;
     if (this.sim) { this.simBar(); return; }
     box.innerHTML = '';
+    if (this.kind === 'cabinet') {
+      // Flächenwahl immer sichtbar: Montageplatte, Tür, Seitenwände, Dach, Boden – innen/außen
+      const fb = el('button', { class: 'ctx-btn face-btn', title: 'Welche Fläche bestücken? Montageplatte, Tür, Seitenwände, Dach, Boden – innen/außen' },
+        el('span', { html: icon('cabinet') }), el('b', { class: 'fb-l' }, faceName(this.sh.meta.mount)), el('span', { html: icon('chevronDown') }));
+      fb.addEventListener('click', () => this.faceMenu(fb));
+      box.append(fb, el('span', { class: 'ctx-sep' }));
+    }
     const btn = (label, run, cls = '') => el('button', { class: `ctx-btn ${cls}`, onclick: run }, label);
     const hint = (t) => el('span', { class: 'ctx-hint' }, t);
     const sep = () => el('span', { class: 'ctx-sep' });
@@ -1179,6 +1196,7 @@ export class SchematicEditor {
         break;
       }
       case 'check': this.checkDialog(); break;
+      case 'face': this.faceMenu(b); break;
       case 'simulate': if (this.sim) this.stopSim(); else this.startSim(); break;
       case 'view3d': {
         this.saveSoon && this.saveSoon();
@@ -1189,7 +1207,7 @@ export class SchematicEditor {
         }
         try {
           const { openCabinet3D } = await import('./cab3d.js');
-          await openCabinet3D(this.sh, this.nb.cabScale || 5, { title: `${this.nb.name} – 3D`, wiring: this.cabWiring(this.idx), sheets: this.sheets() });
+          { const pi = Math.max(0, this.faceIndex('plate')); await openCabinet3D(this.sheets()[pi], this.nb.cabScale || 5, { title: `${this.nb.name} – 3D`, wiring: this.cabWiring(pi), sheets: this.sheets(), box: this.cabBox(), face: this.sh.meta.mount || 'plate' }); }
         } catch (e) { console.error(e); toast('3D-Ansicht konnte nicht geöffnet werden (WebGL?)'); }
         break;
       }
@@ -1207,6 +1225,7 @@ export class SchematicEditor {
     const chip = this.root.querySelector('.chapter-chip');
     chip.querySelector('.dot').style.background = '#6a5cff';
     chip.querySelector('.cn').textContent = `${this.idx + 1}: ${this.sh.meta.title || 'Blatt'}`;
+    if (this.kind === 'cabinet') this.updateCtx();
     this.clearSel();
     this.draft = null;
     this.draw();
@@ -1225,6 +1244,78 @@ export class SchematicEditor {
       { label: 'Blatt nach hinten', icon: 'arrowDown', disabled: this.idx === this.pages.length - 1, run: () => this.moveSheet(1) },
       { label: 'Blatt löschen', icon: 'trash', danger: true, disabled: this.pages.length < 2, run: () => this.deleteSheet() });
     menu(anchor, items);
+  }
+
+  // ------------------------------------------------------------ Schaltschrank: Flächen (Platte, Tür, Wände – innen/außen)
+  faceIndex(face) {
+    return this.pages.findIndex((p) => (p.sch.meta.mount || 'plate') === face && (face !== 'plate' || !p.sch.meta.mount));
+  }
+
+  /** Gehäusemaße (mm) – aus der Montageplatte geschätzt, änderbar. */
+  cabBox() {
+    if (this.nb.cabBox) return this.nb.cabBox;
+    const pl = this.pages.find((p) => !p.sch.meta.mount || p.sch.meta.mount === 'plate');
+    const w = pl && (pl.sch.walls || []).find((x) => x.kind === 'plate');
+    let W = 600, H = 800;
+    if (w) { W = Math.abs(w.pts[2] - w.pts[0]) / this.cabK; H = Math.abs(w.pts[3] - w.pts[1]) / this.cabK; }
+    return { w: Math.ceil((W + 50) / 50) * 50, h: Math.ceil((H + 50) / 50) * 50, d: 250 };
+  }
+
+  faceDims(face) {
+    const b = this.cabBox();
+    if (face.startsWith('door')) return [b.w, b.h];
+    if (face.startsWith('left') || face.startsWith('right')) return [b.d, b.h];
+    return [b.w, b.d];
+  }
+
+  faceMenu(anchor) {
+    const cur = this.sh.meta.mount || 'plate';
+    const has = (f) => this.faceIndex(f) >= 0;
+    const B = (f, short) => {
+      const b = el('button', { class: `face-tile ${cur === f ? 'on' : ''} ${has(f) ? 'has' : ''}`, type: 'button', title: faceName(f) }, short);
+      b.addEventListener('click', () => { closePopover(); this.goFace(f); });
+      return b;
+    };
+    const box = this.cabBox();
+    const inp = (v) => el('input', { class: 'inp face-num', type: 'number', min: '100', step: '50', value: String(v) });
+    const wI = inp(box.w), hI = inp(box.h), dI = inp(box.d);
+    const save = () => { const nb = { w: +wI.value || box.w, h: +hI.value || box.h, d: +dI.value || box.d }; this.nb.cabBox = nb; this.saveSoon(); };
+    [wI, hI, dI].forEach((x) => x.addEventListener('change', save));
+    popover(anchor, el('div', { class: 'face-pop' },
+      el('div', { class: 'pal-title' }, 'Welche Fläche bestücken?'),
+      el('div', { class: 'face-net' },
+        el('div', { class: 'face-row' }, el('span'), el('div', { class: 'face-pair' }, B('top-out', 'Dach außen'), B('top-in', 'Dach innen')), el('span')),
+        el('div', { class: 'face-row' },
+          el('div', { class: 'face-pair v' }, B('left-out', 'Links außen'), B('left-in', 'Links innen')),
+          B('plate', 'Montage­platte'),
+          el('div', { class: 'face-pair v' }, B('right-in', 'Rechts innen'), B('right-out', 'Rechts außen'))),
+        el('div', { class: 'face-row' }, el('span'), el('div', { class: 'face-pair' }, B('door-in', 'Tür innen'), B('door-out', 'Tür außen')), el('span')),
+        el('div', { class: 'face-row' }, el('span'), el('div', { class: 'face-pair' }, B('bottom-in', 'Boden innen'), B('bottom-out', 'Boden außen')), el('span'))),
+      el('div', { class: 'face-legend' }, el('span', { class: 'face-dot' }), 'bereits bestückt'),
+      el('div', { class: 'pal-title' }, 'Gehäuse (mm)'),
+      el('div', { class: 'face-box' }, el('label', null, 'B', wI), el('label', null, 'H', hI), el('label', null, 'T', dI))));
+  }
+
+  goFace(face) {
+    let i = this.faceIndex(face);
+    if (i < 0) {
+      // Blatt für diese Fläche anlegen – mit Umriss in echten Maßen
+      const ref = this.pages[this.idx];
+      const p = store.newPage(this.nb.id, { template: 'blank', sec: ref.sec });
+      p.sch = newSheetData(ref.sch.size, faceName(face));
+      p.sch.meta.mount = face;
+      p.sch.meta.scale = `1:${Math.round(1 / this.cabK)}`;
+      const [W, H] = this.faceDims(face);
+      const k = this.cabK, x0 = 22, y0 = 26;
+      p.sch.walls = [{ id: uid(), kind: 'plate', face: true, pts: [x0, y0, x0 + W * k, y0 + H * k], label: `${faceName(face)} ${W} × ${H} mm` }];
+      if (!this.nb.cabBox) this.nb.cabBox = this.cabBox();
+      this.pages.push(p);
+      i = this.pages.length - 1;
+      this.A = null;
+      this.saveSoon();
+      toast(`${faceName(face)}: Geräte aus der Bibliothek platzieren – Hutschienen und Kanäle gehen hier auch`, { ms: 4000 });
+    }
+    this.goSheet(i);
   }
 
   addSheet(dup) {

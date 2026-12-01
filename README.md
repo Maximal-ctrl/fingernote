@@ -41,6 +41,9 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   **Verdrahtung aus dem Stromlaufplan** (gleiche BMK) über die Kabelkanäle geroutet – mit Kanalbelegung,
   Aderfarben nach DIN EN 60204-1, Biegeradius-Regler, Leitung antippen = von/nach/Länge, **Leitungsliste (CSV)**,
   Bemaßung der Montageplatte, Gehäusemaß und Geräteliste auf dem Blatt
+  **Flächenwahl** (Knopf links in der Leiste): Montageplatte, Tür, Seitenwände links/rechts, Dach und Boden – jeweils
+  **innen und außen** als eigenes Blatt in echten Maßen bestücken (auch mit Hutschienen und Kanälen); Gehäusemaße
+  B × H × T einstellbar; in 3D sitzt alles an der richtigen Stelle, **Tür: aus / zu / offen** mit Öffnungswinkel
 - **Anlagenplan (3D-Maschine)** (neue Buchart): Förderbänder (Rollen/Gurt/Kurve), Roboter, Maschinen, Stationen,
   Schaltschrank, Bedienpult, Schutzzaun/-tür, Lichtgitter, Lichtschranken, Abschieber, Paletten, Signalsäulen –
   in echten Maßen; **3D-Ansicht mit Simulation**: Teile laufen über die Bänder, der Roboter greift und legt in
