@@ -840,3 +840,4 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .fup-check { margin: 0; padding-left: 20px; line-height: 1.5; }
 .qet-span { grid-column: 1 / -1; margin-top: 6px; }
 .qet-right > .qet-grid { padding-bottom: 8px; }
+.move-item b { white-space: nowrap; }

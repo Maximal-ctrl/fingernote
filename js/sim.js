@@ -56,6 +56,7 @@ export class Simulator {
     this.netPot = new Map();    // Netzname -> Potential
     this.events = [];
     this.ext = new Map();      // BMK -> von außen betätigt
+    this.faults = new Map();   // part.id -> 'open' | 'stuck' | 'dead' (Fehlersuche)
     // Anschluss → Netz
     this.pinNet = new Map();
     for (const n of A.nets) for (const q of n.pins) {
@@ -105,6 +106,9 @@ export class Simulator {
     const { part, sym } = x;
     const t = simType(part), k = sym.kind;
     const act = this.actuated(part);
+    const fault = this.faults.get(part.id);
+    if (fault === 'open') return [];
+    if (fault === 'stuck' && ['no', 'nc'].includes(k)) return [[0, 1]];
     if (PROTECT.has(t)) {
       if (this.tripped.has(part.id) || (t !== 'overload' && this.user.get(part.id))) return [];
       if (t === 'mpcb') return [[0, 1], [2, 3], [4, 5]];
@@ -234,6 +238,7 @@ export class Simulator {
       this.motorMode = this.motorMode || new Map();
       for (const x of this.parts) {
         const t = simType(x.part), pn = this.pinNet.get(x.part.id) || [];
+        if (this.faults.get(x.part.id) === 'dead') continue;
         if (THREE_PH.has(t)) {
           if (three(pn[0], pn[1], pn[2])) energized.add(x.part.id);
           continue;
@@ -304,6 +309,46 @@ export class Simulator {
     this.solve();
     // SPS-Zyklus: Eingänge lesen → Programm → Ausgänge schreiben → Schaltung neu rechnen
     for (let i = 0; i < 3 && this.runPlcs(i ? 0 : dt); i++) this.solve();
+  }
+
+  // ------------------------------------------------ Fehlersuche
+  /** Mögliche Fehler im Plan: [{part, kind, text}] */
+  faultCandidates() {
+    const out = [];
+    for (const x of this.parts) {
+      const t = simType(x.part), k = x.sym.kind, r = x.part.ref || x.sym.name;
+      if (k === 'no') { out.push({ part: x.part, kind: 'open', text: `${r}: Schließer schließt nicht (Kontakt abgebrannt)` }); out.push({ part: x.part, kind: 'stuck', text: `${r}: Schließer verschweißt (bleibt geschlossen)` }); }
+      else if (k === 'nc') { out.push({ part: x.part, kind: 'open', text: `${r}: Öffner unterbrochen` }); out.push({ part: x.part, kind: 'stuck', text: `${r}: Öffner öffnet nicht (verschweißt)` }); }
+      else if (COILS.has(t)) out.push({ part: x.part, kind: 'dead', text: `${r}: Spule unterbrochen (zieht nicht an)` });
+      else if (LOADS.has(t) || t === 'motor6') out.push({ part: x.part, kind: 'dead', text: `${r}: ${x.sym.name} defekt` });
+      else if (t === 'terminal') out.push({ part: x.part, kind: 'open', text: `${r}: Klemme lose / Leiter nicht angeklemmt` });
+      else if (t === 'fuse') out.push({ part: x.part, kind: 'open', text: `${r}: Sicherung durchgebrannt` });
+      else if (['breaker', 'overload'].includes(t)) out.push({ part: x.part, kind: 'open', text: `${r}: ${x.sym.name} schaltet nicht durch` });
+    }
+    return out;
+  }
+  /** Zufälligen Fehler einbauen; liefert die Beschreibung (für die Auflösung) */
+  injectRandomFault() {
+    const c = this.faultCandidates();
+    if (!c.length) return null;
+    const f = c[Math.floor(Math.random() * c.length)];
+    this.faults.clear();
+    this.faults.set(f.part.id, f.kind);
+    this.fault = f;
+    this.step(0);
+    return f;
+  }
+  clearFaults() { this.faults.clear(); this.fault = null; this.step(0); }
+
+  /** Spannung zwischen zwei Netzen wie mit einem Zweipol-Spannungsprüfer */
+  measure(a, b) {
+    const pa = this.groupPot ? this.groupPot(a) : null, pb = this.groupPot ? this.groupPot(b) : null;
+    if (!pa || !pb) return { v: 0, text: '0 V' + (!pa && !pb ? ' (beide Punkte ohne Spannung)' : ' (ein Messpunkt ohne Potential)') };
+    if (pa.sys !== pb.sys) return { v: null, text: 'nicht messbar (AC gegen DC)' };
+    if (pa.ph === pb.ph) return { v: 0, text: '0 V (gleiches Potential)' };
+    if (pa.sys === 'DC') return { v: 24, text: '24 V DC' };
+    if (pa.ph === 'N' || pb.ph === 'N') return { v: 230, text: '230 V AC (Außenleiter gegen N)' };
+    return { v: 400, text: '400 V AC (Außenleiter gegen Außenleiter)' };
   }
 
   /** Bauteil, das man in der Simulation bedienen kann? */

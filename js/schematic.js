@@ -929,6 +929,20 @@ export class SchematicEditor {
     renderSheet(pen, this.sheets(), this.idx, this.analysis(), this.nb.schMeta, { sel: this.sim ? null : this.sel, hover: this.hover, edit: !this.sim, ...this.sheetOpt(this.idx) });
     if (this.kind === 'cabinet' && this.nb.cabWires !== false) { const W = this.cabWiring(this.idx); if (W) drawCabWires(pen, W, { mono: this.nb.cabMono }); }
     if (this.sim) { c.save(); this.sim.draw(c, this.idx, v.s); c.restore(); }
+    if (this.sim && this.simMeasure && this.probe) {
+      // Prüfspitzen: rot (1. Punkt), schwarz (2. Punkt), Anzeige dazwischen
+      const tip = (q, col) => { c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 0.6; c.beginPath(); c.arc(q.x, q.y, 2.2, 0, 7); c.fill(); c.stroke(); };
+      const { a, b } = this.probe;
+      if (a && b) { c.strokeStyle = 'rgba(229,56,59,.8)'; c.setLineDash([1.5, 1]); c.lineWidth = 0.5; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); c.setLineDash([]); }
+      if (a) tip(a, '#e5383b');
+      if (b) {
+        tip(b, '#1d1d1f');
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, t = this.probe.text || '';
+        c.font = '600 3.4px -apple-system, Segoe UI, sans-serif'; const w = c.measureText(t).width + 4;
+        c.fillStyle = '#16161a'; c.beginPath(); c.roundRect ? c.roundRect(mx - w / 2, my - 7.5, w, 5.6, 1.4) : c.rect(mx - w / 2, my - 7.5, w, 5.6); c.fill();
+        c.fillStyle = '#7CFC9A'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, mx, my - 4.7);
+      }
+    }
     // Vorschau: Bauteil platzieren
     if (this.tool === 'place' && this.ghostAt) {
       c.globalAlpha = 0.55;
@@ -1391,7 +1405,7 @@ export class SchematicEditor {
 
   stopSim() {
     clearInterval(this.simTimer);
-    this.sim = null;
+    this.sim = null; this.simMeasure = false; this.probe = null;
     const b = this.root.querySelector('[data-a="simulate"]');
     if (b) { b.innerHTML = icon('play'); b.classList.remove('on'); b.title = 'Simulation starten'; }
     this.root.classList.remove('simulating');
@@ -1417,8 +1431,75 @@ export class SchematicEditor {
       el('span', { class: 'sim-dot' }), el('b', { class: 'sim-t' }, 'Simulation'),
       el('span', { class: 'ctx-hint' }, on.length ? 'Ein: ' + on.join(', ') : 'Alles aus – Taster/Schalter antippen'),
       el('span', { class: 'ctx-sep' }),
-      el('button', { class: 'ctx-btn', onclick: () => { const S = this.sim.constructor; this.sim = new S(this.sheets(), this.analysis()); this.simChanged(); } }, 'Zurücksetzen'),
+      el('button', { class: `ctx-btn ${this.simMeasure ? 'on' : ''}`, title: 'Spannung zwischen zwei Punkten messen', onclick: () => { this.simMeasure = !this.simMeasure; this.probe = null; this.simBar(); this.draw(); if (this.simMeasure) toast('Messen: auf zwei Anschlüsse oder Leitungen tippen – die Spannung wird angezeigt', { ms: 3500 }); } }, this.simMeasure ? 'Messen ✓' : 'Messen'),
+      el('button', { class: `ctx-btn ${this.sim.fault ? 'on' : ''}`, onclick: (e) => this.faultMenu(e.currentTarget) }, this.sim.fault ? 'Fehlersuche läuft' : 'Fehlersuche'),
+      el('button', { class: 'ctx-btn', onclick: () => { const S = this.sim.constructor, f = this.sim.fault; this.sim = new S(this.sheets(), this.analysis()); if (f) { this.sim.faults.set(f.part.id, f.kind); this.sim.fault = f; this.sim.step(0); } this.simChanged(); } }, 'Zurücksetzen'),
       el('button', { class: 'ctx-btn danger', onclick: () => this.stopSim() }, 'Beenden'));
+  }
+
+  faultMenu(anchor) {
+    const S = this.sim;
+    menu(anchor, [
+      { title: 'Fehlersuche (Übung)' },
+      { label: 'Zufälligen Fehler einbauen', icon: 'wand', run: () => {
+        const f = S.injectRandomFault();
+        if (!f) { toast('In diesem Plan gibt es keine Bauteile für eine Fehlersuche.'); return; }
+        this.faultTries = 0;
+        toast('Ein Fehler ist versteckt eingebaut. Bediene die Schaltung, miss mit „Messen“ – und melde dann das defekte Bauteil.', { ms: 6000 });
+        this.simChanged();
+      } },
+      { label: 'Defektes Bauteil melden …', icon: 'check', disabled: !S.fault, run: () => this.reportFault() },
+      { label: 'Auflösung zeigen', icon: 'info', disabled: !S.fault, run: () => { const f = S.fault; this.showFault(f, false); } },
+      { label: 'Fehler entfernen', icon: 'x', disabled: !S.fault, run: () => { S.clearFaults(); toast('Fehler entfernt – Schaltung ist wieder in Ordnung'); this.simChanged(); } },
+    ]);
+  }
+
+  async reportFault() {
+    const S = this.sim; if (!S || !S.fault) return;
+    const A = this.analysis();
+    const cands = [...new Map(S.faultCandidates().map((c) => [c.part.id, c])).values()];
+    const where = (part) => { const s = this.pages.findIndex((p) => p.sch.parts.includes(part)); return s >= 0 ? `Blatt ${s + 1}` : ''; };
+    const list = el('div', { class: 'move-list' }, cands.map((c) => el('button', { class: 'move-item', dataset: { id: c.part.id } },
+      el('b', null, c.part.ref || '–'), el('span', null, ` ${getSym(c.part.type).name}${(A.pinLabels.get(c.part.id) || []).length ? ' ' + A.pinLabels.get(c.part.id).join('-') : ''} · ${where(c.part)}`))));
+    const id = await dialog({ title: 'Welches Bauteil ist defekt?', body: el('div', null, el('p', { class: 'field-hint' }, 'Tipp: Messen zeigt, wo die Spannung „verschwindet“. Gleiches Potential = 0 V über einem geschlossenen Kontakt.'), list), buttons: [{ label: 'Abbrechen', value: null }],
+      onOpen: (box, close) => list.addEventListener('click', (e) => { const b = e.target.closest('.move-item'); if (b) close(b.dataset.id); }) });
+    if (!id) return;
+    this.faultTries = (this.faultTries || 0) + 1;
+    if (id === S.fault.part.id) this.showFault(S.fault, true);
+    else toast(`Leider nicht – ${this.faultTries}. Versuch. Miss weiter!`, { ms: 3500 });
+  }
+
+  showFault(f, found) {
+    this.sel.parts = new Set([f.part.id]);
+    const s = this.pages.findIndex((p) => p.sch.parts.includes(f.part));
+    if (s >= 0 && s !== this.idx) this.goSheet(s);
+    dialog({ title: found ? `Richtig gefunden${this.faultTries ? ` (${this.faultTries}. Versuch)` : ''}! 🎉` : 'Auflösung', body: el('p', null, f.text),
+      buttons: [{ label: 'Neuer Fehler', value: 'new' }, { label: 'Fehler beheben', value: 'fix', primary: true }] }).then((v) => {
+      if (!this.sim) return;
+      if (v === 'new') { this.sim.injectRandomFault(); this.faultTries = 0; toast('Neuer Fehler eingebaut – viel Erfolg!'); }
+      else if (v === 'fix') this.sim.clearFaults();
+      this.clearSel(); this.simChanged();
+    });
+  }
+
+  /** Messpunkt (Netz) an einer Stelle: Anschluss eines Bauteils oder Leitung */
+  probeAt(wx, wy) {
+    const tol = 12 / this.view.s;
+    let best = null, bd = tol;
+    for (const part of this.sh.parts) {
+      const nets = this.sim.pinNet.get(part.id); if (!nets) continue;
+      for (const q of partPins(part)) { const d = Math.hypot(q.x - wx, q.y - wy); if (d < bd && nets[q.i]) { bd = d; best = { net: nets[q.i], x: q.x, y: q.y }; } }
+    }
+    if (best) return best;
+    const hw = this.hitWire(wx, wy, tol);
+    if (hw) {
+      const p = hw.w.pts;
+      for (const part of this.sh.parts) {
+        const nets = this.sim.pinNet.get(part.id); if (!nets) continue;
+        for (const q of partPins(part)) for (let j = 0; j + 2 < p.length; j += 2) if (nets[q.i] && segDist(q.x, q.y, p[j], p[j + 1], p[j + 2], p[j + 3]) < 0.3) return { net: nets[q.i], x: wx, y: wy };
+      }
+    }
+    return null;
   }
 
   async action(a, b) {
@@ -1688,6 +1769,14 @@ export class SchematicEditor {
     this.down = { ...p, wx, wy, moved: false };
     if (e.button === 1 || e.button === 2) { this.drag = { kind: 'pan', v: { ...this.view } }; return; }
     if (this.sim) {
+      if (this.simMeasure) {
+        const pr = this.probeAt(wx, wy);
+        if (pr) {
+          if (!this.probe || this.probe.b) this.probe = { a: pr };
+          else { this.probe.b = pr; const m = this.sim.measure(this.probe.a.net, pr.net); this.probe.text = m.text; toast(`Messung ${this.probe.a.net} ↔ ${pr.net}: ${m.text}`, { ms: 4000 }); }
+          this.draw(); return;
+        }
+      }
       // Simulation: Taster drücken / Schalter umlegen, sonst Blatt verschieben
       const part = this.hitPart(wx, wy);
       if (part && this.sim.operable(part)) { this.sim.press(part); this.simPressed = part; this.drag = { kind: 'simpress' }; this.simChanged(); return; }

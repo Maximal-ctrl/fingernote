@@ -71,6 +71,10 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
 - **Simulation im Stromlaufplan**: Taster/Schalter antippen, Spulen ziehen an, Selbsthaltung/Verriegelung,
   Zeitrelais, Stromstoß- und Treppenlichtschalter, Leuchten leuchten, Motoren drehen, Strompfade farbig,
   Kurzschluss löst die Sicherung aus
+- **Fehlersuche-Übung in der Simulation:** „Fehlersuche → Zufälligen Fehler einbauen“ versteckt einen Fehler
+  (Kontakt abgebrannt/verschweißt, Spule unterbrochen, Klemme lose, Sicherung durch, Verbraucher defekt);
+  mit **Messen** (rote/schwarze Prüfspitze) die Spannung zwischen zwei Punkten prüfen (0/24/230/400 V) und dann
+  das defekte Bauteil melden – mit Versuchszähler und Auflösung
 - **SPS-Programm im Stromlaufplan**: LOGO!/S7 antippen → „Programm (FUP)“ – Eingänge/Ausgänge der Steuerung
   als Bausteine, läuft in der Simulation mit (LED-Anzeige an I/Q, RUN/STOP)
 - **Erweiterte Bibliothek mit über 8000 Schaltzeichen** (allpolig, einpolig, EN 60617, Herstellerartikel von
