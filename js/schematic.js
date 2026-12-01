@@ -479,6 +479,45 @@ export function drawCabWires(pen, W, opt = {}) {
   }
 }
 
+/** Leitung → Netzname (über Anschlüsse an Enden/Knicken, dann über berührende Leitungen) */
+export function wireNets(sh, idx, A) {
+  const at = new Map();
+  for (const n of A.nets) for (const q of n.pins) if (q.s === idx) at.set(`${Math.round(q.pin.x * 100)},${Math.round(q.pin.y * 100)}`, n.name);
+  const wn = new Map();
+  for (const w of sh.wires) for (let i = 0; i < w.pts.length; i += 2) { const k = `${Math.round(w.pts[i] * 100)},${Math.round(w.pts[i + 1] * 100)}`; if (at.has(k)) { wn.set(w.id, at.get(k)); break; } }
+  for (let pass = 0; pass < 6; pass++) for (const w of sh.wires) {
+    if (wn.has(w.id)) continue;
+    for (const v of sh.wires) {
+      if (!wn.has(v.id)) continue;
+      const touch = w.pts.some((_, i) => i % 2 === 0 && v.pts.some((__, j) => j % 2 === 0 && Math.abs(w.pts[i] - v.pts[j]) < 0.01 && Math.abs(w.pts[i + 1] - v.pts[j + 1]) < 0.01));
+      if (touch) { wn.set(w.id, wn.get(v.id)); break; }
+    }
+  }
+  return wn;
+}
+
+function drawNetNumbers(pen, sh, idx, A) {
+  const wn = wireNets(sh, idx, A);
+  const done = new Set();
+  // je Netz die längste Leitung beschriften
+  const best = new Map();
+  for (const w of sh.wires) {
+    const n = wn.get(w.id); if (!n) continue;
+    let L = 0, seg = null;
+    for (let i = 0; i + 3 < w.pts.length; i += 2) { const l = Math.hypot(w.pts[i + 2] - w.pts[i], w.pts[i + 3] - w.pts[i + 1]); if (l > L) { L = l; seg = i; } }
+    if (seg != null && (!best.has(n) || best.get(n).L < L)) best.set(n, { w, seg, L });
+  }
+  for (const [n, { w, seg, L }] of best) {
+    if (L < 6 || done.has(n)) continue;
+    done.add(n);
+    const x = (w.pts[seg] + w.pts[seg + 2]) / 2, y = (w.pts[seg + 1] + w.pts[seg + 3]) / 2;
+    const vert = Math.abs(w.pts[seg] - w.pts[seg + 2]) < 0.01;
+    const tw = n.length * 1.3 + 1.2;
+    if (vert) { pen.poly([x + 0.6, y - 1.3, x + 0.6 + tw, y - 1.3, x + 0.6 + tw, y + 1.1, x + 0.6, y + 1.1], true, '#ffffff', null); pen.text(x + 1.1, y + 0.6, n, 1.9, 'left', '#1f5eff'); }
+    else { pen.poly([x - tw / 2, y - 2.9, x + tw / 2, y - 2.9, x + tw / 2, y - 0.6, x - tw / 2, y - 0.6], true, '#ffffff', null); pen.text(x, y - 1.1, n, 1.9, 'center', '#1f5eff'); }
+  }
+}
+
 export function renderSheet(pen, sheets, idx, A, meta = {}, opt = {}) {
   const sh = sheets[idx];
   const S = SHEET_SIZES[sh.size] || SHEET_SIZES.A4;
@@ -617,6 +656,8 @@ export function renderSheet(pen, sheets, idx, A, meta = {}, opt = {}) {
       }
     }
   }
+  // Verbindungsnummern (Netz-/Potentialname) an den Leitungen
+  if (opt.netNums && sh.wires.length && A) drawNetNumbers(pen, sh, idx, A);
   // Texte
   for (const t of sh.texts) {
     const c = sel && sel.texts.has(t.id) ? SEL : INK;
@@ -1176,7 +1217,7 @@ export class SchematicEditor {
 
   // ------------------------------------------------------------ Schaltschrank: Verdrahtung aus dem Stromlaufplan
   sheetOpt(idx) {
-    if (this.kind !== 'cabinet') return {};
+    if (this.kind !== 'cabinet') return { netNums: !!this.nb.netNums && this.kind === 'schematic' };
     return { cab: { k: this.cabK, list: this.nb.cabList !== false, drill: !!this.nb.cabDrill }, cabW: this.cabWiring(idx) };
   }
 
@@ -2791,6 +2832,7 @@ export class SchematicEditor {
       { label: 'Schriftfeld bearbeiten …', icon: 'pencil', run: () => this.titleDialog() },
       { label: 'Neues Blatt', icon: 'plus', run: () => this.addSheet() },
       ...(this.kind === 'schematic' || this.kind === 'install' ? [{ label: 'Schaltungsvorlage einfügen …', icon: 'book', run: () => this.circuitDialog() }] : []),
+      ...(this.kind === 'schematic' ? [{ label: this.nb.netNums ? 'Verbindungsnummern ausblenden' : 'Verbindungsnummern anzeigen', icon: 'wire', run: () => { this.nb.netNums = !this.nb.netNums; this.saveSoon(); this.draw(); } }] : []),
       { label: 'Plan prüfen', icon: 'checkCircle', run: () => this.checkDialog() },
       { label: 'Elektro-Rechner …', icon: 'wand', run: async () => { const { openCalculator } = await import('./calc.js'); openCalculator(); } },
       { sep: true },
