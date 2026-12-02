@@ -124,7 +124,7 @@ Object.assign(SYMBOLS, {
       ['c', -4.2, -4.6, 2], ['l', -5.4, -4.6, -3, -4.6], ['p', [-3.8, -5.4, -3, -4.6, -3.8, -3.8]], // Zwangsöffnung
       ['l', -6.2, -0.8, -5.2, 0.4], ['l', -5.2, 0.4, -4.2, -0.8], ['l', -4.2, -0.8, -2.2, -0.8]] }, // Verrastung
   limit: { name: 'Positionsschalter (Endschalter)', cat: 'Kontakte & Schalter', prefix: 'B', val: '', kind: 'no', own: true, pins: pinsV,
-    ops: [...NO, ['d', -2.3, 0, -7, 0], ['p', [-7, -2.5, -10, 0, -7, 2.5], true, false]] },
+    ops: [...NO, ['p', [-2.8, -1.6, -4.4, -0.4, -2.3, -0.4], false]] }, // DIN EN 60617-07-08-01: Dreieck am Schaltstück
   pressure: { name: 'Druckschalter', cat: 'Kontakte & Schalter', prefix: 'B', val: 'p', kind: 'no', own: true, pins: pinsV,
     ops: [...NO, ['d', -2.3, 0, -7, 0], ['r', -11, -2.5, 4, 5], ['t', -9, 0, 'p', 2.6]] },
   thermo: { name: 'Temperaturschalter (Thermostat)', cat: 'Kontakte & Schalter', prefix: 'B', val: 'ϑ', kind: 'nc', own: true, pins: pinsV,
