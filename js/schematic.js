@@ -373,6 +373,21 @@ export function analyze(sheets) {
         if (!ok) issues.push({ s: ca.s, part: ca.part, text: `Wendeschaltung: Öffner ${b} fehlt im Strompfad der Spule ${a} – ohne gegenseitige Verriegelung droht ein Kurzschluss` });
       }
     }
+    // Stern-Dreieck: Stern- und Dreieckschütz müssen gegenseitig verriegelt sein
+    if (stOf(m.part) === 'motor6' && ks.length >= 3) {
+      const k3 = found.filter((q) => stOf(q) === 'main3');
+      const sideNets = (q, side) => [0, 2, 4].map((i) => (pinInfo.find((pi) => pi.part.id === q.id && pi.pin.i === i + side) || {}).net);
+      let star = null, starOther = null;
+      for (const q of k3) for (const side of [0, 1]) { const n = sideNets(q, side); if (n.every(Boolean) && new Set(n).size === 1) { star = q; starOther = sideNets(q, 1 - side); } }
+      const delta = star && k3.find((q) => q.ref !== star.ref && [0, 1].some((side) => sideNets(q, side).some((n) => n && starOther.includes(n))));
+      if (star && delta) {
+        const a0 = (star.ref || '').trim(), b0 = (delta.ref || '').trim();
+        for (const [a, b] of [[a0, b0], [b0, a0]]) {
+          const ca = coils.get(a); if (!ca) continue;
+          if (!allParts.some((q) => q.sym.kind === 'nc' && (q.part.ref || '').trim() === b && q.s === ca.s && Math.abs(q.part.x - ca.part.x) < 6)) issues.push({ s: ca.s, part: ca.part, text: `Stern-Dreieck: Öffner ${b} fehlt im Strompfad der Spule ${a} – Stern- und Dreieckschütz müssen gegenseitig verriegelt sein` });
+        }
+      }
+    }
   }
   // Kennbuchstaben nach DIN EN 81346-2 (übliche Zuordnung)
   const LETTER = { motor: 'M', motor3: 'M', motor6: 'M', motor_brake: 'M', lamp: 'PE', led: 'PE', fuse: 'F', breaker: 'FQ', mpcb: 'QF', rcd: 'F', overload: 'F', pb_no: 'S', pb_nc: 'S', estop: 'S', switch: 'SQ', terminal: 'X', coil: 'KQ', coil_on: 'K', coil_off: 'K', transformer: 'T', heater: 'E' };

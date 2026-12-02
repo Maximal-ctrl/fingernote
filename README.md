@@ -111,7 +111,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
 - **Klemmenplan als PDF** (Export → Klemmenplan): je Klemmleiste eine Tabelle mit Zielen innen/außen (BMK:Anschluss),
   Potential und Blatt – mehrseitig, A4 hoch; „PDF – Gesamtdoku“ fasst Blätter, Klemmenplan und Legende zusammen
 - **Planprüfung** meldet zusätzlich: Motor ohne Überlastschutz im Hauptstromkreis, Wendeschaltung ohne gegenseitige
-  Verriegelung (Öffner im Strompfad der jeweils anderen Spule), Überlastrelais ohne 95-96, Spule ohne Kontakte
+  Verriegelung (Öffner im Strompfad der jeweils anderen Spule), Stern-Dreieck ohne Verriegelung von Stern- und
+  Dreieckschütz, Überlastrelais ohne 95-96, Spule ohne Kontakte
 - **Simulation im Stromlaufplan**: Taster/Schalter antippen, Spulen ziehen an, Selbsthaltung/Verriegelung,
   Zeitrelais, Stromstoß- und Treppenlichtschalter, Leuchten leuchten, Motoren drehen, Strompfade farbig,
   Kurzschluss löst die Sicherung aus; **Stromfluss-Animation** zeigt, über welche Leitungen und Kontakte die
