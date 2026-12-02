@@ -141,7 +141,9 @@ Object.assign(SYMBOLS, {
       ['r', 10, -7, 6, 6], ['p', [11, -2.5, 13, -2.5, 13, -5.5, 15, -5.5]], // thermischer Auslöser (Bimetall)
       ['r', 10, 1, 6, 6], ['t', 13, 4, 'I>', 2.1]]) }, // magnetischer Auslöser
   rcd: { name: 'Fehlerstromschutzschalter (RCD)', cat: 'Relais & Schutz', prefix: 'F', val: '30 mA', pins: [[-5, -15, 'L'], [-5, 15, 'L'], [5, -15, 'N'], [5, 15, 'N']],
-    ops: [-5, 5].flatMap((x) => [['l', x, -15, x, -5], ['l', x, 15, x, 5], ['l', x, 5, x - 3.5, -5.5]]).concat([['d', -6.8, 0, 2.6, 0], ['c', 0, 10, 3], ['t', 0, 10, 'IΔ', 2.2]]) },
+    // Schaltkontakte (ohne Kurzschluss-Abschaltvermögen), Summenstromwandler um L und N, Auslöser IΔ (DIN EN 61008 / Tabellenbuch)
+    ops: [-5, 5].flatMap((x) => [['l', x, -15, x, -5], ['l', x, 15, x, 5], ['l', x, 5, x - 3.5, -5.5]]).concat([
+      ['d', -10, 0, 2.6, 0], ['p', [8.0, 9.0, 7.73, 9.57, 6.93, 10.1, 5.66, 10.56, 4.0, 10.91, 2.07, 11.13, 0.0, 11.2, -2.07, 11.13, -4.0, 10.91, -5.66, 10.56, -6.93, 10.1, -7.73, 9.57, -8.0, 9.0, -7.73, 8.43, -6.93, 7.9, -5.66, 7.44, -4.0, 7.09, -2.07, 6.87, -0.0, 6.8, 2.07, 6.87, 4.0, 7.09, 5.66, 7.44, 6.93, 7.9, 7.73, 8.43, 8.0, 9.0], true], ['r', -16, -3, 6, 6], ['t', -13, 0, 'IΔ', 2.1], ['d', -8, 9, -13, 9], ['d', -13, 9, -13, 3]]) },
   coil_off: { name: 'Zeitrelais (abfallverzögert)', cat: 'Relais & Schutz', prefix: 'K', val: '5 s', kind: 'coil', pins: [[0, -10, 'A1'], [0, 10, 'A2']],
     ops: [['l', 0, -10, 0, -3.5], ['r', -6, -3.5, 12, 7], ['r', -6, -3.5, 3.5, 7, true], ['l', 0, 3.5, 0, 10]] },
   impulse: { name: 'Stromstoßschalter (Spule)', cat: 'Relais & Schutz', prefix: 'K', val: '', kind: 'coil', pins: [[0, -10, 'A1'], [0, 10, 'A2']],
