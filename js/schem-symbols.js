@@ -445,7 +445,7 @@ function installSymbols() {
     i_motion: { name: 'Bewegungsmelder', cat: I, prefix: 'B', val: '', pins: c0, ops: [['a', 0, 0, 3.5, 180, 360], ['l', -3.5, 0, 3.5, 0], ['a', 0, 0, 5.5, 210, 330]] },
     i_lamp: { name: 'Leuchte (Decke)', cat: I, prefix: 'E', val: '', pins: c0, ops: [['c', 0, 0, 3.5, 'w'], ['l', -2.5, -2.5, 2.5, 2.5], ['l', -2.5, 2.5, 2.5, -2.5]] },
     i_wall: { name: 'Wandleuchte', cat: I, prefix: 'E', val: '', pins: c0, ops: [['c', 0, 0, 3.5, 'w'], ['l', -2.5, -2.5, 2.5, 2.5], ['l', -2.5, 2.5, 2.5, -2.5], ['l', -4.5, 4, 4.5, 4]] },
-    i_fluor: { name: 'Leuchtstoffleuchte', cat: I, prefix: 'E', val: '', pins: c0, ops: [['r', -7, -1.2, 14, 2.4, 'w'], ['l', -7, -3, -7, 3], ['l', 7, -3, 7, 3]] },
+    i_fluor: { name: 'Leuchtstoffleuchte', cat: I, prefix: 'E', val: '', pins: c0, ops: [['l', -7, 0, 7, 0], ['l', -7, -3, -7, 3], ['l', 7, -3, 7, 3]] }, // DIN EN 60617-11-15-04
     i_junction: { name: 'Abzweigdose', cat: I, prefix: 'X', val: '', pins: c0, ops: [['c', 0, 0, 1.8, 'w']] },
     i_dist: { name: 'Verteiler / Unterverteilung', cat: I, prefix: 'X', val: 'UV', pins: c0, ops: [['r', -6, -3, 12, 6, 'w'], ['p', [-6, -3, 6, -3, 6, 3], true, true]] },
     i_meter: { name: 'Zählerplatz', cat: I, prefix: 'P', val: '', pins: c0, ops: box('Wh') },
