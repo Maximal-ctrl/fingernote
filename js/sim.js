@@ -24,6 +24,7 @@ export const potColor = (p) => (p ? COLORS[p.ph] || '#e5383b' : null);
 const MOMENTARY = new Set(['pb_no', 'pb_nc']);
 const TOGGLE = new Set(['switch', 'switch_co', 'switch_cross', 'limit', 'pressure', 'thermo', 'float', 'sensor', 'estop', 'sensor3', 'sensor3_opt']);
 const PROTECT = new Set(['fuse', 'breaker', 'mpcb', 'rcd', 'overload']);
+const EARTHABLE = new Set(['lamp', 'motor', 'motor3', 'motor6', 'heater', 'fluor', 'pump', 'fan', 'motor_brake']);
 const LOADS = new Set(['lamp', 'motor', 'motor3', 'buzzer', 'heater', 'bell', 'gong', 'speaker', 'fluor', 'led', 'voltmeter', 'block', 'valve', 'brake', 'pump', 'fan', 'motor_brake']);
 const THREE_PH = new Set(['motor3', 'motor_brake']);
 const COILS = new Set(['coil', 'coil_on', 'coil_off', 'impulse', 'staircase']);
@@ -346,6 +347,19 @@ export class Simulator {
       }
     }
     this.solve();
+    // Körperschluss (Fehlersuche): eingeschalteter Verbraucher mit Fehler zum Gehäuse → FI löst aus, sonst das Überstrom-Schutzorgan
+    for (const [id, kind] of this.faults) {
+      if (kind !== 'earth' || !this.energized.has(id)) continue;
+      const nets = this.feedNets(id);
+      const on = (x) => !this.tripped.has(x.part.id) && (this.pinNet.get(x.part.id) || []).some((n) => nets.has(n) && !potentialOf(n));
+      const prot = this.parts.find((x) => simType(x.part) === 'rcd' && on(x)) || this.parts.find((x) => ['breaker', 'mpcb', 'fuse'].includes(simType(x.part)) && on(x));
+      const m = this.parts.find((x) => x.part.id === id), mr = m ? m.part.ref || m.sym.name : 'Verbraucher';
+      if (prot) {
+        this.tripped.add(prot.part.id);
+        this.events.push(simType(prot.part) === 'rcd' ? `${prot.part.ref || 'FI'} hat ausgelöst – Fehlerstrom über PE an ${mr}` : `${prot.part.ref || prot.sym.name} hat ausgelöst – Körperschluss an ${mr} (Kurzschluss gegen PE)`);
+        this.solve();
+      } else if (!this.earthWarned) { this.earthWarned = true; this.events.push(`Gefahr: Körperschluss an ${mr} – kein Schutzorgan schaltet ab!`); }
+    }
     // SPS-Zyklus: Eingänge lesen → Programm → Ausgänge schreiben → Schaltung neu rechnen
     for (let i = 0; i < 3 && this.runPlcs(i ? 0 : dt); i++) this.solve();
   }
@@ -397,6 +411,8 @@ export class Simulator {
       else if (t === 'terminal') out.push({ part: x.part, kind: 'open', text: `${r}: Klemme lose / Leiter nicht angeklemmt` });
       else if (t === 'fuse') out.push({ part: x.part, kind: 'open', text: `${r}: Sicherung durchgebrannt` });
       else if (['breaker', 'overload'].includes(t)) out.push({ part: x.part, kind: 'open', text: `${r}: ${x.sym.name} schaltet nicht durch` });
+      const dc = (this.pinNet.get(x.part.id) || []).some((n) => { const g = n && this.groupPot ? this.groupPot(n) : null; return g && g.sys === 'DC'; });
+      if (EARTHABLE.has(t) && !dc && this.parts.some((q) => ['rcd', 'breaker', 'mpcb', 'fuse'].includes(simType(q.part)))) out.push({ part: x.part, kind: 'earth', text: `${r}: Körperschluss – Isolationsfehler zum Gehäuse (Schutzleiter)` });
     }
     return out;
   }
@@ -411,7 +427,7 @@ export class Simulator {
     this.step(0);
     return f;
   }
-  clearFaults() { this.faults.clear(); this.fault = null; this.step(0); }
+  clearFaults() { this.faults.clear(); this.fault = null; this.earthWarned = false; this.step(0); }
 
   /** Spannung zwischen zwei Netzen wie mit einem Zweipol-Spannungsprüfer */
   measure(a, b) {
