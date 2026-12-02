@@ -4,7 +4,7 @@ import { el, uid, clamp, debounce, safeFileName, dateStamp, getSettings, saveSet
 import { icon } from './icons.js';
 import { toast, dialog, menu, prompt, confirm, progress, closePopover, popover, toggle } from './ui.js';
 import { openSymbolEditor } from './symed.js';
-import { SYMBOLS, CATEGORIES, INSTALL_CATEGORIES, CABINET_CATEGORIES, PLANT_CATEGORIES, cab, xf, partPins, partBox, isVertical, drawSymbol, getSym, registerCustom, unregisterCustom, allSymbols } from './schem-symbols.js';
+import { NORM, SYMBOLS, CATEGORIES, INSTALL_CATEGORIES, CABINET_CATEGORIES, PLANT_CATEGORIES, cab, xf, partPins, partBox, isVertical, drawSymbol, getSym, registerCustom, unregisterCustom, allSymbols } from './schem-symbols.js';
 import * as store from './store.js';
 import { buildPdf } from './pdfio.js';
 import { offerFile } from './editor-ui.js';
@@ -807,7 +807,7 @@ export class SchematicEditor {
         add.addEventListener('click', () => (this.scaled() ? this.deviceEditor() : this.symbolEditor()));
         grid.append(add);
         for (const [k, v] of Object.entries(allSymbols()).filter(([, v]) => v.custom && !v.ext && (v.kind === 'cab') === this.scaled())) {
-          const b = el('button', { class: `sym-tile ${this.placeType === k && this.tool === 'place' ? 'on' : ''}`, title: v.name }, symbolPreview(k), el('span', null, v.name));
+          const b = el('button', { class: `sym-tile ${this.placeType === k && this.tool === 'place' ? 'on' : ''}`, title: NORM[k] ? `${v.name}\nSchaltzeichen nach DIN EN 60617, Nr. ${NORM[k]}` : v.name }, symbolPreview(k), el('span', null, v.name));
           b.addEventListener('click', () => this.startPlace(k));
           const ed = el('button', { class: 'sym-edit', 'aria-label': 'Bearbeiten', html: icon('pencil') });
           ed.addEventListener('click', (e) => { e.stopPropagation(); if (v.kind === 'cab') this.deviceEditor(v); else this.symbolEditor(v); });
@@ -822,7 +822,7 @@ export class SchematicEditor {
       list.append(el('div', { class: 'nav-h' }, cat));
       const grid = el('div', { class: 'sym-grid' });
       for (const [k, v] of items) {
-        const b = el('button', { class: `sym-tile ${this.placeType === k && this.tool === 'place' ? 'on' : ''}`, title: v.name }, symbolPreview(k), el('span', null, v.name));
+        const b = el('button', { class: `sym-tile ${this.placeType === k && this.tool === 'place' ? 'on' : ''}`, title: NORM[k] ? `${v.name}\nSchaltzeichen nach DIN EN 60617, Nr. ${NORM[k]}` : v.name }, symbolPreview(k), el('span', null, v.name));
         b.addEventListener('click', () => this.startPlace(k));
         if (v.kind !== 'cab' && v.ops) {
           const ed = el('button', { class: 'sym-edit', title: 'Als eigenes Bauteil bearbeiten', 'aria-label': 'Bearbeiten', html: icon('pencil') });
@@ -851,7 +851,7 @@ export class SchematicEditor {
     if (used.length) {
       const grid = el('div', { class: 'sym-grid' });
       for (const [k, v] of used) {
-        const b = el('button', { class: `sym-tile ${this.placeType === k && this.tool === 'place' ? 'on' : ''}`, title: v.name }, symbolPreview(k), el('span', null, v.name));
+        const b = el('button', { class: `sym-tile ${this.placeType === k && this.tool === 'place' ? 'on' : ''}`, title: NORM[k] ? `${v.name}\nSchaltzeichen nach DIN EN 60617, Nr. ${NORM[k]}` : v.name }, symbolPreview(k), el('span', null, v.name));
         b.addEventListener('click', () => this.startPlace(k));
         grid.append(b);
       }
@@ -2644,7 +2644,7 @@ export class SchematicEditor {
     const mountSel = sym.kind === 'cab' ? el('select', { class: 'inp' }, MOUNTS.map(([v, l]) => el('option', { value: v, selected: (part.mount || sym.mount || 'plate') === v ? true : null }, l))) : null;
     const r = await dialog({
       title: sym.name, wide: true,
-      body: el('div', null, el('div', { class: 'form-grid' },
+      body: el('div', null, NORM[part.type] ? el('p', { class: 'field-hint' }, `Schaltzeichen nach DIN EN 60617, Nr. ${NORM[part.type]}`) : null, el('div', { class: 'form-grid' },
         fld('Betriebsmittelkennzeichen (BMK)', ref, ['no', 'nc', 'co'].includes(sym.kind) ? 'Gleiches BMK wie die Spule → Kontaktspiegel und Querverweis entstehen automatisch.' : ''),
         fld('Wert / Typ', val), fld('Bemerkung / Artikel', note), mountSel ? fld('Einbauort (3D)', mountSel, 'Wo das Gerät im 3D-Schrank sitzt – z. B. CEE-Steckdose an der Seitenwand, Taster in der Tür.') : null), pinBox, showRef),
       buttons: [{ label: 'Abbrechen', value: null }, ...(sym.kind === 'plc' ? [{ label: 'Programm (FUP) …', value: 'prog' }] : []), ...(sym.kind !== 'cab' && sym.ops ? [{ label: 'Symbol zeichnen …', value: 'sym' }] : []), { label: 'Übernehmen', value: true, primary: true }],

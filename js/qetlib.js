@@ -49,7 +49,9 @@ export async function search(q, limit = 60, folderId = null, onlySim = false) {
         const hay = norm(`${name} ${en || ''} ${path} ${fn}`);
         if (!words.every((w) => hay.includes(w) || (SYN[w] && SYN[w].split(' ').some((s) => hay.includes(s))))) continue;
       }
-      out.push({ folder: f.id, id, name, path: path || f.name, sim: !!sim, score: words.length && norm(name).startsWith(words[0]) ? 0 : 1 });
+      // Rangfolge: Name passt am Anfang, dann Normsymbole (EN 60617) vor allgemeinen und Herstellerartikeln
+      const fw = /60617/.test(f.id) ? 0 : /allpole|singlepole/.test(f.id) ? 1 : /manufacturers/.test(f.id) ? 3 : 2;
+      out.push({ folder: f.id, id, name, path: path || f.name, sim: !!sim, score: (words.length && norm(name).startsWith(words[0]) ? 0 : 10) + fw });
       if (!words.length && out.length >= limit) return out;
     }
   }
