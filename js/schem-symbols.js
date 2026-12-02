@@ -361,11 +361,12 @@ function driveSymbols() {
     motor6: { name: 'Drehstrommotor 6 Klemmen (Stern-Dreieck)', cat: A, prefix: 'M', val: '400 V', pins: [[-5, -10, 'U1'], [0, -10, 'V1'], [5, -10, 'W1'], [-5, 15, 'W2'], [0, 15, 'U2'], [5, 15, 'V2']],
       ops: [['l', -5, -10, -4.2, -4.4], ['l', 0, -10, 0, -5], ['l', 5, -10, 4.2, -4.4], ...motorBody, ['l', -5, 15, -4.2, 7.4], ['l', 0, 15, 0, 9], ['l', 5, 15, 4.2, 7.4]] },
     motor_brake: { name: 'Drehstrommotor mit Bremse', cat: A, prefix: 'M', val: '400 V', pins: [[-5, -10, 'U'], [0, -10, 'V'], [5, -10, 'W']],
-      ops: [['l', -5, -10, -4.2, -4.4], ['l', 0, -10, 0, -5], ['l', 5, -10, 4.2, -4.4], ...motorBody, ['r', 8, -1, 6, 6], ['l', 7, 2, 8, 2], ['l', 9.5, 0, 12.5, 4]] },
+      ops: [['l', -5, -10, -4.2, -4.4], ['l', 0, -10, 0, -5], ['l', 5, -10, 4.2, -4.4], ...motorBody, ['d', 7, 2, 10, 2], ['p', [10, 2, 17, 2, 15.6, -1, 11.4, -1], true]] }, // Bremse (EN 60617-02-12-20) über Wirklinie
     valve: { name: 'Magnetventil (Spule)', cat: A, prefix: 'MB', val: '24 V DC', pins: [[0, -10, '1'], [0, 10, '2']],
       ops: [['l', 0, -10, 0, -3], ['r', -5, -3, 10, 6], ['l', -5, 3, 5, -3], ['l', 0, 3, 0, 10], ['r', 6, -4, 8, 8], ['p', [7, 2, 10, -2, 13, 2], false, false]] },
-    brake: { name: 'Bremse / Kupplung (elektromagn.)', cat: A, prefix: 'MB', val: '', pins: [[0, -10, '1'], [0, 10, '2']],
-      ops: [['l', 0, -10, 0, -3], ['r', -5, -3, 10, 6], ['l', -2, -3, -2, 3], ['l', 2, -3, 2, 3], ['l', 0, 3, 0, 10]] },
+    brake: { name: 'Bremse (elektromagnetisch betätigt)', cat: A, prefix: 'MB', val: '', pins: [[0, -10, '1'], [0, 10, '2']],
+      // Antrieb (Spule) mit Wirklinie zur Bremse (Trapez, DIN EN 60617-02-12-20)
+      ops: [['l', 0, -10, 0, -3], ['r', -5, -3, 10, 6], ['l', 0, 3, 0, 10], ['d', 5, 0, 8, 0], ['p', [8, 1.5, 15, 1.5, 13.6, -1.5, 9.4, -1.5], true]] },
     pump: { name: 'Pumpe (Motor)', cat: A, prefix: 'M', val: '', pins: [[0, -10, '1'], [0, 10, '2']],
       ops: [['l', 0, -10, 0, -6], ['c', 0, 0, 6], ['p', [-3, 4, 0, -5, 3, 4], true, false], ['l', 0, 6, 0, 10]] },
     fan: { name: 'Lüfter', cat: A, prefix: 'M', val: '', pins: [[0, -10, '1'], [0, 10, '2']],
