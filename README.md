@@ -102,7 +102,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   Leuchtstoffleuchte, Stromstoßschalter, Positionsschalter (Dreieck am Schaltstück), Betätigung durch Drehen,
   Sanftanlasser (Anlasser mit Thyristoren), Bremse (Trapez), Klingel/Gong/Summer mit Anschlüssen am Sockel,
   Brückengleichrichter mit vier Dioden, Optokoppler mit Emitterpfeil; Installation: Türöffner, Lüfter,
-  Wechselsprechstelle, Abzweigdose, Fernmeldedosen (TP/TV/LAN, 11-13-09); Normnummer im Eigenschaften-Fenster. Kontaktnummern nach DIN EN 50005
+  Wechselsprechstelle, Abzweigdose, Fernmeldedosen (TP/TV/LAN, 11-13-09), Näherungsschalter (Schließer mit
+  Annäherungs-Raute, 07-20-02), Temperaturschalter (ϑ ohne Kasten); FUP-Speicher SR/RS mit S1/R1 (IEC 61131-3); Normnummer im Eigenschaften-Fenster. Kontaktnummern nach DIN EN 50005
   (Hilfskontakte 13-14/21-22, Zeitrelais 5-6/7-8, Überlastrelais 95-96/97-98, Hauptkontakte 1-2/3-4/5-6)
   – **Schaltzeichen-Legende** (Export → Legende): alle verwendeten Zeichen mit Benennung, Kennbuchstabe, Normnummer
 - **Klemmenplan als PDF** (Export → Klemmenplan): je Klemmleiste eine Tabelle mit Zielen innen/außen (BMK:Anschluss),
