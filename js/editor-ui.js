@@ -3,6 +3,7 @@ import { el, clamp, debounce, getSettings, saveSettings, safeFileName, pickFile,
 import { icon } from './icons.js';
 import { toast, dialog, menu, popover, closePopover, prompt, progress, segmented, toggle, confirm } from './ui.js';
 import { renderPageToCanvas, pageRegion } from './ink.js';
+import * as ink from './ink.js';
 import { templatePicker, paperPicker, PALETTE, field, colorRow } from './pickers.js';
 import { SHAPE_KINDS, shapeFromBox } from './shapes.js';
 import * as store from './store.js';
@@ -862,12 +863,17 @@ export class EditorUI {
     const r = Math.max(1, Math.min(40, parseInt(R.value, 10) || 5)), c = Math.max(1, Math.min(12, parseInt(C.value, 10) || 4));
     const w = Math.max(10, Math.min(100, Math.round((parseFloat(Wd.value) || 30) / 5) * 5)), h = Math.max(5, Math.min(40, Math.round((parseFloat(Ht.value) || 10) / 5) * 5));
     saveSettings({ table: { r, c, w, h, head: head.checked } });
-    const x0 = -Math.round((c * w) / 2 / 5) * 5, y0 = -Math.round((r * h) / 2 / 5) * 5;
+    // liniertes Papier: Zeilenhöhe = Vielfaches des Linienabstands, Zeilen liegen auf den Linien
+    const page = this.ed.currentLayout()?.page;
+    const lined = page && ['lined', 'lined_margin', 'todo'].includes(page.template);
+    let hh = h;
+    if (lined) { const sp = ink.LINE.sp / ink.MM; hh = Math.max(1, Math.round(h / sp)) * sp; }
+    const x0 = -Math.round((c * w) / 2 / 5) * 5, y0 = lined ? -(r * hh) / 2 : -Math.round((r * h) / 2 / 5) * 5;
     const ops = [];
-    for (let i = 0; i <= r; i++) ops.push(['l', x0, y0 + i * h, x0 + c * w, y0 + i * h]);
-    for (let j = 0; j <= c; j++) ops.push(['l', x0 + j * w, y0, x0 + j * w, y0 + r * h]);
-    if (head.checked && r > 1) ops.push(['l', x0, y0 + h + 1, x0 + c * w, y0 + h + 1]);
-    this.ed.insertSymbol({ name: `Tabelle ${r} × ${c}`, ops }, 1);
+    for (let i = 0; i <= r; i++) ops.push(['l', x0, y0 + i * hh, x0 + c * w, y0 + i * hh]);
+    for (let j = 0; j <= c; j++) ops.push(['l', x0 + j * w, y0, x0 + j * w, y0 + r * hh]);
+    if (head.checked && r > 1) ops.push(['l', x0, y0 + hh + 1, x0 + c * w, y0 + hh + 1]);
+    this.ed.insertSymbol({ name: `Tabelle ${r} × ${c}`, ops }, 1, lined ? { lineTop: y0 } : {});
   }
 
   /** Schaltzeichen-Auswahl: eingebaute Symbole + erweiterte Bibliothek (> 8000) */

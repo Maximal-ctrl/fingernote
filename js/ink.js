@@ -8,6 +8,8 @@ export const PAGE_W = 1000;
 export const A4_H = 1414;
 /** Seiten-Einheiten pro Millimeter (A4 = 210 mm breit). 2 Kästchen = 1 cm. */
 export const MM = PAGE_W / 210;
+/** Linienabstand und erste Linie der linierten Vorlagen (Seiteneinheiten) */
+export const LINE = { sp: 34, top: 120 };
 const BOX = MM * 5;
 
 export const PAPERS = {

@@ -1495,13 +1495,16 @@ export class Editor {
   }
 
   /** Schaltzeichen (FingerNote-Symbolformat) als bearbeitbare Striche einfügen – Anschlüsse liegen auf dem 5-mm-Raster */
-  insertSymbol(def, scale = 1) {
+  insertSymbol(def, scale = 1, opt = {}) {
     const L = this.currentLayout();
     const page = L.page;
     const K = ink.MM * scale, BOX = ink.MM * 5;
     const c = this.toPage(L, this.W / 2, this.H / 2);
     const ox = page.infinite ? 0 : (page.w % BOX) / 2, oy = page.infinite ? 0 : (page.h % BOX) / 2;
-    const cx = Math.round((c.x - ox) / BOX) * BOX + ox, cy = Math.round((c.y - oy) / BOX) * BOX + oy;
+    const cx = Math.round((c.x - ox) / BOX) * BOX + ox;
+    let cy = Math.round((c.y - oy) / BOX) * BOX + oy;
+    // liniertes Papier: Oberkante (opt.lineTop, in mm relativ zur Mitte) genau auf eine Linie legen
+    if (opt.lineTop != null && ink.LINE) { const t = cy + opt.lineTop * K; cy += Math.round((t - ink.LINE.top) / ink.LINE.sp) * ink.LINE.sp + ink.LINE.top - t; }
     const P = (x, y) => [round2(cx + x * K), round2(cy + y * K)];
     const ts = this.toolState;
     const col = ts.pen.colors[ts.pen.ci], w = Math.max(2, Math.min(4, ts.pen.widths[ts.pen.wi]));
