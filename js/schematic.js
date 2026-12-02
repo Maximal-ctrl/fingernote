@@ -2773,6 +2773,7 @@ export class SchematicEditor {
       { label: 'SVG – dieses Blatt (Vektor)', icon: 'image', run: () => this.exportSvg() },
       { label: 'PNG – dieses Blatt', icon: 'image', run: () => this.exportPng() },
       { sep: true },
+      { label: 'Schaltzeichen-Legende (SVG)', icon: 'book', run: () => this.exportLegend() },
       { label: 'Stückliste (CSV)', icon: 'list', run: () => this.exportBom() },
       { label: 'Netzliste (CSV)', icon: 'network', run: () => this.exportNets() },
       { label: 'Klemmenplan (CSV)', icon: 'list', run: () => this.exportTerminals() },
@@ -2807,6 +2808,39 @@ export class SchematicEditor {
     renderSheet(pen, this.sheets(), this.idx, this.analysis(), this.nb.schMeta, this.sheetOpt(this.idx));
     if (this.kind === 'cabinet' && this.nb.cabWires !== false) { const W = this.cabWiring(this.idx); if (W) drawCabWires(pen, W, { mono: this.nb.cabMono }); }
     offerFile(new Blob([pen.svg(S.w, S.h)], { type: 'image/svg+xml' }), `${safeFileName(this.nb.name)} – Blatt ${this.idx + 1}.svg`, 'SVG ist fertig');
+  }
+
+  /** Legende: alle im Plan verwendeten Schaltzeichen mit Benennung, Kennbuchstabe und Normnummer (SVG, A4 hoch) */
+  exportLegend() {
+    const used = new Map();
+    for (const sh of this.sheets()) for (const p of sh.parts) {
+      const sym = getSym(p.type);
+      if (!sym || ['net', 'gnd'].includes(sym.kind) || !sym.ops) continue;
+      if (!used.has(p.type)) used.set(p.type, { sym, refs: new Set() });
+      if (p.ref) used.get(p.type).refs.add(p.ref.trim());
+    }
+    if (!used.size) { toast('Noch keine Schaltzeichen im Plan'); return; }
+    const pen = new SvgPen();
+    const W = 210, rowH = 22, x0 = 12, top = 24;
+    const list = [...used].sort((a, b) => a[1].sym.name.localeCompare(b[1].sym.name, 'de'));
+    const perPage = Math.floor((297 - top - 12) / rowH);
+    const rows = list.slice(0, perPage * 2);
+    pen.text(x0, 14, `Schaltzeichen-Legende – ${this.nb.name}`, 5, 'left', INK, 'alphabetic', true);
+    pen.text(x0, 19.5, 'Schaltzeichen nach DIN EN 60617 · Kennbuchstaben nach DIN EN 81346-2', 2.6, 'left', '#55555f');
+    rows.forEach(([type, u], i) => {
+      const col = Math.floor(i / perPage), r = i % perPage;
+      const cx = x0 + col * 96, cy = top + r * rowH;
+      pen.poly([cx, cy, cx + 92, cy, cx + 92, cy + rowH - 2, cx, cy + rowH - 2], true, null, '#d4d4dc', 0.2);
+      const b = partBox({ type, x: 0, y: 0 });
+      const k = Math.min(1, 16 / Math.max(1, b.x1 - b.x0), 16 / Math.max(1, b.y1 - b.y0));
+      drawSymbol(pen, { type, x: cx + 12 - ((b.x0 + b.x1) / 2) * k, y: cy + (rowH - 2) / 2 - ((b.y0 + b.y1) / 2) * k, rot: 0, k }, INK);
+      pen.text(cx + 25, cy + 6.5, u.sym.name.slice(0, 40), 3, 'left', INK, 'alphabetic', true);
+      pen.text(cx + 25, cy + 11.5, `Kennbuchstabe -${u.sym.prefix || '?'}${NORM[type] ? ` · DIN EN 60617 Nr. ${NORM[type]}` : ''}`, 2.4, 'left', '#55555f');
+      const refs = [...u.refs].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
+      if (refs.length) pen.text(cx + 25, cy + 16, `im Plan: ${refs.slice(0, 8).join(', ')}${refs.length > 8 ? ' …' : ''}`, 2.4, 'left', '#55555f');
+    });
+    if (list.length > rows.length) pen.text(x0, 292, `… und ${list.length - rows.length} weitere`, 2.6, 'left', '#55555f');
+    offerFile(new Blob([pen.svg(W, 297)], { type: 'image/svg+xml' }), `${safeFileName(this.nb.name)} – Legende.svg`, 'Legende ist fertig');
   }
 
   async exportPng() {
