@@ -50,6 +50,7 @@ export class Simulator {
     this.t = 0;
     this.user = new Map();     // part.id -> true (gedrückt / umgeschaltet)
     this.tripped = new Set();  // part.id ausgelöster Schutzorgane
+    this.blocked = new Map();  // Motor-part.id -> Zeit seit Blockierung (Überlast-Übung)
     this.refOn = new Map();    // BMK -> betätigt
     this.coilState = new Map(); // part.id -> { on, since, latched, until, last }
     this.energized = new Set(); // part.id von Verbrauchern/Spulen mit Spannung
@@ -308,9 +309,42 @@ export class Simulator {
     this.refOn = refOn;
   }
 
+  /** Motor blockieren/freigeben (Überlast-Übung) */
+  toggleBlock(part) {
+    if (this.blocked.has(part.id)) { this.blocked.delete(part.id); this.events.push(`${part.ref || 'Motor'} läuft wieder frei`); }
+    else { this.blocked.set(part.id, 0); this.events.push(`${part.ref || 'Motor'} blockiert – Strom steigt auf ein Vielfaches`); }
+    this.solve();
+  }
+  /** Netze auf dem Weg von einem Verbraucher zur Quelle (für das Auslösen des richtigen Schutzorgans) */
+  feedNets(id) {
+    const adj = new Map();
+    const edge = (a, b) => { if (!a || !b || a === b) return; (adj.get(a) || adj.set(a, new Set()).get(a)).add(b); (adj.get(b) || adj.set(b, new Set()).get(b)).add(a); };
+    for (const x of this.parts) { const pn = this.pinNet.get(x.part.id) || []; for (const [a, b] of this.links(x)) edge(pn[a], pn[b]); }
+    const out = new Set();
+    for (const start of this.pinNet.get(id) || []) {
+      if (!start) continue;
+      const prev = new Map([[start, null]]), q = [start];
+      while (q.length) { const n = q.shift(); out.add(n); if (potentialOf(n)) break; for (const m of adj.get(n) || []) if (!prev.has(m)) { prev.set(m, n); q.push(m); } }
+    }
+    return out;
+  }
+
   /** Zeit fortschreiben (Sekunden). */
   step(dt) {
     this.t += dt;
+    // blockierter Motor: nach einigen Sekunden löst das speisende Überlastrelais / der Motorschutzschalter aus
+    for (const [id, t0] of this.blocked) {
+      if (!this.energized.has(id)) { this.blocked.set(id, 0); continue; }
+      const t1 = t0 + dt; this.blocked.set(id, t1);
+      if (t1 >= 4) {
+        const nets = this.feedNets(id);
+        const prot = this.parts.find((x) => ['overload', 'mpcb'].includes(simType(x.part)) && !this.tripped.has(x.part.id) && (this.pinNet.get(x.part.id) || []).some((n) => nets.has(n) && !potentialOf(n)));
+        const m = this.parts.find((x) => x.part.id === id);
+        if (prot) { this.tripped.add(prot.part.id); this.events.push(`${prot.part.ref || prot.sym.name} hat ausgelöst – Überlast an ${m ? m.part.ref || 'Motor' : 'Motor'}`); }
+        else this.events.push(`Achtung: ${m ? m.part.ref || 'Motor' : 'Motor'} blockiert, aber kein Überlastschutz im Plan!`);
+        this.blocked.set(id, -1e9);
+      }
+    }
     this.solve();
     // SPS-Zyklus: Eingänge lesen → Programm → Ausgänge schreiben → Schaltung neu rechnen
     for (let i = 0; i < 3 && this.runPlcs(i ? 0 : dt); i++) this.solve();
@@ -490,7 +524,13 @@ export class Simulator {
           c.fillStyle = `rgba(${rgb},.78)`; c.beginPath(); c.arc(cx, cy, 6.5, 0, 7); c.fill(); c.fillStyle = `rgba(${rgb},.25)`; c.beginPath(); c.arc(cx, cy, 10, 0, 7); c.fill();
         }
       } else if (['motor', 'motor3', 'motor6', 'motor_brake', 'pump', 'fan'].includes(simType(part))) {
-        if (st === 'on') {
+        if (this.blocked.has(part.id)) {
+          const my = cy;
+          c.strokeStyle = '#e5383b'; c.lineWidth = lw; c.setLineDash([1.2, 0.8]); c.beginPath(); c.arc(cx, my, 8.5, 0, 7); c.stroke(); c.setLineDash([]);
+          c.fillStyle = '#e5383b'; c.font = '700 3.2px sans-serif'; c.textAlign = 'left';
+          const t1 = this.blocked.get(part.id);
+          c.fillText(st === 'on' && t1 >= 0 ? `blockiert · ${Math.max(0, 4 - t1).toFixed(1).replace('.', ',')} s` : 'blockiert', cx + 10, my - 6);
+        } else if (st === 'on') {
           const my = simType(part) === 'motor' || simType(part) === 'pump' || simType(part) === 'fan' ? cy : cy + 2;
           const dir = this.motorDir && this.motorDir.get(part.id);
           const sg = dir === 'L' ? -1 : 1;

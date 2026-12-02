@@ -2006,6 +2006,7 @@ export class SchematicEditor {
       // Simulation: Taster drücken / Schalter umlegen, sonst Blatt verschieben
       const part = this.hitPart(wx, wy);
       if (part && this.sim.operable(part)) { this.sim.press(part); this.simPressed = part; this.drag = { kind: 'simpress' }; this.simChanged(); return; }
+      if (part && ['motor', 'motor3', 'motor6', 'motor_brake', 'pump', 'fan'].includes(getSym(part.type)?.sim || part.type)) { this.sim.toggleBlock(part); this.simChanged(); return; }
       this.drag = { kind: 'pan', v: { ...this.view } };
       return;
     }
