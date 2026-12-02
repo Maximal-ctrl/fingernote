@@ -93,6 +93,11 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   doppelte Ausgänge; **Als Text (ST)** zeigt das Programm als Strukturierten Text nach IEC 61131-3
   **KOP** zeigt dasselbe Programm als Kontaktplan (Netzwerke mit Schließern/Öffnern, Spulen, Boxen für Zeiten/Zähler);
   **Testen ▶** lässt das Programm direkt im Editor laufen – Eingänge antippen, Ausgänge/Zeiten/Zähler live sehen
+- **Schaltzeichen geprüft gegen DIN EN 60617** (Vergleich mit den Normelementen): Schütz-Hauptkontakte mit Halbkreis,
+  Leistungs-/Motorschutzschalter mit × sowie thermischem und magnetischem Auslöser und Handantrieb, FI mit
+  Summenstromwandler, Not-Halt mit Zwangsöffnung und Verrastung, Überspannungsableiter, Summer, Gong, Lüfter,
+  Leuchtstoffleuchte, Stromstoßschalter; Normnummer im Eigenschaften-Fenster. Kontaktnummern nach DIN EN 50005
+  (Hilfskontakte 13-14/21-22, Zeitrelais 5-6/7-8, Überlastrelais 95-96/97-98, Hauptkontakte 1-2/3-4/5-6)
 - **Simulation im Stromlaufplan**: Taster/Schalter antippen, Spulen ziehen an, Selbsthaltung/Verriegelung,
   Zeitrelais, Stromstoß- und Treppenlichtschalter, Leuchten leuchten, Motoren drehen, Strompfade farbig,
   Kurzschluss löst die Sicherung aus; **Stromfluss-Animation** zeigt, über welche Leitungen und Kontakte die
