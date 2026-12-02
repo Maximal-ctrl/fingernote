@@ -79,9 +79,11 @@ export const SYMBOLS = {
   switch: { name: 'Schalter (rastend)', cat: 'Kontakte & Schalter', prefix: 'S', val: '', kind: 'no', own: true, pins: pinsV,
     ops: [...NO, ['d', -2.3, 0, -9, 0], ['l', -9, -2.5, -9, 2.5], ['l', -9, -2.5, -7.5, -4], ['l', -9, 2.5, -10.5, 4]] },
   breaker: { name: 'Leitungsschutzschalter', cat: 'Kontakte & Schalter', prefix: 'F', val: 'B16', kind: 'no', own: true, pins: pinsV,
-    ops: [...NO, ['l', -1.4, -6.4, 1.4, -3.6], ['l', -1.4, -3.6, 1.4, -6.4], ['r', -9, -2, 4, 4], ['d', -5, 0, -2.4, 0]] },
+    // Leistungsschalter-Funktion (×) am Festkontakt, thermischer (Bimetall) und magnetischer (I>) Auslöser über Wirklinie
+    ops: [...NO, ['l', -1.4, -6.4, 1.4, -3.6], ['l', -1.4, -3.6, 1.4, -6.4], ['d', -2.4, 0, -7.5, 0], ['d', -7.5, -3.5, -7.5, 3.5],
+      ['r', -13, -6, 5, 5], ['p', [-12.2, -2, -10.5, -2, -10.5, -5, -8.8, -5]], ['r', -13, 1, 5, 5], ['t', -10.5, 3.5, 'I>', 1.9]] },
   main: { name: 'Hauptkontakt (Schütz)', cat: 'Kontakte & Schalter', prefix: 'Q', val: '', kind: 'no', pins: pinsV,
-    ops: [...NO, ['a', 0, -6.5, 1.5, 0, 180]] },
+    ops: [...NO, ['a', 0, -3.8, 1.25, 90, 270]] },
 
   // ---------- Relais & Schutz
   coil: { name: 'Relais-/Schützspule', cat: 'Relais & Schutz', prefix: 'K', val: '24 V DC', kind: 'coil', pins: [[0, -10, 'A1'], [0, 10, 'A2']],
@@ -128,9 +130,14 @@ Object.assign(SYMBOLS, {
   float: { name: 'Schwimmerschalter', cat: 'Kontakte & Schalter', prefix: 'B', val: '', kind: 'no', own: true, pins: pinsV,
     ops: [...NO, ['d', -2.3, 0, -7, 0], ['c', -9.5, 0, 2.5]] },
   main3: { name: 'Hauptkontakte 3-polig (Schütz)', cat: 'Kontakte & Schalter', prefix: 'Q', val: '', kind: 'no', pins: [[-5, -10, '1'], [-5, 10, '2'], [0, -10, '3'], [0, 10, '4'], [5, -10, '5'], [5, 10, '6']],
-    ops: [-5, 0, 5].flatMap((x) => [['l', x, -10, x, -5], ['l', x, 10, x, 5], ['l', x, 5, x - 3.5, -5.5], ['a', x, -6.5, 1.3, 0, 180]]).concat([['d', -6.8, 0, 3.2, 0]]) },
+    ops: [-5, 0, 5].flatMap((x) => [['l', x, -10, x, -5], ['l', x, 10, x, 5], ['l', x, 5, x - 3.5, -5.5], ['a', x, -3.9, 1.1, 90, 270]]).concat([['d', -6.8, 0, 3.2, 0]]) },
   mpcb: { name: 'Motorschutzschalter 3-polig', cat: 'Relais & Schutz', prefix: 'Q', val: '', pins: [[-5, -10, '1'], [-5, 10, '2'], [0, -10, '3'], [0, 10, '4'], [5, -10, '5'], [5, 10, '6']],
-    ops: [-5, 0, 5].flatMap((x) => [['l', x, -10, x, -5], ['l', x, 10, x, 5], ['l', x, 5, x - 3.5, -5.5], ['l', x - 1.2, -6.2, x + 1.2, -3.8], ['l', x - 1.2, -3.8, x + 1.2, -6.2]]).concat([['d', -6.8, 0, 3.2, 0], ['r', 8, -3, 5, 6], ['t', 10.5, 0, 'I>', 2.2]]) },
+    ops: [-5, 0, 5].flatMap((x) => [['l', x, -10, x, -5], ['l', x, 10, x, 5], ['l', x, 5, x - 3.5, -5.5], ['l', x - 1.2, -6.2, x + 1.2, -3.8], ['l', x - 1.2, -3.8, x + 1.2, -6.2]]).concat([
+      ['d', -13, 0, 3.2, 0], // Wirklinie
+      ['l', -13, -2.5, -13, 2.5], ['l', -13, -2.5, -11.5, -4], ['l', -13, 2.5, -14.5, 4], // Handantrieb, rastend
+      ['d', 3.2, 0, 8.5, 0], ['d', 8.5, -4, 8.5, 4], ['d', 8.5, -4, 10, -4], ['d', 8.5, 4, 10, 4],
+      ['r', 10, -7, 6, 6], ['p', [11, -2.5, 13, -2.5, 13, -5.5, 15, -5.5]], // thermischer Auslöser (Bimetall)
+      ['r', 10, 1, 6, 6], ['t', 13, 4, 'I>', 2.1]]) }, // magnetischer Auslöser
   rcd: { name: 'Fehlerstromschutzschalter (RCD)', cat: 'Relais & Schutz', prefix: 'F', val: '30 mA', pins: [[-5, -15, 'L'], [-5, 15, 'L'], [5, -15, 'N'], [5, 15, 'N']],
     ops: [-5, 5].flatMap((x) => [['l', x, -15, x, -5], ['l', x, 15, x, 5], ['l', x, 5, x - 3.5, -5.5]]).concat([['d', -6.8, 0, 2.6, 0], ['c', 0, 10, 3], ['t', 0, 10, 'IΔ', 2.2]]) },
   coil_off: { name: 'Zeitrelais (abfallverzögert)', cat: 'Relais & Schutz', prefix: 'K', val: '5 s', kind: 'coil', pins: [[0, -10, 'A1'], [0, 10, 'A2']],
@@ -358,7 +365,7 @@ function driveSymbols() {
     pump: { name: 'Pumpe (Motor)', cat: A, prefix: 'M', val: '', pins: [[0, -10, '1'], [0, 10, '2']],
       ops: [['l', 0, -10, 0, -6], ['c', 0, 0, 6], ['p', [-3, 4, 0, -5, 3, 4], true, false], ['l', 0, 6, 0, 10]] },
     fan: { name: 'Lüfter', cat: A, prefix: 'M', val: '', pins: [[0, -10, '1'], [0, 10, '2']],
-      ops: [['l', 0, -10, 0, -6], ['c', 0, 0, 6], ['p', [-3, -3, 0, 0, -3, 3], false, false], ['p', [3, -3, 0, 0, 3, 3], false, false], ['l', 0, 6, 0, 10]] },
+      ops: [['l', 0, -10, 0, -6], ['c', 0, 0, 6], ['p', [-4, -2.6, 0, 0, -4, 2.6], true, true], ['p', [4, -2.6, 0, 0, 4, 2.6], true, true], ['c', 0, 0, 0.7, true], ['l', 0, 6, 0, 10]] },
     vfd: { name: 'Frequenzumrichter', cat: A, prefix: 'T', val: '0,75 kW', pins: [[-5, -15, 'L1'], [0, -15, 'L2'], [5, -15, 'L3'], [-5, 15, 'U'], [0, 15, 'V'], [5, 15, 'W'], [-15, 0, 'DI1']],
       ops: [['r', -10, -12, 20, 24], ['l', -5, -15, -5, -12], ['l', 0, -15, 0, -12], ['l', 5, -15, 5, -12], ['l', -5, 12, -5, 15], ['l', 0, 12, 0, 15], ['l', 5, 12, 5, 15], ['l', -15, 0, -10, 0], ['l', -10, 12, 10, -12], ['t', -4, -5, '~', 4], ['t', 4, 5, '~', 4], ['t', -7, 2.5, 'DI1', 2, 'left']] },
     softstart: { name: 'Sanftanlasser', cat: A, prefix: 'T', val: '', pins: [[-5, -15, 'L1'], [0, -15, 'L2'], [5, -15, 'L3'], [-5, 15, 'T1'], [0, 15, 'T2'], [5, 15, 'T3'], [-15, 0, 'IN']],
