@@ -129,7 +129,7 @@ Object.assign(SYMBOLS, {
   pressure: { name: 'Druckschalter', cat: 'Kontakte & Schalter', prefix: 'B', val: 'p', kind: 'no', own: true, pins: pinsV,
     ops: [...NO, ['d', -2.3, 0, -7, 0], ['r', -11, -2.5, 4, 5], ['t', -9, 0, 'p', 2.6]] },
   thermo: { name: 'Temperaturschalter (Thermostat)', cat: 'Kontakte & Schalter', prefix: 'B', val: 'ϑ', kind: 'nc', own: true, pins: pinsV,
-    ops: [...NC, ['d', 2.4, -0.8, -7, -0.8], ['r', -11, -3.3, 4, 5], ['t', -9, -0.8, 'ϑ', 2.8]] },
+    ops: [...NC, ['d', 2.4, -0.8, -6.5, -0.8], ['t', -9, -0.8, 'ϑ', 4]] }, // temperaturabhängig: ϑ am Schaltglied (EN 60617-07-09)
   float: { name: 'Schwimmerschalter', cat: 'Kontakte & Schalter', prefix: 'B', val: '', kind: 'no', own: true, pins: pinsV,
     ops: [...NO, ['d', -2.3, 0, -7, 0], ['c', -9.5, 0, 2.5]] },
   main3: { name: 'Hauptkontakte 3-polig (Schütz)', cat: 'Kontakte & Schalter', prefix: 'Q', val: '', kind: 'no', pins: [[-5, -10, '1'], [-5, 10, '2'], [0, -10, '3'], [0, 10, '4'], [5, -10, '5'], [5, 10, '6']],
