@@ -676,7 +676,13 @@ export function renderSheet(pen, sheets, idx, A, meta = {}, opt = {}) {
       let y = box.y1 + 4 + (vert ? 4 : 0);
       const x = vert ? box.x0 - 1.8 - 18 : box.x0;
       for (const e of [...m].sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0))) {
-        pen.text(x, y, `${e.kind === 'no' ? '⊸' : e.kind === 'nc' ? '⊷' : '⇋'} ${e.label}  /${e.loc}`, 2.2, 'left', '#4b4b55');
+        // Kontaktspiegel mit kleinen Schaltzeichen (Schließer / Öffner / Wechsler), Nummern und Fundstelle
+        const G = '#4b4b55', gx = x + 0.6, gy = y - 0.9, h = 1.1;
+        pen.line(gx, gy - h, gx, gy - h * 0.45, G); pen.line(gx, gy + h, gx, gy + h * 0.45, G);
+        if (e.kind === 'nc') { pen.line(gx, gy - h * 0.45, gx + 0.8, gy - h * 0.45, G); pen.line(gx, gy + h * 0.45, gx + 1, gy - h * 0.6, G); }
+        else if (e.kind === 'co') { pen.line(gx + 1.1, gy - h, gx + 1.1, gy - h * 0.45, G); pen.line(gx, gy + h * 0.45, gx + 1.1, gy - h * 0.55, G); }
+        else pen.line(gx, gy + h * 0.45, gx - 0.9, gy - h * 0.55, G);
+        pen.text(x + 2.6, y, `${e.label}  /${e.loc}`, 2.2, 'left', G);
         y += 2.8;
       }
     }
