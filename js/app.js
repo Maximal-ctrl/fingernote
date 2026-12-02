@@ -159,7 +159,22 @@ class App {
     localStorage.setItem(accounts.accountKey('last'), JSON.stringify({ nb: ed.nb.id, page: p && p.id }));
   }
 
+  /** Aus einem offenen Buch direkt in ein anderes wechseln (ohne Umweg über die Bibliothek). */
+  async switchNotebook(id, pageId) {
+    if (this.sch.isOpen) await this.sch.close();
+    if (this.editor.isOpen) await this.editor.close();
+    this.edEl.hidden = true;
+    const ok = await this.openNotebook(id, pageId);
+    if (!ok) { this.libEl.hidden = false; await this.library.refresh(); }
+  }
+
+  /** Zuletzt geöffnete Bücher (neueste zuerst). */
+  recentOpened() {
+    try { return JSON.parse(localStorage.getItem(accounts.accountKey('opened')) || '[]'); } catch (e) { return []; }
+  }
+
   async openNotebook(id, pageId) {
+    localStorage.setItem(accounts.accountKey('opened'), JSON.stringify([id, ...this.recentOpened().filter((x) => x !== id)].slice(0, 12)));
     const item = await store.getItem(id);
     if (item && ['schematic', 'install', 'cabinet', 'plant'].includes(item.mode)) {
       this.libEl.hidden = true;

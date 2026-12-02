@@ -1,7 +1,7 @@
 // Bibliothek: Meine Welt (Netzwerk), Bücher & Ordner, Suche, Favoriten, Zuletzt, Papierkorb,
 // Einstellungen mit Konto und Google-Konto (Drive-Sicherung).
 import { el, relTime, debounce, getSettings, saveSettings, applyTheme, pickFile, dateStamp, safeFileName, fmtBytes, APP_VERSION } from './util.js';
-import { icon, logoSvg } from './icons.js';
+import { icon, logoSvg, treeFolderSvg, treeBookSvg } from './icons.js';
 import { toast, dialog, menu, prompt, confirm, progress, segmented, toggle } from './ui.js';
 import * as store from './store.js';
 import { templatePicker, paperPicker, formatPicker, colorRow, field } from './pickers.js';
@@ -302,6 +302,7 @@ export class Library {
       el('span', { class: 'tr-name' }, mark(it.name)),
       it.fav ? el('span', { class: 'tr-fav', html: icon('star2') }) : null,
       isF ? el('span', { class: 'tr-count' }, String(books(it.id) || '')) : null,
+      isF ? el('button', { class: 'tr-add', tabindex: '-1', 'aria-label': 'Neu in diesem Ordner', title: 'Neu in diesem Ordner', html: icon('plus') }) : null,
       el('button', { class: 'tr-more', tabindex: '-1', 'aria-label': 'Optionen', html: icon('more') }));
       const wrap = el('div', { class: 'tr-node', role: 'none' }, r);
       if (has) {
@@ -345,6 +346,7 @@ export class Library {
       const it = this.get(r.dataset.id);
       if (!it) return;
       this.focusRow(r);
+      if (e.target.closest('.tr-add')) { this.newMenu(e.target.closest('.tr-add'), it.id); return; }
       if (e.target.closest('.tr-more')) { this._menuFromTree = true; this.cardMenu(e.target.closest('.tr-more'), it); setTimeout(() => { this._menuFromTree = false; }, 8000); return; }
       if (r.dataset.sec) { this.drawer(false); this.openAtSection(it, r.dataset.sec); return; }
       if (e.target.closest('.tr-chev')) { this.toggleTree(it.id); return; }
@@ -406,7 +408,7 @@ export class Library {
     root.addEventListener('pointerdown', (e) => {
       if (e.button > 0 || this.tab === 'trash' || this.query) return;
       const src = e.target.closest('.tr-row:not(.is-sec), .card[data-id]');
-      if (!src || e.target.closest('.tr-more, .card-more, .tr-edit')) return;
+      if (!src || e.target.closest('.tr-more, .tr-add, .card-more, .tr-edit')) return;
       const it = this.get(src.dataset.id);
       if (!it || it.deleted) return;
       const start = { x: e.clientX, y: e.clientY };
@@ -1246,15 +1248,6 @@ export class Library {
     await dialog({ title: 'Einstellungen', body, wide: true, buttons: [{ label: 'Fertig', value: true, primary: true }], onOpen: (box, c) => { close = c; } });
     this.render();
   }
-}
-
-// Kleine farbige Symbole für den Menübaum
-function treeFolderSvg() {
-  return '<svg viewBox="0 0 20 20" aria-hidden="true"><path class="fb" d="M2 5.2A1.7 1.7 0 013.7 3.5h4l1.8 2h6.8A1.7 1.7 0 0118 7.2v7.6a1.7 1.7 0 01-1.7 1.7H3.7A1.7 1.7 0 012 14.8z"/><path class="ff" d="M2 8.2h16v6.6a1.7 1.7 0 01-1.7 1.7H3.7A1.7 1.7 0 012 14.8z"/></svg>';
-}
-function treeBookSvg(mode) {
-  const glyph = { canvas: '<circle cx="11.5" cy="10" r="2.6"/>', schematic: '<path d="M8.5 7v3h3v3h3"/>', install: '<path d="M8.5 7h6v6h-6z"/>', cabinet: '<path d="M8.5 6.5h6v7h-6zM11.5 6.5v7"/>', plant: '<path d="M11.5 6.2l3 1.7v3.4l-3 1.7-3-1.7V7.9z"/>' }[mode] || '<path d="M8.5 7.5h6M8.5 10h6M8.5 12.5h4"/>';
-  return `<svg viewBox="0 0 20 20" aria-hidden="true"><rect class="bk" x="4" y="2.5" width="13" height="15" rx="2"/><rect class="bs" x="4" y="2.5" width="3" height="15" rx="1.2"/><g class="bg">${glyph}</g></svg>`;
 }
 
 function emptyArt() {

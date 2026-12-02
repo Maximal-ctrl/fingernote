@@ -256,6 +256,10 @@ input, textarea { font: inherit; color: inherit; -webkit-user-select: text; user
 .tr-fav .ic { width: 13px; height: 13px; fill: currentColor; }
 .tr-count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; font-size: 11.5px; font-weight: 650; font-variant-numeric: tabular-nums; display: flex; align-items: center; justify-content: center; color: var(--text-2); background: var(--surface-3); }
 .tr-count:empty { display: none; }
+.tr-add { width: 26px; height: 28px; flex: none; border-radius: 8px; display: none; align-items: center; justify-content: center; color: var(--text-2); }
+.tr-add .ic { width: 16px; height: 16px; }
+.tr-add:hover { background: var(--surface-3); color: var(--accent); }
+.tr-row:hover .tr-add, .tr-row.on .tr-add { display: flex; }
 .tr-more { width: 28px; height: 28px; flex: none; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--text-2); opacity: 0; transition: opacity .14s, background .14s; }
 .tr-more .ic { width: 17px; height: 17px; }
 .tr-row:hover .tr-more, .tr-row.on .tr-more, .tr-row:focus-visible .tr-more { opacity: 1; }
@@ -514,6 +518,23 @@ input, textarea { font: inherit; color: inherit; -webkit-user-select: text; user
 
 .ed-side { position: absolute; left: calc(var(--sal) + 12px); top: 120px; bottom: calc(var(--sab) + 12px); width: 228px; z-index: 4; display: flex; flex-direction: column; border-radius: 20px; overflow: hidden; animation: slidein 0.2s ease both; }
 @keyframes slidein { from { transform: translateX(-24px); opacity: 0; } }
+.nb-switch { display: flex; align-items: center; gap: 10px; margin: 10px 10px 2px; padding: 8px 10px; border-radius: 14px; text-align: left; background: var(--surface); box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line); flex: none; transition: background .15s; }
+.nb-switch:active { background: var(--surface-2); }
+.nbs-ic svg { width: 22px; height: 22px; }
+.nbs-t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.nbs-t small { font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nbs-t b { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nbs-chev { display: flex; color: var(--text-2); } .nbs-chev .ic { width: 16px; height: 16px; }
+.pop.nbs { padding: 10px; width: min(330px, calc(100vw - 24px)); }
+.nbs-pop { display: flex; flex-direction: column; }
+.nbs-pop .tree-filter { margin: 0 0 6px; }
+.nbs-scroll { max-height: min(60vh, 520px); overflow-y: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; padding: 0 4px; }
+.nbs-sec { padding-bottom: 6px; }
+.nbs-sec[hidden] { display: none; }
+.nbs-h { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--text-2); padding: 8px 8px 4px; }
+.nbs-where { font-size: 11.5px; color: var(--text-2); max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nbs-lib { display: flex; align-items: center; justify-content: center; gap: 8px; height: 38px; margin-top: 6px; border-radius: 11px; background: var(--surface-2); font-weight: 600; font-size: 14px; }
+.nbs-lib span { display: flex; } .nbs-lib .ic { width: 17px; height: 17px; }
 .side-head, .side-pages-head { display: flex; align-items: center; gap: 6px; padding: 12px 8px 6px 16px; }
 .side-title { font-weight: 720; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-2); flex: 1; }
 .side-pages-head .chip { height: 26px; padding: 0 9px; font-size: 12px; }

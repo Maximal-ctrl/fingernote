@@ -1,6 +1,6 @@
 // Oberfläche des Editors: schwebende Leisten, Optionen, Kapitel, Seitenleiste, Menüs.
 import { el, clamp, debounce, getSettings, saveSettings, safeFileName, pickFile, fmtBytes, shareOrDownload } from './util.js';
-import { icon } from './icons.js';
+import { icon, treeFolderSvg, treeBookSvg } from './icons.js';
 import { toast, dialog, menu, popover, closePopover, prompt, progress, segmented, toggle, confirm } from './ui.js';
 import { renderPageToCanvas, pageRegion } from './ink.js';
 import * as ink from './ink.js';
@@ -103,6 +103,7 @@ export class EditorUI {
           <button class="focus-exit glass ib" hidden title="Vollbild beenden" aria-label="Vollbild beenden">${icon('focus')}</button>
         </div>
         <aside class="ed-side glass" hidden>
+          <button class="nb-switch" data-a="nbswitch" title="Anderes Buch öffnen"><span class="nbs-ic tr-ic"></span><span class="nbs-t"><small class="nbs-path"></small><b class="nbs-name"></b></span><span class="nbs-chev">${icon('chevronDown')}</span></button>
           <div class="side-head">
             <span class="side-title">Kapitel</span>
             <button class="ib sm" data-a="addsec" title="Neues Kapitel" aria-label="Neues Kapitel">${icon('plus')}</button>
@@ -188,6 +189,7 @@ export class EditorUI {
     switch (a) {
       case 'back': await ed.app.closeEditor(); break;
       case 'pages': this.toggleSidebar(); break;
+      case 'nbswitch': this.notebookSwitcher(btn); break;
       case 'closeside': this.toggleSidebar(false); break;
       case 'bmonly': this.bmOnly = !this.bmOnly; btn.classList.toggle('on', this.bmOnly); this.refreshSidebar(); break;
       case 'addend': ed.addPage(ed.pages.length - 1); break;
@@ -682,9 +684,82 @@ export class EditorUI {
     }
   }
 
+  /** Kopf der Seitenleiste: Ordnerpfad und Name des Buchs (Antippen → anderes Buch). */
+  async fillSwitcher() {
+    const ed = this.ed;
+    const b = this.side.querySelector('.nb-switch');
+    if (!b || !ed.nb) return;
+    const items = await store.listItems();
+    const path = [];
+    for (let f = items.find((i) => i.id === ed.nb.parent); f; f = f.parent && items.find((i) => i.id === f.parent)) path.unshift(f.name);
+    b.style.setProperty('--c', ed.nb.color || '#6a5cff');
+    b.querySelector('.nbs-ic').innerHTML = treeBookSvg(ed.nb.mode);
+    b.querySelector('.nbs-path').textContent = path.length ? path.join(' › ') : 'Bibliothek';
+    b.querySelector('.nbs-name').textContent = ed.nb.name;
+  }
+
+  /** Wechsler: zuletzt geöffnete Bücher und der ganze Menübaum, mit Suche. */
+  async notebookSwitcher(anchor) {
+    const ed = this.ed;
+    const items = (await store.listItems()).filter((i) => !i.deleted);
+    const get = (id) => items.find((i) => i.id === id);
+    const kids = new Map();
+    for (const it of items) { const k = it.parent && get(it.parent) ? it.parent : ''; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(it); }
+    for (const l of kids.values()) l.sort((a, b) => (a.kind !== b.kind ? (a.kind === 'folder' ? -1 : 1) : a.name.localeCompare(b.name, 'de', { numeric: true })));
+    const open = new Set();
+    for (let f = get(ed.nb.parent); f; f = f.parent && get(f.parent)) open.add(f.id);
+    let close;
+    const go = (id) => { if (close) close(); if (id !== ed.nb.id) ed.app.switchNotebook(id); };
+    const rowEl = (it, depth, extra = '') => {
+      const isF = it.kind === 'folder';
+      const has = isF && (kids.get(it.id) || []).length > 0;
+      const r = el('div', { class: `tr-row ${isF ? 'is-folder' : 'is-book'} ${it.id === ed.nb.id ? 'on' : ''} ${has && open.has(it.id) ? 'open' : ''}`, style: { '--d': depth, '--c': it.color || (isF ? '#64748b' : '#6a5cff') }, role: 'treeitem' },
+        el('span', { class: `tr-chev ${has ? '' : 'none'}`, html: icon('chevronRight') }),
+        el('span', { class: 'tr-ic', html: isF ? treeFolderSvg() : treeBookSvg(it.mode) }),
+        el('span', { class: 'tr-name' }, it.name),
+        extra ? el('small', { class: 'nbs-where' }, extra) : null);
+      return r;
+    };
+    const build = (pid, depth) => {
+      const frag = el('div', { class: 'tr-inner' });
+      for (const it of kids.get(pid) || []) {
+        const r = rowEl(it, depth);
+        const node = el('div', { class: 'tr-node' }, r);
+        if (it.kind === 'folder' && (kids.get(it.id) || []).length) {
+          const k = el('div', { class: `tr-kids ${open.has(it.id) ? '' : 'closed'}`, style: { '--d': depth } }, build(it.id, depth + 1));
+          node.append(k);
+          r.addEventListener('click', () => { const o = k.classList.toggle('closed'); r.classList.toggle('open', !o); });
+        } else if (it.kind !== 'folder') r.addEventListener('click', () => go(it.id));
+        frag.append(node);
+      }
+      return frag;
+    };
+    const pathOf = (it) => { const p = []; for (let f = get(it.parent); f; f = f.parent && get(f.parent)) p.unshift(f.name); return p.join(' › '); };
+    const recent = ed.app.recentOpened().map(get).filter((x) => x && x.kind === 'notebook' && x.id !== ed.nb.id).slice(0, 4);
+    const recentBox = el('div', { class: 'nbs-sec' }, recent.length ? el('div', { class: 'nbs-h' }, 'Zuletzt geöffnet') : null,
+      ...recent.map((it) => { const r = rowEl(it, 0, pathOf(it)); r.addEventListener('click', () => go(it.id)); return r; }));
+    const treeBox = el('div', { class: 'nbs-sec' }, el('div', { class: 'nbs-h' }, 'Alle Notizbücher'), build('', 0));
+    const results = el('div', { class: 'nbs-sec', hidden: true });
+    const q = el('input', { class: 'tree-filter', type: 'search', placeholder: 'Buch suchen …', autocomplete: 'off', spellcheck: 'false' });
+    q.addEventListener('input', () => {
+      const v = q.value.trim().toLowerCase();
+      results.hidden = !v; treeBox.hidden = recentBox.hidden = !!v;
+      results.replaceChildren(...items.filter((i) => i.kind === 'notebook' && i.name.toLowerCase().includes(v)).slice(0, 30)
+        .map((it) => { const r = rowEl(it, 0, pathOf(it)); r.addEventListener('click', () => go(it.id)); return r; }));
+      if (v && !results.children.length) results.append(el('div', { class: 'tree-none' }, 'Kein Buch gefunden'));
+    });
+    q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = results.querySelector('.tr-row'); if (r) r.click(); } });
+    const box = el('div', { class: 'nbs-pop' }, q, el('div', { class: 'nbs-scroll' }, recentBox, results, treeBox),
+      el('button', { class: 'nbs-lib', onclick: () => { if (close) close(); ed.app.closeEditor(); } }, el('span', { html: icon('book') }), 'Zur Bibliothek'));
+    close = popover(anchor, box, { cls: 'nbs' });
+    const on = box.querySelector('.nbs-scroll .tr-row.on');
+    if (on) on.scrollIntoView({ block: 'center' });
+  }
+
   refreshSidebar() {
     if (!this.sideOpen) return;
     const ed = this.ed;
+    this.fillSwitcher();
     this.thumbObserver.disconnect();
     // Kapitel
     this.sideSecs.innerHTML = '';
