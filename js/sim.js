@@ -237,16 +237,20 @@ export class Simulator {
       const three = (a, b, c) => { const ph = [a, b, c].map(phaseOf); return ph.every(Boolean) && new Set(ph.map((p) => p.ph)).size === 3; };
       const sensorPowered = new Set(), driveOn = new Set();
       this.motorMode = this.motorMode || new Map();
+      this.motorDir = this.motorDir || new Map();
+      // Drehrichtung aus der Phasenfolge an U/V/W: L1-L2-L3 (zyklisch) = Rechtslauf, vertauscht = Linkslauf
+      const dirOf = (a, b, c) => { const i = [a, b, c].map((n) => ({ L1: 0, L2: 1, L3: 2 })[(phaseOf(n) || {}).ph]); return i.some((v) => v == null) ? null : (i[1] - i[0] + 3) % 3 === 1 ? 'R' : 'L'; };
       for (const x of this.parts) {
         const t = simType(x.part), pn = this.pinNet.get(x.part.id) || [];
         if (this.faults.get(x.part.id) === 'dead') continue;
         if (THREE_PH.has(t)) {
-          if (three(pn[0], pn[1], pn[2])) energized.add(x.part.id);
+          if (three(pn[0], pn[1], pn[2])) { energized.add(x.part.id); this.motorDir.set(x.part.id, dirOf(pn[0], pn[1], pn[2])); }
           continue;
         }
         if (t === 'motor6') {
           // Stern: U2/V2/W2 miteinander verbunden (ohne Spannung) – Dreieck: U2/V2/W2 an den Außenleitern
           if (three(pn[0], pn[1], pn[2])) {
+            this.motorDir.set(x.part.id, dirOf(pn[0], pn[1], pn[2]));
             const sameGroup = pn[3] && pn[4] && pn[5] && find(pn[3]) === find(pn[4]) && find(pn[4]) === find(pn[5]);
             if (sameGroup && !phaseOf(pn[3])) { energized.add(x.part.id); this.motorMode.set(x.part.id, 'Y'); }
             else if (three(pn[3], pn[4], pn[5])) { energized.add(x.part.id); this.motorMode.set(x.part.id, 'Δ'); }
@@ -488,13 +492,17 @@ export class Simulator {
       } else if (['motor', 'motor3', 'motor6', 'motor_brake', 'pump', 'fan'].includes(simType(part))) {
         if (st === 'on') {
           const my = simType(part) === 'motor' || simType(part) === 'pump' || simType(part) === 'fan' ? cy : cy + 2;
-          const a = (this.t * 4) % (Math.PI * 2);
+          const dir = this.motorDir && this.motorDir.get(part.id);
+          const sg = dir === 'L' ? -1 : 1;
+          const a = (sg * this.t * 4) % (Math.PI * 2);
           c.strokeStyle = '#139a52'; c.lineWidth = lw;
-          c.beginPath(); c.arc(cx, my, 8.5, a, a + 4.2); c.stroke();
-          const ex = cx + Math.cos(a + 4.2) * 8.5, ey = my + Math.sin(a + 4.2) * 8.5;
+          c.beginPath(); c.arc(cx, my, 8.5, a, a + sg * 4.2, sg < 0); c.stroke();
+          const ex = cx + Math.cos(a + sg * 4.2) * 8.5, ey = my + Math.sin(a + sg * 4.2) * 8.5;
           c.fillStyle = '#139a52'; c.beginPath(); c.arc(ex, ey, 1.2, 0, 7); c.fill();
           const mode = this.motorMode && this.motorMode.get(part.id);
-          if (mode) { c.fillStyle = '#139a52'; c.font = '700 3.4px sans-serif'; c.textAlign = 'left'; c.fillText(mode === 'Y' ? 'Stern Y' : 'Dreieck Δ', cx + 10, my - 6); }
+          const lab = [mode ? (mode === 'Y' ? 'Stern Y' : 'Dreieck Δ') : '', dir ? (dir === 'R' ? 'Rechtslauf ↻' : 'Linkslauf ↺') : ''].filter(Boolean);
+          c.fillStyle = '#139a52'; c.font = '700 3.2px sans-serif'; c.textAlign = 'left';
+          lab.forEach((t2, i) => c.fillText(t2, cx + 10, my - 6 + i * 4));
         }
       } else if (simType(part) === 'valve' || simType(part) === 'brake') {
         if (st === 'on') { c.fillStyle = 'rgba(31,94,255,.35)'; c.fillRect(cx - 5, cy - 3, 10, 6); }
@@ -553,7 +561,7 @@ export class Simulator {
     const on = [];
     for (const x of this.parts) {
       const st = this.state(x.part);
-      if (st === 'on' && (COILS.has(simType(x.part)) || ['motor', 'motor3', 'motor6', 'motor_brake', 'lamp', 'valve', 'pump', 'fan'].includes(simType(x.part)))) on.push((x.part.ref || x.sym.name) + (simType(x.part) === 'motor6' && this.motorMode.get(x.part.id) ? ` (${this.motorMode.get(x.part.id)})` : ''));
+      if (st === 'on' && (COILS.has(simType(x.part)) || ['motor', 'motor3', 'motor6', 'motor_brake', 'lamp', 'valve', 'pump', 'fan'].includes(simType(x.part)))) on.push((x.part.ref || x.sym.name) + (simType(x.part) === 'motor6' && this.motorMode.get(x.part.id) ? ` (${this.motorMode.get(x.part.id)})` : '') + (this.motorDir && this.motorDir.get(x.part.id) ? (this.motorDir.get(x.part.id) === 'R' ? ' ↻' : ' ↺') : ''));
     }
     return on;
   }

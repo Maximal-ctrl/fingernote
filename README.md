@@ -96,7 +96,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
 - **Simulation im Stromlaufplan**: Taster/Schalter antippen, Spulen ziehen an, Selbsthaltung/Verriegelung,
   Zeitrelais, Stromstoß- und Treppenlichtschalter, Leuchten leuchten, Motoren drehen, Strompfade farbig,
   Kurzschluss löst die Sicherung aus; **Stromfluss-Animation** zeigt, über welche Leitungen und Kontakte die
-  eingeschalteten Verbraucher gespeist werden; Restzeit an Zeitrelais
+  eingeschalteten Verbraucher gespeist werden; Restzeit an Zeitrelais; **Drehrichtung** von Drehstrommotoren aus der
+  Phasenfolge (Rechtslauf ↻ / Linkslauf ↺ – sichtbar bei der Wendeschaltung)
 - **Schaltungsvorlagen** (Mehr → „Schaltungsvorlage einfügen“): Selbsthaltung, Tipp-/Dauerbetrieb, Wendeschaltung mit
   Verriegelung, Stern-Dreieck automatisch (Zeitrelais), Folgeschaltung, Treppenlicht, Stromstoß, Wechsel- und
   Kreuzschaltung, LOGO! mit fertigem FUP-Programm – fertig verdrahtet, sofort simulierbar, BMK werden automatisch
