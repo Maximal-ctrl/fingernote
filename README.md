@@ -165,6 +165,12 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
 - **⚡ Zeigerdiagramm** Drehstrom: Stern (mit **N-Leiterstrom**) oder Dreieck (Leiterströme aus Strangströmen),
   Strom und φ je Phase per Regler (induktiv/kapazitiv), Vorschau, Konstruktion, Einfügen als Zeichnung + Werte
 - **Dunkle Seiten** im Dunkelmodus, Vollbild-Schreiben, Gesten (2/3 Finger tippen = Rückgängig/Wiederholen)
+- **Menübaum** in der Seitenleiste: Ordner, Unterordner, Bücher, Kapitel und Seiten mit Titel oder Lesezeichen,
+  aufklappbar (wird gemerkt), mit Bücherzahl, Suche im Baum, Schnell-„+“ an Ordnern, Umbenennen direkt im Baum (F2),
+  Tastatur (↑ ↓ ← → Eingabe), **Ziehen & Ablegen** (lange drücken oder mit der Maus) von Baum-Einträgen und
+  Bücher-Kacheln in Ordner, ziehbare Breite der Seitenleiste; auf schmalen Bildschirmen (iPad hochkant) als Schublade
+- **Bücher-Wechsler im Editor** (Seitenleiste oben): zuletzt geöffnete Bücher, ganzer Baum und Suche – ohne Umweg über die Bibliothek
+- **Seitentitel** (Seitenmenü → „Seitentitel …“, sonst automatisch die erste Textzeile) – erscheinen in der Seitenübersicht und im Menübaum
 - **Google-Konto**: Mit Google anmelden, angemeldet bleiben, **automatische Sicherung in Google Drive**; Sicherung als Datei
 - Export als PDF, Bild oder FingerNote-Datei
 

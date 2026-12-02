@@ -804,7 +804,9 @@ export class EditorUI {
       more.addEventListener('click', (e) => { e.stopPropagation(); this.pageMenu(more, i); });
       const item = el('div', { class: `thumb ${i === cur ? 'on' : ''}`, dataset: { idx: i } },
         holder,
-        el('div', { class: 'thumb-meta' }, p.bm ? el('span', { class: 'thumb-bm', html: icon('bookmark') }) : null, el('span', { class: 'thumb-n' }, String(i + 1)), more));
+        el('div', { class: 'thumb-meta' }, p.bm ? el('span', { class: 'thumb-bm', html: icon('bookmark') }) : null,
+          el('span', { class: 'thumb-n' }, String(i + 1)),
+          store.pageTitle(p) ? el('span', { class: `thumb-t ${p.title ? 'own' : ''}`, title: store.pageTitle(p) }, store.pageTitle(p)) : null, more));
       item.addEventListener('click', () => { ed.goToPage(i); if (window.innerWidth < 700) this.toggleSidebar(false); });
       list.append(item);
       const t = this.thumbs.get(p.id);
@@ -860,7 +862,11 @@ export class EditorUI {
     const ed = this.ed, p = ed.pages[i], n = ed.pages.length;
     const others = ed.nb.sections.filter((x) => x.id !== ed.sec);
     menu(anchor, [
-      { title: `Seite ${i + 1}` },
+      { title: store.pageTitle(p) || `Seite ${i + 1}` },
+      { label: p.title ? 'Seitentitel ändern …' : 'Seitentitel …', icon: 'pencil', run: async () => {
+        const v = await prompt('Seitentitel', p.title || store.autoTitle(p), { okLabel: 'Speichern', placeholder: `Seite ${i + 1}` });
+        if (v != null) ed.setPageTitle(p, v);
+      } },
       { label: 'Neue Seite davor', icon: 'plus', run: () => ed.addPage(i - 1) },
       { label: 'Neue Seite danach', icon: 'plus', run: () => ed.addPage(i) },
       { label: 'Duplizieren', icon: 'duplicate', run: () => ed.duplicatePage(i) },

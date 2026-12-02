@@ -250,6 +250,12 @@ input, textarea { font: inherit; color: inherit; -webkit-user-select: text; user
 .tr-ic .bg { fill: none; stroke: #fff; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: .95; }
 .tr-ic.sec i { width: 9px; height: 9px; border-radius: 3px; background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 20%, transparent); }
 .tr-row.is-sec { height: 32px; font-size: 13.5px; color: var(--text-2); }
+.tr-row.is-page { height: 30px; font-size: 13px; color: var(--text-2); font-weight: 480; }
+.tr-ic.pg i { width: 10px; height: 12px; border-radius: 2px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, var(--text-2)); }
+.tr-ic.pg.bm .ic { width: 13px; height: 13px; color: var(--c); fill: var(--c); }
+.thumb-t { flex: 1; min-width: 0; font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thumb-t.own { color: var(--text); font-weight: 600; }
+.thumb-n + .thumb-t { margin-left: 2px; }
 .tr-edit { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border-radius: 7px; border: 0; outline: 0; font: inherit; font-weight: 600; color: var(--text); background: var(--surface); box-shadow: inset 0 0 0 2px var(--accent); }
 .tr-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tr-fav { display: flex; color: #f5b301; }
@@ -1043,3 +1049,4 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .quiz-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .quiz-row .qet-prev { width: 46px; height: 46px; }
 @media (max-width: 560px) { .quiz-opts { grid-template-columns: 1fr; } }
+.thumb-n:has(+ .thumb-t) { flex: none; }

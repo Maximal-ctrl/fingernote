@@ -101,6 +101,24 @@ export function buildIndex(pages) {
   return idx;
 }
 
+/** Automatischer Seitentitel: erste Textzeile der Seite (oder ''). */
+export function autoTitle(p) {
+  const t = (p.texts || []).slice().sort((a, b) => (a.y - b.y) || (a.x - b.x))[0];
+  const line = t ? (t.text || '').split('\n').map((x) => x.replace(/[#*_~=>\-\[\]]+/g, ' ').trim()).find(Boolean) || '' : '';
+  return line.slice(0, 60);
+}
+export const pageTitle = (p) => (p.title || '').trim() || autoTitle(p);
+
+/** Inhaltsverzeichnis für den Menübaum: Seiten mit eigenem Titel oder Lesezeichen. [id, sec, titel, bm] */
+export function buildToc(pages) {
+  const out = [];
+  pages.forEach((p, i) => {
+    if (!(p.title || '').trim() && !p.bm) return;
+    out.push([p.id, p.sec || null, pageTitle(p) || `Seite ${i + 1}`, p.bm ? 1 : 0]);
+  });
+  return out.slice(0, 200);
+}
+
 export async function savePages(nb, pages, removedIds = []) {
   const ops = pages.map((p) => ({ store: 'pages', put: p }));
   for (const id of removedIds) ops.push({ store: 'pages', del: id });

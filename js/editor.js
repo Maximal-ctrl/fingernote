@@ -285,6 +285,7 @@ export class Editor {
     nb.pages = this.all.map((p) => p.id);
     nb.updated = Date.now();
     nb.idx = store.buildIndex(this.all);
+    nb.toc = store.buildToc(this.all);
     this.ui.setSaveState('saving');
     this.saving = (async () => {
       try {
@@ -927,6 +928,14 @@ export class Editor {
     this.clampView();
     for (const it of items) this.contentChanged(it.page, false);
     this.requestRender();
+    this.ui.refreshSidebar();
+  }
+
+  setPageTitle(page, title) {
+    page.title = (title || '').trim().slice(0, 80) || undefined;
+    this.markDirty(page);
+    this.nbDirty = true;
+    this.scheduleSave();
     this.ui.refreshSidebar();
   }
 

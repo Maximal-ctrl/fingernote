@@ -248,7 +248,7 @@ export class Library {
     if (q) {
       show = new Set();
       for (const it of live) {
-        const secHit = it.kind === 'notebook' && (it.sections || []).length > 1 && it.sections.some((x) => hitName(x.name));
+        const secHit = it.kind === 'notebook' && (((it.sections || []).length > 1 && it.sections.some((x) => hitName(x.name))) || (it.toc || []).some((t) => hitName(t[2])));
         if (!hitName(it.name) && !secHit) continue;
         for (let f = it; f; f = f.parent && this.get(f.parent)) show.add(f.id);
         if (secHit) show.add(it.id + ':secs');
@@ -287,7 +287,9 @@ export class Library {
 
     const row = (it, depth) => {
       const isF = it.kind === 'folder';
-      let ch = isF ? this.sorted(kids.get(it.id) || []) : (it.sections || []).length > 1 ? it.sections : [];
+      const toc = isF ? [] : (it.toc || []);
+      const multi = !isF && (it.sections || []).length > 1;
+      let ch = isF ? this.sorted(kids.get(it.id) || []) : multi ? it.sections : toc;
       if (show) ch = isF ? ch.filter((c) => show.has(c.id)) : show.has(it.id + ':secs') ? ch : [];
       const has = ch.length > 0;
       const isOpen = has && (show ? true : open.has(it.id));
@@ -308,9 +310,16 @@ export class Library {
       if (has) {
         const inner = el('div', { class: 'tr-inner', role: 'group' });
         if (isF) for (const c of ch) inner.append(row(c, depth + 1));
-        else for (const sec of ch) {
-          inner.append(el('div', { class: 'tr-row is-sec', role: 'treeitem', tabindex: '-1', 'aria-level': String(depth + 2), style: { '--d': depth + 1, '--c': sec.color || '#6a5cff' }, dataset: { id: it.id, sec: sec.id } },
-            el('span', { class: 'tr-chev none' }), el('span', { class: 'tr-ic sec', html: '<i></i>' }), el('span', { class: 'tr-name' }, mark(sec.name || 'Kapitel'))));
+        else {
+          // Seiten mit Titel oder Lesezeichen (Inhaltsverzeichnis)
+          const pageRow = (t, d) => el('div', { class: 'tr-row is-page', role: 'treeitem', tabindex: '-1', 'aria-level': String(d + 1), style: { '--d': d, '--c': it.color || '#6a5cff' }, dataset: { id: it.id, page: t[0] } },
+            el('span', { class: 'tr-chev none' }), el('span', { class: `tr-ic pg ${t[3] ? 'bm' : ''}`, html: t[3] ? icon('bookmark') : '<i></i>' }), el('span', { class: 'tr-name' }, mark(t[2])));
+          if (!multi) for (const t of ch) inner.append(pageRow(t, depth + 1));
+          else for (const sec of ch) {
+            inner.append(el('div', { class: 'tr-row is-sec', role: 'treeitem', tabindex: '-1', 'aria-level': String(depth + 2), style: { '--d': depth + 1, '--c': sec.color || '#6a5cff' }, dataset: { id: it.id, sec: sec.id } },
+              el('span', { class: 'tr-chev none' }), el('span', { class: 'tr-ic sec', html: '<i></i>' }), el('span', { class: 'tr-name' }, mark(sec.name || 'Kapitel'))));
+            for (const t of toc) if (t[1] === sec.id) inner.append(pageRow(t, depth + 2));
+          }
         }
         wrap.append(el('div', { class: `tr-kids ${isOpen ? '' : 'closed'}`, style: { '--d': depth } }, inner));
       }
@@ -328,7 +337,7 @@ export class Library {
     const want = force != null ? force : !open.has(id);
     if (want) open.add(id); else open.delete(id);
     this.saveTreeOpen();
-    const r = this.tree && this.tree.querySelector(`.tr-row[data-id="${CSS.escape(id)}"]:not(.is-sec)`);
+    const r = this.tree && this.tree.querySelector(`.tr-row[data-id="${CSS.escape(id)}"]:not(.is-sec):not(.is-page)`);
     const k = r && r.nextElementSibling;
     if (!k) return;
     r.classList.toggle('open', want);
@@ -349,6 +358,7 @@ export class Library {
       if (e.target.closest('.tr-add')) { this.newMenu(e.target.closest('.tr-add'), it.id); return; }
       if (e.target.closest('.tr-more')) { this._menuFromTree = true; this.cardMenu(e.target.closest('.tr-more'), it); setTimeout(() => { this._menuFromTree = false; }, 8000); return; }
       if (r.dataset.sec) { this.drawer(false); this.openAtSection(it, r.dataset.sec); return; }
+      if (r.dataset.page) { this.drawer(false); this.app.openNotebook(it.id, r.dataset.page); return; }
       if (e.target.closest('.tr-chev')) { this.toggleTree(it.id); return; }
       if (it.kind === 'folder') {
         if (this.tab === 'all' && this.folder === it.id) this.toggleTree(it.id);
@@ -358,7 +368,7 @@ export class Library {
     tree.addEventListener('contextmenu', (e) => {
       const r = rowOf(e);
       const it = r && this.get(r.dataset.id);
-      if (!it || r.dataset.sec) return;
+      if (!it || r.dataset.sec || r.dataset.page) return;
       e.preventDefault();
       this.cardMenu(r.querySelector('.tr-more'), it);
     });
@@ -407,7 +417,7 @@ export class Library {
     };
     root.addEventListener('pointerdown', (e) => {
       if (e.button > 0 || this.tab === 'trash' || this.query) return;
-      const src = e.target.closest('.tr-row:not(.is-sec), .card[data-id]');
+      const src = e.target.closest('.tr-row:not(.is-sec):not(.is-page), .card[data-id]');
       if (!src || e.target.closest('.tr-more, .tr-add, .card-more, .tr-edit')) return;
       const it = this.get(src.dataset.id);
       if (!it || it.deleted) return;
@@ -484,7 +494,7 @@ export class Library {
     else if (e.key === 'ArrowLeft' && cur && cur.getAttribute('aria-expanded') === 'true') this.toggleTree(id, false);
     else if (e.key === 'ArrowLeft' && cur) { const p = cur.parentElement.parentElement.closest('.tr-kids'); go(p ? rows.indexOf(p.previousElementSibling) : i); }
     else if (e.key === 'Enter' && cur) cur.click();
-    else if (e.key === 'F2' && cur && !cur.dataset.sec) this.inlineRename(cur);
+    else if (e.key === 'F2' && cur && !cur.dataset.sec && !cur.dataset.page) this.inlineRename(cur);
     else return;
     e.preventDefault();
   }
@@ -663,7 +673,7 @@ export class Library {
   }
 
   async rename(it) {
-    const r = this.tree && !this.root.hidden && this.tree.querySelector(`.tr-row[data-id="${CSS.escape(it.id)}"]:not(.is-sec)`);
+    const r = this.tree && !this.root.hidden && this.tree.querySelector(`.tr-row[data-id="${CSS.escape(it.id)}"]:not(.is-sec):not(.is-page)`);
     if (r && r.offsetParent && this._menuFromTree && this.inlineRename(r)) return;
     const v = await prompt('Umbenennen', it.name, { okLabel: 'Umbenennen' });
     if (v) await this.update(it, { name: v });
