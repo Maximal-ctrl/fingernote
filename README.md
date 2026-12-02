@@ -99,7 +99,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
 - **Schaltzeichen geprüft gegen DIN EN 60617** (Vergleich mit den Normelementen): Schütz-Hauptkontakte mit Halbkreis,
   Leistungs-/Motorschutzschalter mit × sowie thermischem und magnetischem Auslöser und Handantrieb, FI mit
   Summenstromwandler, Not-Halt mit Zwangsöffnung und Verrastung, Überspannungsableiter, Summer, Gong, Lüfter,
-  Leuchtstoffleuchte, Stromstoßschalter; Normnummer im Eigenschaften-Fenster. Kontaktnummern nach DIN EN 50005
+  Leuchtstoffleuchte, Stromstoßschalter, Positionsschalter (Dreieck am Schaltstück), Betätigung durch Drehen,
+  Sanftanlasser (Anlasser mit Thyristoren), Bremse (Trapez); Normnummer im Eigenschaften-Fenster. Kontaktnummern nach DIN EN 50005
   (Hilfskontakte 13-14/21-22, Zeitrelais 5-6/7-8, Überlastrelais 95-96/97-98, Hauptkontakte 1-2/3-4/5-6)
   – **Schaltzeichen-Legende** (Export → Legende): alle verwendeten Zeichen mit Benennung, Kennbuchstabe, Normnummer
 - **Simulation im Stromlaufplan**: Taster/Schalter antippen, Spulen ziehen an, Selbsthaltung/Verriegelung,
