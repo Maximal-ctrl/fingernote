@@ -147,7 +147,7 @@ Object.assign(SYMBOLS, {
   coil_off: { name: 'Zeitrelais (abfallverzögert)', cat: 'Relais & Schutz', prefix: 'K', val: '5 s', kind: 'coil', pins: [[0, -10, 'A1'], [0, 10, 'A2']],
     ops: [['l', 0, -10, 0, -3.5], ['r', -6, -3.5, 12, 7], ['r', -6, -3.5, 3.5, 7, true], ['l', 0, 3.5, 0, 10]] },
   impulse: { name: 'Stromstoßschalter (Spule)', cat: 'Relais & Schutz', prefix: 'K', val: '', kind: 'coil', pins: [[0, -10, 'A1'], [0, 10, 'A2']],
-    ops: [['l', 0, -10, 0, -3.5], ['r', -6, -3.5, 12, 7], ['l', -3, 3.5, -3, -1], ['l', -3, -1, 3, -1], ['l', 3, -1, 3, 3.5], ['l', 0, 3.5, 0, 10]] },
+    ops: [['l', 0, -10, 0, -3.5], ['r', -6, -3.5, 12, 7], ['p', [-4, 1.8, 0, 1.8, 0, -1.8, 4, -1.8]], ['l', 0, 3.5, 0, 10]] }, // Stromstoßrelais: Kippstufe im Antrieb
   staircase: { name: 'Treppenlichtzeitschalter', cat: 'Relais & Schutz', prefix: 'K', val: '3 min', kind: 'coil', pins: [[0, -10, 'A1'], [0, 10, 'A2']],
     ops: [['l', 0, -10, 0, -3.5], ['r', -6, -3.5, 12, 7], ['c', 0, 0, 2.4], ['l', 0, 0, 0, -1.6], ['l', 0, 0, 1.2, 0.6], ['l', 0, 3.5, 0, 10]] },
   surge: { name: 'Überspannungsschutz', cat: 'Relais & Schutz', prefix: 'F', val: '', pins: pinsV,
