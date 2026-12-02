@@ -52,6 +52,7 @@ export class Library {
           ${TABS.map(([k, ic, label]) => `<button data-tab="${k}">${icon(ic)}<span>${label}</span></button>`).join('')}
         </nav>
         <div class="nav-folders"></div>
+        <div class="nav-resize" title="Breite ziehen (Doppelklick: zurücksetzen)"></div>
         <div class="nav-foot">
           <button class="sync-pill" hidden></button>
           <button class="me" data-a="me"></button>
@@ -105,6 +106,29 @@ export class Library {
     });
     this.root.querySelector('.lib-scrim').addEventListener('click', () => this.drawer(false));
     this.syncPill.addEventListener('click', () => this.syncPillTap());
+    this.installDrag();
+    this.installResize();
+  }
+
+  /** Breite der Seitenleiste ziehen (wird gemerkt). */
+  installResize() {
+    const h = this.root.querySelector('.nav-resize');
+    const set = (w) => { if (w) this.root.style.setProperty('--nav-w', `${Math.round(Math.max(220, Math.min(440, w)))}px`); else this.root.style.removeProperty('--nav-w'); };
+    set(+localStorage.getItem('fingernote.navW') || 0);
+    h.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      h.setPointerCapture(e.pointerId);
+      h.classList.add('on');
+      const x0 = e.clientX, w0 = this.root.querySelector('.lib-nav').getBoundingClientRect().width;
+      const mv = (ev) => set(w0 + ev.clientX - x0);
+      const up = () => {
+        h.classList.remove('on');
+        h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+        localStorage.setItem('fingernote.navW', String(parseInt(getComputedStyle(this.root).getPropertyValue('--nav-w')) || 0));
+      };
+      h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+    });
+    h.addEventListener('dblclick', () => { set(0); localStorage.removeItem('fingernote.navW'); });
   }
 
   /** Schmale Bildschirme (iPad hochkant, Handy): Seitenleiste mit Menübaum als Schublade. */
@@ -217,16 +241,44 @@ export class Library {
     const kids = new Map();
     for (const it of live) { const k = it.parent && live.some((x) => x.id === it.parent) ? it.parent : ''; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(it); }
     const books = (id) => (kids.get(id) || []).reduce((n, c) => n + (c.kind === 'folder' ? books(c.id) : 1), 0);
+    // Filter: Treffer + deren Eltern zeigen, alles aufgeklappt
+    const q = this.treeQ || '';
+    let show = null;
+    const hitName = (n) => q && (n || '').toLowerCase().includes(q);
+    if (q) {
+      show = new Set();
+      for (const it of live) {
+        const secHit = it.kind === 'notebook' && (it.sections || []).length > 1 && it.sections.some((x) => hitName(x.name));
+        if (!hitName(it.name) && !secHit) continue;
+        for (let f = it; f; f = f.parent && this.get(f.parent)) show.add(f.id);
+        if (secHit) show.add(it.id + ':secs');
+      }
+    }
+    const mark = (name) => {
+      const i = q ? (name || '').toLowerCase().indexOf(q) : -1;
+      return i < 0 ? name : [name.slice(0, i), el('mark', null, name.slice(i, i + q.length)), name.slice(i + q.length)];
+    };
     const lastNb = (() => { try { return (JSON.parse(localStorage.getItem(accounts.accountKey('last')) || 'null') || {}).nb; } catch (e) { return null; } })();
 
     if (!this.tree) {
     const head = el('div', { class: 'tree-head' },
       el('span', { class: 'nav-h' }, 'Notizbücher'),
+      el('button', { class: 'tree-ib', title: 'Im Baum suchen', 'aria-label': 'Im Baum suchen', html: icon('search'), onclick: () => {
+        const f = this.treeFilter; f.hidden = !f.hidden;
+        if (f.hidden) { f.value = ''; this.treeQ = ''; this.renderNavFolders(this.items.filter((i) => !i.deleted)); } else f.focus();
+      } }),
       el('button', { class: 'tree-ib', title: 'Alle zuklappen', 'aria-label': 'Alle zuklappen', html: icon('minus'), onclick: () => { open.clear(); this.saveTreeOpen(); this.renderNavFolders(this.items.filter((i) => !i.deleted)); } }),
       el('button', { class: 'tree-ib', title: 'Neu', 'aria-label': 'Neu', html: icon('plus'), onclick: (e) => this.newMenu(e.currentTarget, null) }));
     const tree = el('div', { class: 'tree', role: 'tree', 'aria-label': 'Notizbücher' });
     this.tree = tree;
-    box.append(head, tree);
+    const filter = el('input', { class: 'tree-filter', type: 'search', placeholder: 'Ordner, Bücher, Kapitel …', autocomplete: 'off', spellcheck: 'false', hidden: true, 'aria-label': 'Im Baum suchen' });
+    filter.addEventListener('input', () => { this.treeQ = filter.value.trim().toLowerCase(); this.renderNavFolders(this.items.filter((i) => !i.deleted)); });
+    filter.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { filter.value = ''; filter.hidden = true; this.treeQ = ''; this.renderNavFolders(this.items.filter((i) => !i.deleted)); }
+      if (e.key === 'ArrowDown' || e.key === 'Enter') { const r = tree.querySelector('.tr-row.hit') || tree.querySelector('.tr-row'); if (r) { e.preventDefault(); if (e.key === 'Enter') r.click(); else { this.focusRow(r); r.focus(); } } }
+    });
+    this.treeFilter = filter;
+    box.append(head, filter, tree);
     this.bindTree(tree, head);
     }
     const tree = this.tree;
@@ -235,18 +287,19 @@ export class Library {
 
     const row = (it, depth) => {
       const isF = it.kind === 'folder';
-      const ch = isF ? this.sorted(kids.get(it.id) || []) : (it.sections || []).length > 1 ? it.sections : [];
+      let ch = isF ? this.sorted(kids.get(it.id) || []) : (it.sections || []).length > 1 ? it.sections : [];
+      if (show) ch = isF ? ch.filter((c) => show.has(c.id)) : show.has(it.id + ':secs') ? ch : [];
       const has = ch.length > 0;
-      const isOpen = has && open.has(it.id);
+      const isOpen = has && (show ? true : open.has(it.id));
       const active = isF ? this.tab === 'all' && this.folder === it.id : it.id === lastNb;
       const r = el('div', {
-        class: `tr-row ${isF ? 'is-folder' : 'is-book'} ${active ? 'on' : ''} ${isOpen ? 'open' : ''}`,
+        class: `tr-row ${isF ? 'is-folder' : 'is-book'} ${active ? 'on' : ''} ${isOpen ? 'open' : ''} ${hitName(it.name) ? 'hit' : ''}`,
         role: 'treeitem', tabindex: '-1', 'aria-expanded': has ? String(isOpen) : null, 'aria-level': String(depth + 1),
         style: { '--d': depth, '--c': it.color || (isF ? '#64748b' : '#6a5cff') }, dataset: { id: it.id },
       },
       el('button', { class: `tr-chev ${has ? '' : 'none'}`, tabindex: '-1', 'aria-hidden': 'true', html: icon('chevronRight') }),
       el('span', { class: 'tr-ic', html: isF ? treeFolderSvg() : treeBookSvg(it.mode) }),
-      el('span', { class: 'tr-name' }, it.name),
+      el('span', { class: 'tr-name' }, mark(it.name)),
       it.fav ? el('span', { class: 'tr-fav', html: icon('star2') }) : null,
       isF ? el('span', { class: 'tr-count' }, String(books(it.id) || '')) : null,
       el('button', { class: 'tr-more', tabindex: '-1', 'aria-label': 'Optionen', html: icon('more') }));
@@ -256,15 +309,16 @@ export class Library {
         if (isF) for (const c of ch) inner.append(row(c, depth + 1));
         else for (const sec of ch) {
           inner.append(el('div', { class: 'tr-row is-sec', role: 'treeitem', tabindex: '-1', 'aria-level': String(depth + 2), style: { '--d': depth + 1, '--c': sec.color || '#6a5cff' }, dataset: { id: it.id, sec: sec.id } },
-            el('span', { class: 'tr-chev none' }), el('span', { class: 'tr-ic sec', html: '<i></i>' }), el('span', { class: 'tr-name' }, sec.name || 'Kapitel')));
+            el('span', { class: 'tr-chev none' }), el('span', { class: 'tr-ic sec', html: '<i></i>' }), el('span', { class: 'tr-name' }, mark(sec.name || 'Kapitel'))));
         }
         wrap.append(el('div', { class: `tr-kids ${isOpen ? '' : 'closed'}`, style: { '--d': depth } }, inner));
       }
       return wrap;
     };
-    const top = this.sorted(kids.get('') || []);
+    const top = this.sorted(kids.get('') || []).filter((it) => !show || show.has(it.id));
     for (const it of top) tree.append(row(it, 0));
-    if (!top.length) tree.append(el('button', { class: 'tree-empty', onclick: () => this.newBook(null) }, el('span', { html: icon('plus') }), 'Erstes Buch anlegen'));
+    if (q && !top.length) tree.append(el('div', { class: 'tree-none' }, 'Nichts gefunden'));
+    else if (!top.length) tree.append(el('button', { class: 'tree-empty', onclick: () => this.newBook(null) }, el('span', { html: icon('plus') }), 'Erstes Buch anlegen'));
     tree.scrollTop = keepScroll;
   }
 
@@ -307,15 +361,24 @@ export class Library {
       this.cardMenu(r.querySelector('.tr-more'), it);
     });
     tree.addEventListener('keydown', (e) => this.treeKey(e));
-    // Ziehen & Ablegen: lange drücken (Finger/Stift) oder mit der Maus ziehen → auf einen Ordner fallen lassen
+  }
+
+  /**
+   * Ziehen & Ablegen für Baum und Kacheln: lange drücken (Finger/Stift) oder mit der Maus ziehen,
+   * dann auf einen Ordner im Baum, eine Ordner-Kachel oder „Notizbücher“ (oberste Ebene) fallen lassen.
+   */
+  installDrag() {
+    const root = this.root;
     let drag = null;
-    const clear = () => { tree.querySelectorAll('.drop').forEach((x) => x.classList.remove('drop')); head.classList.remove('drop'); };
+    const head = () => this.navFolders.querySelector('.tree-head');
+    const clear = () => root.querySelectorAll('.drop').forEach((x) => x.classList.remove('drop'));
     const targetAt = (x, y) => {
       const t = document.elementFromPoint(x, y);
-      if (!t) return null;
-      if (head.contains(t)) return { el: head, id: null };
-      const r = t.closest && t.closest('.tr-row.is-folder');
-      return r && tree.contains(r) ? { el: r, id: r.dataset.id } : null;
+      if (!t || !root.contains(t)) return null;
+      const h = head();
+      if (h && h.contains(t)) return { el: h, id: null };
+      const r = t.closest('.tr-row.is-folder, .card.folder');
+      return r && r.dataset.id ? { el: r, id: r.dataset.id } : null;
     };
     const allowed = (it, fid) => {
       if (!fid) return !!it.parent;
@@ -323,17 +386,36 @@ export class Library {
       for (let f = this.get(fid); f; f = f.parent && this.get(f.parent)) if (f.id === it.id) return false; // nicht in sich selbst
       return true;
     };
-    tree.addEventListener('pointerdown', (e) => {
-      const r = rowOf(e);
-      if (!r || r.dataset.sec || e.target.closest('.tr-more') || e.button > 0) return;
-      const it = this.get(r.dataset.id);
-      if (!it) return;
+    const move = (x, y) => {
+      drag.ghost.style.transform = `translate(${x + 18}px, ${y + 14}px)`;
+      clear();
+      const t = targetAt(x, y);
+      if (t && allowed(drag.it, t.id)) {
+        t.el.classList.add('drop');
+        drag.target = t;
+        // Über einem zugeklappten Ordner im Baum kurz warten → aufklappen
+        if (t.id && t.el.classList.contains('tr-row') && drag.hover !== t.id) { drag.hover = t.id; clearTimeout(drag.hoverT); drag.hoverT = setTimeout(() => this.toggleTree(t.id, true), 650); }
+      } else { drag.target = null; drag.hover = null; clearTimeout(drag.hoverT); }
+      // Am Rand des Baums automatisch scrollen
+      const tree = this.tree;
+      if (tree && x < tree.getBoundingClientRect().right) {
+        const tb = tree.getBoundingClientRect();
+        if (y < tb.top + 24) tree.scrollTop -= 8; else if (y > tb.bottom - 24) tree.scrollTop += 8;
+      }
+    };
+    root.addEventListener('pointerdown', (e) => {
+      if (e.button > 0 || this.tab === 'trash' || this.query) return;
+      const src = e.target.closest('.tr-row:not(.is-sec), .card[data-id]');
+      if (!src || e.target.closest('.tr-more, .card-more, .tr-edit')) return;
+      const it = this.get(src.dataset.id);
+      if (!it || it.deleted) return;
       const start = { x: e.clientX, y: e.clientY };
-      drag = { it, r, start, on: false, id: e.pointerId, timer: 0, hover: null, hoverT: 0 };
+      drag = { it, src, start, on: false, id: e.pointerId, timer: 0, hover: null, hoverT: 0 };
       const begin = () => {
         if (!drag) return;
         drag.on = true;
-        r.classList.add('dragging');
+        src.classList.add('dragging');
+        root.classList.add('is-dragging');
         drag.ghost = el('div', { class: 'tr-ghost', style: { '--c': it.color || '#6a5cff' } }, el('span', { html: it.kind === 'folder' ? treeFolderSvg() : treeBookSvg(it.mode) }), el('span', null, it.name));
         document.body.append(drag.ghost);
         if (navigator.vibrate) navigator.vibrate(8);
@@ -341,26 +423,12 @@ export class Library {
       };
       if (e.pointerType === 'mouse') drag.mouse = begin; else drag.timer = setTimeout(begin, 380);
     });
-    const move = (x, y) => {
-      drag.ghost.style.transform = `translate(${x + 14}px, ${y - 18}px)`;
-      clear();
-      const t = targetAt(x, y);
-      if (t && allowed(drag.it, t.id)) {
-        t.el.classList.add('drop');
-        drag.target = t;
-        // Über einem zugeklappten Ordner kurz warten → aufklappen
-        if (t.id && drag.hover !== t.id) { drag.hover = t.id; clearTimeout(drag.hoverT); drag.hoverT = setTimeout(() => this.toggleTree(t.id, true), 650); }
-      } else { drag.target = null; drag.hover = null; clearTimeout(drag.hoverT); }
-      // Am Rand automatisch scrollen
-      const tb = tree.getBoundingClientRect();
-      if (y < tb.top + 24) tree.scrollTop -= 8; else if (y > tb.bottom - 24) tree.scrollTop += 8;
-    };
     window.addEventListener('pointermove', (e) => {
       if (!drag || e.pointerId !== drag.id) return;
       const d = Math.hypot(e.clientX - drag.start.x, e.clientY - drag.start.y);
       if (!drag.on) {
         if (drag.mouse && d > 6) drag.mouse();
-        else if (d > 8) { clearTimeout(drag.timer); drag = null; } // war Scrollen
+        else if (!drag.mouse && d > 8) { clearTimeout(drag.timer); drag = null; } // war Scrollen
         return;
       }
       e.preventDefault();
@@ -373,21 +441,25 @@ export class Library {
       clearTimeout(d.timer); clearTimeout(d.hoverT);
       if (!d.on) return;
       d.ghost.remove();
-      d.r.classList.remove('dragging');
+      d.src.classList.remove('dragging');
+      root.classList.remove('is-dragging');
       clear();
       this._dragJustEnded = true;
-      setTimeout(() => { this._dragJustEnded = false; }, 50);
+      setTimeout(() => { this._dragJustEnded = false; }, 60);
       if (e && e.type === 'pointerup' && d.target) {
         const dest = d.target.id ? this.get(d.target.id) : null;
+        const from = d.it.parent || null;
         await store.moveItem(d.it.id, d.target.id);
         if (d.target.id) { this.treeOpen().add(d.target.id); this.saveTreeOpen(); }
         await this.refresh();
-        toast(`„${d.it.name}“ → ${dest ? dest.name : 'oberste Ebene'}`, { action: { label: 'Rückgängig', run: async () => { await store.moveItem(d.it.id, d.it.parent || null); await this.refresh(); } } });
+        toast(`„${d.it.name}“ → ${dest ? dest.name : 'oberste Ebene'}`, { action: { label: 'Rückgängig', run: async () => { await store.moveItem(d.it.id, from); await this.refresh(); } } });
       }
     };
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);
-    tree.addEventListener('touchmove', (e) => { if (drag && drag.on) e.preventDefault(); }, { passive: false });
+    root.addEventListener('touchmove', (e) => { if (drag && drag.on) e.preventDefault(); }, { passive: false });
+    // Nach dem Ablegen kein „Antippen“ auslösen
+    root.addEventListener('click', (e) => { if (this._dragJustEnded) { e.stopPropagation(); e.preventDefault(); } }, true);
   }
 
   focusRow(r) {
@@ -498,7 +570,7 @@ export class Library {
     const nB = kids.filter((k) => k.kind === 'notebook').length, nF = kids.length - nB;
     const sub = this.tab === 'trash' ? `gelöscht ${relTime(f.deleted)}` :
       [nB ? `${nB} ${nB === 1 ? 'Buch' : 'Bücher'}` : '', nF ? `${nF} Ordner` : ''].filter(Boolean).join(' · ') || 'leer';
-    const card = el('div', { class: 'card folder', tabindex: '0', style: { '--c': f.color || '#64748b' } },
+    const card = el('div', { class: 'card folder', tabindex: '0', style: { '--c': f.color || '#64748b' }, dataset: { id: f.id } },
       el('div', { class: 'folder-tile' }, el('span', { class: 'folder-ic', html: icon('folder') }),
         el('div', { class: 'card-meta' },
           el('div', { class: 'card-name' }, f.fav ? el('span', { class: 'fav', html: icon('star2') }) : null, f.name),
