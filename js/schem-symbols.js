@@ -100,7 +100,7 @@ export const SYMBOLS = {
   motor: { name: 'Motor', cat: 'Verbraucher & Melder', prefix: 'M', val: '230 V', pins: pinsV, ops: [['l', 0, -10, 0, -7], ['c', 0, 0, 7], ['l', 0, 7, 0, 10], ['t', 0, 0, 'M', 5.5]] },
   motor3: { name: 'Drehstrommotor', cat: 'Verbraucher & Melder', prefix: 'M', val: '400 V', pins: [[-5, -10, 'U'], [0, -10, 'V'], [5, -10, 'W']],
     ops: [['l', -5, -10, -4.2, -4.4], ['l', 0, -10, 0, -5], ['l', 5, -10, 4.2, -4.4], ['c', 0, 2, 7], ['t', 0, 0.6, 'M', 5], ['t', 0, 5.4, '3~', 3]] },
-  buzzer: { name: 'Summer / Hupe', cat: 'Verbraucher & Melder', prefix: 'P', val: '', pins: pinsV, ops: [['l', 0, -10, 0, -3], ['a', 0, 2, 5, 180, 360], ['l', -5, 2, 5, 2], ['l', 0, 2, 0, 10]] },
+  buzzer: { name: 'Summer / Hupe', cat: 'Verbraucher & Melder', prefix: 'P', val: '', pins: pinsV, ops: [['l', 0, -10, 0, -3], ['l', -5, -3, 5, -3], ['a', 0, -3, 5, 0, 180], ['l', 0, 2, 0, 10]] },
   transformer: { name: 'Transformator', cat: 'Verbraucher & Melder', prefix: 'T', val: '230/24 V', pins: [[-5, -15, '1'], [5, -15, '2'], [-5, 15, '3'], [5, 15, '4']],
     ops: [['c', 0, -3.5, 6], ['c', 0, 3.5, 6], ['l', -5, -15, -3, -8.7], ['l', 5, -15, 3, -8.7], ['l', -5, 15, -3, 8.7], ['l', 5, 15, 3, 8.7]] },
   voltmeter: { name: 'Spannungsmesser', cat: 'Verbraucher & Melder', prefix: 'P', val: '', pins: pinsV, ops: [['l', 0, -10, 0, -6], ['c', 0, 0, 6], ['l', 0, 6, 0, 10], ['t', 0, 0, 'V', 5]] },
@@ -120,7 +120,9 @@ export const SYMBOLS = {
 const pinsV15 = [[0, -15, '1'], [0, 15, '2']];
 Object.assign(SYMBOLS, {
   estop: { name: 'Not-Halt (Pilztaster)', cat: 'Kontakte & Schalter', prefix: 'S', val: '', kind: 'nc', own: true, pins: pinsV,
-    ops: [...NC, ['d', 2.4, -0.8, -8, -0.8], ['a', -9.5, -0.8, 2.6, 90, 270], ['l', -9.5, -3.4, -9.5, 1.8]] },
+    ops: [...NC, ['d', 2.4, -0.8, -2.2, -0.8], ['d', -6.2, -0.8, -8, -0.8], ['a', -9.5, -0.8, 2.6, 90, 270], ['l', -9.5, -3.4, -9.5, 1.8],
+      ['c', -4.2, -4.6, 2], ['l', -5.4, -4.6, -3, -4.6], ['p', [-3.8, -5.4, -3, -4.6, -3.8, -3.8]], // Zwangsöffnung
+      ['l', -6.2, -0.8, -5.2, 0.4], ['l', -5.2, 0.4, -4.2, -0.8], ['l', -4.2, -0.8, -2.2, -0.8]] }, // Verrastung
   limit: { name: 'Positionsschalter (Endschalter)', cat: 'Kontakte & Schalter', prefix: 'B', val: '', kind: 'no', own: true, pins: pinsV,
     ops: [...NO, ['d', -2.3, 0, -7, 0], ['p', [-7, -2.5, -10, 0, -7, 2.5], true, false]] },
   pressure: { name: 'Druckschalter', cat: 'Kontakte & Schalter', prefix: 'B', val: 'p', kind: 'no', own: true, pins: pinsV,
@@ -147,10 +149,10 @@ Object.assign(SYMBOLS, {
   staircase: { name: 'Treppenlichtzeitschalter', cat: 'Relais & Schutz', prefix: 'K', val: '3 min', kind: 'coil', pins: [[0, -10, 'A1'], [0, 10, 'A2']],
     ops: [['l', 0, -10, 0, -3.5], ['r', -6, -3.5, 12, 7], ['c', 0, 0, 2.4], ['l', 0, 0, 0, -1.6], ['l', 0, 0, 1.2, 0.6], ['l', 0, 3.5, 0, 10]] },
   surge: { name: 'Überspannungsschutz', cat: 'Relais & Schutz', prefix: 'F', val: '', pins: pinsV,
-    ops: [['l', 0, -10, 0, -5], ['r', -3, -5, 6, 10], ['p', [0, -5, 0, -1, -1.5, 1, 1.5, -1, 0, 1, 0, 5]], ['l', 0, 5, 0, 10]] },
+    ops: [['l', 0, -10, 0, -5], ['r', -2.5, -5, 5, 10], ['l', 0, -5, 0, 0.5], ['p', [-1.4, -0.5, 1.4, -0.5, 0, 2.2], true, true], ['l', 0, 5, 0, 10]] },
   meter: { name: 'Elektrizitätszähler (kWh)', cat: 'Verbraucher & Melder', prefix: 'P', val: 'kWh', pins: pinsV, ops: [['l', 0, -10, 0, -5], ['r', -6, -5, 12, 10], ['l', -6, -1.5, 6, -1.5], ['t', 0, 1.8, 'Wh', 2.8], ['l', 0, 5, 0, 10]] },
   bell: { name: 'Klingel / Wecker', cat: 'Verbraucher & Melder', prefix: 'P', val: '', pins: pinsV, ops: [['l', 0, -10, 0, -3], ['a', 0, 1.5, 4.5, 180, 360], ['l', -4.5, 1.5, 4.5, 1.5], ['l', 0, 1.5, 0, 10], ['l', -1, -3, 1, -3]] },
-  gong: { name: 'Gong', cat: 'Verbraucher & Melder', prefix: 'P', val: '', pins: pinsV, ops: [['l', 0, -10, 0, -4.5], ['a', 0, 0, 4.5, 180, 360], ['l', -4.5, 0, 4.5, 0], ['l', -2.5, 2, 2.5, 2], ['l', 0, 0, 0, 10]] },
+  gong: { name: 'Gong', cat: 'Verbraucher & Melder', prefix: 'P', val: '', pins: pinsV, ops: [['l', 0, -10, 0, -4.5], ['a', 0, 0, 4.5, 180, 360], ['l', -4.5, 0, 4.5, 0], ['l', 0, -4.5, 0, 0], ['l', 0, 0, 0, 10]] },
   speaker: { name: 'Lautsprecher', cat: 'Verbraucher & Melder', prefix: 'B', val: '8 Ω', pins: [[0, -10, '1'], [0, 10, '2']],
     ops: [['l', 0, -10, 0, -3], ['l', 0, 3, 0, 10], ['r', -2, -3, 3, 6], ['p', [1, -3, 5.5, -6.5, 5.5, 6.5, 1, 3]]] },
   fluor: { name: 'Leuchtstofflampe', cat: 'Verbraucher & Melder', prefix: 'E', val: '', pins: pinsV, ops: [['l', 0, -10, 0, -8], ['l', 0, 8, 0, 10], ['l', -1.5, -8, 1.5, -8], ['l', -1.5, 8, 1.5, 8], ['l', -1.5, -8, -1.5, 8], ['l', 1.5, -8, 1.5, 8]] },
