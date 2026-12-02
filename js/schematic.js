@@ -264,14 +264,24 @@ export function analyze(sheets) {
     list.sort((a, b) => a.s - b.s || a.part.x - b.part.x || a.part.y - b.part.y);
     // Hauptkontakte (Schütz) nach EN 60947: 1-2, 3-4, 5-6 – Hilfskontakte mit Ordnungsziffer: 13-14, 21-22 …
     let mainN = 0, auxN = 0;
+    // Funktionsziffern nach DIN EN 50005: Zeitrelais 5-6 / 7-8, thermisches Überlastrelais 95-96 / 97-98
+    const coilT = coils.get(ref) ? (getSym(coils.get(ref).part.type)?.sim || coils.get(ref).part.type) : '';
+    const timed = ['coil_on', 'coil_off', 'staircase'].includes(coilT);
+    const ovl = sheets.some((sh2) => sh2.parts.some((q) => (q.ref || '').trim() === ref && q.type === 'overload'));
+    let ovlNo = 0, ovlNc = 0;
     list.forEach((c) => {
       const t = c.part.type;
       let labels;
       if (t === 'main3') labels = ['1', '2', '3', '4', '5', '6'];
       else if (t === 'main' || t === 'breaker') { const a = mainN * 2 + 1; mainN++; labels = [String(a), String(a + 1)]; }
-      else {
+      else if (ovl && (c.kind === 'no' || c.kind === 'nc')) {
+        // Überlastrelais: 95-96 (Öffner), 97-98 (Schließer); weitere Kontakte 05-06 / 07-08
+        if (c.kind === 'nc') labels = ovlNc++ ? ['05', '06'] : ['95', '96'];
+        else labels = ovlNo++ ? ['07', '08'] : ['97', '98'];
+      } else {
         const n = ++auxN;
-        labels = c.kind === 'no' ? [`${n}3`, `${n}4`] : c.kind === 'nc' ? [`${n}1`, `${n}2`] : [`${n}1`, `${n}2`, `${n}4`];
+        if (timed) labels = c.kind === 'no' ? [`${n}7`, `${n}8`] : c.kind === 'nc' ? [`${n}5`, `${n}6`] : [`${n}5`, `${n}6`, `${n}8`];
+        else labels = c.kind === 'no' ? [`${n}3`, `${n}4`] : c.kind === 'nc' ? [`${n}1`, `${n}2`] : [`${n}1`, `${n}2`, `${n}4`];
       }
       pinLabels.set(c.part.id, labels);
       const coil = coils.get(ref);
