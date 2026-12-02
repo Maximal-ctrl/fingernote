@@ -2786,6 +2786,7 @@ export class SchematicEditor {
       { label: 'Schaltzeichen-Legende (SVG)', icon: 'book', run: () => this.exportLegend() },
       { label: 'Stückliste (CSV)', icon: 'list', run: () => this.exportBom() },
       { label: 'Netzliste (CSV)', icon: 'network', run: () => this.exportNets() },
+      { label: 'Klemmenplan (PDF)', icon: 'pdf', run: () => this.exportTerminalPlan() },
       { label: 'Klemmenplan (CSV)', icon: 'list', run: () => this.exportTerminals() },
       ...(this.kind === 'cabinet' ? [{ label: 'Leitungsliste mit Längen (CSV)', icon: 'list', run: () => this.exportWireList() }] : []),
       ...(this.kind === 'install' ? [{ label: 'Material & Leitungslängen …', icon: 'list', run: () => this.installMaterial() }] : []),
@@ -2809,14 +2810,7 @@ export class SchematicEditor {
       const leg = withLegend && this.legendSvg();
       if (leg) {
         // Legende (A4 hoch) als letzte Seite
-        const url = URL.createObjectURL(new Blob([leg], { type: 'image/svg+xml' }));
-        const img = new Image();
-        await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
-        c.width = 1654; c.height = 2339;
-        const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height); cx.drawImage(img, 0, 0, c.width, c.height);
-        URL.revokeObjectURL(url);
-        const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
-        imgs.push({ bytes: new Uint8Array(await blob.arrayBuffer()), pxW: c.width, pxH: c.height, ptW: 210 * 2.8346, ptH: 297 * 2.8346 });
+        imgs.push(await svgPage(leg));
       }
       c.width = c.height = 0;
       prog.close();
@@ -2959,6 +2953,89 @@ export class SchematicEditor {
     offerFile(this.csv(rows), `${safeFileName(this.nb.name)} – Klemmenplan.csv`, 'Klemmenplan ist fertig');
   }
 
+  /** Klemmenplan (grafisch): je Klemmleiste eine Tabelle mit Zielen innen/außen und Potential, A4 hoch, mehrseitig */
+  terminalPlanSvgs() {
+    const A = analyze(this.sheets());
+    const netOf = new Map();
+    for (const n of A.nets) for (const q of n.pins) netOf.set(`${q.part.id}:${q.pin.i}`, n);
+    const strips = new Map();
+    this.sheets().forEach((sh, s) => sh.parts.filter((p) => p.type === 'terminal').forEach((p) => {
+      const r = (p.ref || '-X?').trim();
+      if (!strips.has(r)) strips.set(r, []);
+      strips.get(r).push({ p, s });
+    }));
+    if (!strips.size) return [];
+    const lab = (q) => {
+      const pl = A.pinLabels.get(q.part.id) || [];
+      const pn = pl[q.pin.i] || q.pin.name || String(q.pin.i + 1);
+      const r = (q.part.ref || '').trim() || getSym(q.part.type)?.name || '?';
+      return q.part.type === 'terminal' ? `${r}:${q.part.val || pn}` : `${r}:${pn}`;
+    };
+    const targets = (p, i) => {
+      const n = netOf.get(`${p.id}:${i}`); if (!n) return { t: '', net: '' };
+      const l = n.pins.filter((q) => q.part.id !== p.id).map(lab);
+      return { t: l.slice(0, 3).join(', ') + (l.length > 3 ? ' …' : ''), net: n.name };
+    };
+    const pages = [];
+    const W = 210, H = 297, x0 = 12, rowH = 6.5, bottom = H - 14;
+    const cols = [x0, x0 + 66, x0 + 92, x0 + 158, W - 12]; // intern | Klemme | extern | Potential
+    let pen = null, y = 0;
+    const newPage = () => {
+      if (pen) pages.push(pen.svg(W, H));
+      pen = new SvgPen();
+      pen.text(x0, 14, `Klemmenplan – ${this.nb.name}`, 5, 'left', INK, 'alphabetic', true);
+      pen.text(x0, 19.5, `Stand ${new Date().toLocaleDateString('de-DE')} · Ziele mit Anschlussbezeichnung (BMK:Anschluss)`, 2.6, 'left', '#55555f');
+      y = 26;
+    };
+    const head = (name, cont) => {
+      if (y + rowH * 3 > bottom) newPage();
+      pen.text(x0, y + 4.5, `Klemmleiste ${name}${cont ? ' (Fortsetzung)' : ''}`, 3.6, 'left', INK, 'alphabetic', true);
+      y += 7;
+      const hh = ['Ziel innen (Anschluss 1)', 'Klemme', 'Ziel außen (Anschluss 2)', 'Potential'];
+      pen.poly([cols[0], y, cols[4], y, cols[4], y + rowH, cols[0], y + rowH], true, '#eef0f4', '#9a9aa6', 0.2);
+      hh.forEach((t, i) => pen.text(i === 1 ? (cols[1] + cols[2]) / 2 : cols[i] + 1.5, y + 4.3, t, 2.5, i === 1 ? 'center' : 'left', INK, 'alphabetic', true));
+      y += rowH;
+    };
+    newPage();
+    const sorted = [...strips].sort((a, b) => a[0].localeCompare(b[0], 'de', { numeric: true }));
+    for (const [name, list] of sorted) {
+      list.sort((a, b) => String(a.p.val || '').localeCompare(String(b.p.val || ''), 'de', { numeric: true }));
+      head(name, false);
+      list.forEach(({ p, s }, i) => {
+        if (y + rowH > bottom) { newPage(); head(name, true); }
+        const a = targets(p, 0), b = targets(p, 1);
+        pen.poly([cols[0], y, cols[4], y, cols[4], y + rowH, cols[0], y + rowH], true, i % 2 ? '#fafafc' : null, '#c8c8d2', 0.2);
+        for (const cx of cols.slice(1, 4)) pen.line(cx, y, cx, y + rowH, '#c8c8d2', false, 0.2);
+        // Klemme als kleines Schaltzeichen mit durchgehender Verbindung
+        const mx = (cols[1] + cols[2]) / 2, my = y + rowH / 2;
+        pen.line(mx - 4.5, my, mx - 1.2, my, INK); pen.line(mx + 1.2, my, mx + 4.5, my, INK);
+        pen.circle(mx, my, 1.2, null, INK);
+        pen.text(cols[1] + 1.5, my + 1, String(p.val || i + 1), 2.6, 'left', INK, 'alphabetic', true);
+        pen.text(cols[2] - 1.2, my + 0.8, `Bl. ${s + 1}`, 1.9, 'right', '#77777f');
+        pen.text(cols[0] + 1.5, my + 1, a.t || '–', 2.4, 'left', a.t ? INK : '#99999f');
+        pen.text(cols[2] + 1.5, my + 1, b.t || '–', 2.4, 'left', b.t ? INK : '#99999f');
+        const pot = a.t || b.t ? a.net || b.net : '';
+        pen.text(cols[3] + 1.5, my + 1, pot && !/^N\d+$/.test(pot) ? pot : (pot ? `(${pot})` : ''), 2.4, 'left', '#2a5bd7');
+        y += rowH;
+      });
+      y += 5;
+    }
+    pages.push(pen.svg(W, H));
+    return pages;
+  }
+
+  async exportTerminalPlan() {
+    const svgs = this.terminalPlanSvgs();
+    if (!svgs.length) { toast('Keine Klemmen im Plan'); return; }
+    const prog = progress('Klemmenplan wird erstellt');
+    try {
+      const imgs = [];
+      for (const svg of svgs) imgs.push(await svgPage(svg));
+      prog.close();
+      await offerFile(buildPdf(imgs, `${this.nb.name} – Klemmenplan`), `${safeFileName(this.nb.name)} – Klemmenplan.pdf`, 'Klemmenplan ist fertig');
+    } catch (e) { console.error(e); prog.close(); toast('Export fehlgeschlagen.'); }
+  }
+
   moreMenu(anchor) {
     const cab = this.kind === 'cabinet';
     const plant = this.kind === 'plant';
@@ -2994,6 +3071,22 @@ export class SchematicEditor {
       { label: 'Hilfe', icon: 'info', run: () => schematicHelp() },
     ]);
   }
+}
+
+/** SVG-Seite (A4 hoch) → JPEG-Seite für buildPdf */
+async function svgPage(svg, wMm = 210, hMm = 297) {
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  try {
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+    const c = document.createElement('canvas');
+    c.width = Math.round(wMm * 7.876); c.height = Math.round(hMm * 7.876);
+    const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height); cx.drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
+    const out = { bytes: new Uint8Array(await blob.arrayBuffer()), pxW: c.width, pxH: c.height, ptW: wMm * 2.8346, ptH: hMm * 2.8346 };
+    c.width = c.height = 0;
+    return out;
+  } finally { URL.revokeObjectURL(url); }
 }
 
 export function schematicHelp() {
