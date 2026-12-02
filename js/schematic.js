@@ -2779,6 +2779,7 @@ export class SchematicEditor {
     menu(anchor, [
       { title: 'Exportieren' },
       { label: 'PDF – alle Blätter', icon: 'pdf', run: () => this.exportPdf() },
+      ...(this.kind === 'schematic' ? [{ label: 'PDF – alle Blätter + Legende', icon: 'pdf', run: () => this.exportPdf(true) }] : []),
       { label: 'SVG – dieses Blatt (Vektor)', icon: 'image', run: () => this.exportSvg() },
       { label: 'PNG – dieses Blatt', icon: 'image', run: () => this.exportPng() },
       { sep: true },
@@ -2791,7 +2792,7 @@ export class SchematicEditor {
     ]);
   }
 
-  async exportPdf() {
+  async exportPdf(withLegend = false) {
     await this.save();
     const prog = progress('PDF wird erstellt');
     try {
@@ -2804,6 +2805,18 @@ export class SchematicEditor {
         this.renderTo(c, i, k);
         const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
         imgs.push({ bytes: new Uint8Array(await blob.arrayBuffer()), pxW: c.width, pxH: c.height, ptW: S.w * 2.8346, ptH: S.h * 2.8346 });
+      }
+      const leg = withLegend && this.legendSvg();
+      if (leg) {
+        // Legende (A4 hoch) als letzte Seite
+        const url = URL.createObjectURL(new Blob([leg], { type: 'image/svg+xml' }));
+        const img = new Image();
+        await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+        c.width = 1654; c.height = 2339;
+        const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height); cx.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
+        imgs.push({ bytes: new Uint8Array(await blob.arrayBuffer()), pxW: c.width, pxH: c.height, ptW: 210 * 2.8346, ptH: 297 * 2.8346 });
       }
       c.width = c.height = 0;
       prog.close();
@@ -2821,6 +2834,12 @@ export class SchematicEditor {
 
   /** Legende: alle im Plan verwendeten Schaltzeichen mit Benennung, Kennbuchstabe und Normnummer (SVG, A4 hoch) */
   exportLegend() {
+    const svg = this.legendSvg();
+    if (!svg) { toast('Noch keine Schaltzeichen im Plan'); return; }
+    offerFile(new Blob([svg], { type: 'image/svg+xml' }), `${safeFileName(this.nb.name)} – Legende.svg`, 'Legende ist fertig');
+  }
+
+  legendSvg() {
     const used = new Map();
     for (const sh of this.sheets()) for (const p of sh.parts) {
       const sym = getSym(p.type);
@@ -2828,7 +2847,7 @@ export class SchematicEditor {
       if (!used.has(p.type)) used.set(p.type, { sym, refs: new Set() });
       if (p.ref) used.get(p.type).refs.add(p.ref.trim());
     }
-    if (!used.size) { toast('Noch keine Schaltzeichen im Plan'); return; }
+    if (!used.size) return null;
     const pen = new SvgPen();
     const W = 210, rowH = 22, x0 = 12, top = 24;
     const list = [...used].sort((a, b) => a[1].sym.name.localeCompare(b[1].sym.name, 'de'));
@@ -2849,7 +2868,7 @@ export class SchematicEditor {
       if (refs.length) pen.text(cx + 25, cy + 16, `im Plan: ${refs.slice(0, 8).join(', ')}${refs.length > 8 ? ' …' : ''}`, 2.4, 'left', '#55555f');
     });
     if (list.length > rows.length) pen.text(x0, 292, `… und ${list.length - rows.length} weitere`, 2.6, 'left', '#55555f');
-    offerFile(new Blob([pen.svg(W, 297)], { type: 'image/svg+xml' }), `${safeFileName(this.nb.name)} – Legende.svg`, 'Legende ist fertig');
+    return pen.svg(W, 297);
   }
 
   async exportPng() {
