@@ -57,9 +57,11 @@ export class Library {
           <button class="me" data-a="me"></button>
         </div>
       </aside>
+      <div class="lib-scrim"></div>
       <main class="lib-main">
         <header class="lib-head">
           <div class="lib-titlebox">
+            <button class="ib lib-tree-btn" data-a="drawer" title="Notizbücher" aria-label="Notizbücher">${icon('sidebar')}</button>
             <button class="ib lib-back" hidden aria-label="Zurück">${icon('back')}</button>
             <div class="lib-titles">
               <div class="lib-crumb" hidden></div>
@@ -83,6 +85,7 @@ export class Library {
     this.backBtn = this.root.querySelector('.lib-back');
     this.banners = this.root.querySelector('.lib-banners');
     this.navFolders = this.root.querySelector('.nav-folders');
+    this.tree = null;
     this.syncPill = this.root.querySelector('.sync-pill');
     const meBtn = this.root.querySelector('.me');
     meBtn.append(accounts.avatar(me, 30), el('span', { class: 'me-name' }, me.name), el('span', { html: icon('chevronDown') }));
@@ -98,11 +101,20 @@ export class Library {
       if (b.dataset.a === 'settings') this.settings();
       if (b.dataset.a === 'sort') this.sortMenu(b);
       if (b.dataset.a === 'me') this.meMenu(b);
+      if (b.dataset.a === 'drawer') this.drawer(!this.root.classList.contains('drawer'));
     });
+    this.root.querySelector('.lib-scrim').addEventListener('click', () => this.drawer(false));
     this.syncPill.addEventListener('click', () => this.syncPillTap());
   }
 
+  /** Schmale Bildschirme (iPad hochkant, Handy): Seitenleiste mit Menübaum als Schublade. */
+  drawer(on) {
+    this.root.classList.toggle('drawer', on);
+    if (on && this.tree) { const r = this.tree.querySelector('.tr-row.on'); if (r) r.scrollIntoView({ block: 'nearest' }); }
+  }
+
   setTab(tab, folder = null) {
+    this.drawer(false);
     this.tab = tab;
     this.folder = tab === 'all' ? folder : null;
     if (tab === 'world' || tab === 'all') saveSettings({ libView: tab === 'world' ? 'world' : 'grid' });
@@ -186,17 +198,249 @@ export class Library {
     this.fillThumbs(books);
   }
 
-  renderNavFolders(live) {
-    const top = this.sorted(live.filter((i) => i.kind === 'folder' && !i.parent)).slice(0, 12);
-    this.navFolders.innerHTML = '';
-    if (!top.length) return;
-    this.navFolders.append(el('div', { class: 'nav-h' }, 'Ordner'));
-    for (const f of top) {
-      const b = el('button', { class: `nav-folder ${this.tab === 'all' && this.folder === f.id ? 'on' : ''}` },
-        el('span', { class: 'nav-dot', style: { background: f.color } }), el('span', null, f.name));
-      b.addEventListener('click', () => this.setTab('all', f.id));
-      this.navFolders.append(b);
+  // ------------------------------------------------------------ Menübaum (Seitenleiste)
+  treeOpen() {
+    if (!this._open) {
+      try { this._open = new Set(JSON.parse(localStorage.getItem(accounts.accountKey('tree')) || '[]')); } catch (e) { this._open = new Set(); }
     }
+    return this._open;
+  }
+  saveTreeOpen() { localStorage.setItem(accounts.accountKey('tree'), JSON.stringify([...this.treeOpen()])); }
+
+  /** Ausklappbarer Baum: Ordner → Unterordner → Bücher → Kapitel (wie das Notizbuch-Fenster klassischer Notiz-Apps). */
+  renderNavFolders(live) {
+    const box = this.navFolders;
+    const open = this.treeOpen();
+    // Pfad zum aktuellen Ordner immer aufklappen
+    const cur = this.tab === 'all' && this.get(this.folder);
+    for (let f = cur && cur.parent && this.get(cur.parent); f; f = f.parent && this.get(f.parent)) open.add(f.id);
+    const kids = new Map();
+    for (const it of live) { const k = it.parent && live.some((x) => x.id === it.parent) ? it.parent : ''; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(it); }
+    const books = (id) => (kids.get(id) || []).reduce((n, c) => n + (c.kind === 'folder' ? books(c.id) : 1), 0);
+    const lastNb = (() => { try { return (JSON.parse(localStorage.getItem(accounts.accountKey('last')) || 'null') || {}).nb; } catch (e) { return null; } })();
+
+    if (!this.tree) {
+    const head = el('div', { class: 'tree-head' },
+      el('span', { class: 'nav-h' }, 'Notizbücher'),
+      el('button', { class: 'tree-ib', title: 'Alle zuklappen', 'aria-label': 'Alle zuklappen', html: icon('minus'), onclick: () => { open.clear(); this.saveTreeOpen(); this.renderNavFolders(this.items.filter((i) => !i.deleted)); } }),
+      el('button', { class: 'tree-ib', title: 'Neu', 'aria-label': 'Neu', html: icon('plus'), onclick: (e) => this.newMenu(e.currentTarget, null) }));
+    const tree = el('div', { class: 'tree', role: 'tree', 'aria-label': 'Notizbücher' });
+    this.tree = tree;
+    box.append(head, tree);
+    this.bindTree(tree, head);
+    }
+    const tree = this.tree;
+    const keepScroll = tree.scrollTop;
+    tree.replaceChildren();
+
+    const row = (it, depth) => {
+      const isF = it.kind === 'folder';
+      const ch = isF ? this.sorted(kids.get(it.id) || []) : (it.sections || []).length > 1 ? it.sections : [];
+      const has = ch.length > 0;
+      const isOpen = has && open.has(it.id);
+      const active = isF ? this.tab === 'all' && this.folder === it.id : it.id === lastNb;
+      const r = el('div', {
+        class: `tr-row ${isF ? 'is-folder' : 'is-book'} ${active ? 'on' : ''} ${isOpen ? 'open' : ''}`,
+        role: 'treeitem', tabindex: '-1', 'aria-expanded': has ? String(isOpen) : null, 'aria-level': String(depth + 1),
+        style: { '--d': depth, '--c': it.color || (isF ? '#64748b' : '#6a5cff') }, dataset: { id: it.id },
+      },
+      el('button', { class: `tr-chev ${has ? '' : 'none'}`, tabindex: '-1', 'aria-hidden': 'true', html: icon('chevronRight') }),
+      el('span', { class: 'tr-ic', html: isF ? treeFolderSvg() : treeBookSvg(it.mode) }),
+      el('span', { class: 'tr-name' }, it.name),
+      it.fav ? el('span', { class: 'tr-fav', html: icon('star2') }) : null,
+      isF ? el('span', { class: 'tr-count' }, String(books(it.id) || '')) : null,
+      el('button', { class: 'tr-more', tabindex: '-1', 'aria-label': 'Optionen', html: icon('more') }));
+      const wrap = el('div', { class: 'tr-node', role: 'none' }, r);
+      if (has) {
+        const inner = el('div', { class: 'tr-inner', role: 'group' });
+        if (isF) for (const c of ch) inner.append(row(c, depth + 1));
+        else for (const sec of ch) {
+          inner.append(el('div', { class: 'tr-row is-sec', role: 'treeitem', tabindex: '-1', 'aria-level': String(depth + 2), style: { '--d': depth + 1, '--c': sec.color || '#6a5cff' }, dataset: { id: it.id, sec: sec.id } },
+            el('span', { class: 'tr-chev none' }), el('span', { class: 'tr-ic sec', html: '<i></i>' }), el('span', { class: 'tr-name' }, sec.name || 'Kapitel')));
+        }
+        wrap.append(el('div', { class: `tr-kids ${isOpen ? '' : 'closed'}`, style: { '--d': depth } }, inner));
+      }
+      return wrap;
+    };
+    const top = this.sorted(kids.get('') || []);
+    for (const it of top) tree.append(row(it, 0));
+    if (!top.length) tree.append(el('button', { class: 'tree-empty', onclick: () => this.newBook(null) }, el('span', { html: icon('plus') }), 'Erstes Buch anlegen'));
+    tree.scrollTop = keepScroll;
+  }
+
+  toggleTree(id, force) {
+    const open = this.treeOpen();
+    const want = force != null ? force : !open.has(id);
+    if (want) open.add(id); else open.delete(id);
+    this.saveTreeOpen();
+    const r = this.tree && this.tree.querySelector(`.tr-row[data-id="${CSS.escape(id)}"]:not(.is-sec)`);
+    const k = r && r.nextElementSibling;
+    if (!k) return;
+    r.classList.toggle('open', want);
+    r.setAttribute('aria-expanded', String(want));
+    k.classList.toggle('closed', !want);
+  }
+
+  bindTree(tree, head) {
+    if (tree._bound) return;
+    tree._bound = true;
+    const rowOf = (e) => e.target.closest('.tr-row');
+    tree.addEventListener('click', (e) => {
+      const r = rowOf(e);
+      if (!r || this._dragJustEnded) return;
+      const it = this.get(r.dataset.id);
+      if (!it) return;
+      this.focusRow(r);
+      if (e.target.closest('.tr-more')) { this._menuFromTree = true; this.cardMenu(e.target.closest('.tr-more'), it); setTimeout(() => { this._menuFromTree = false; }, 8000); return; }
+      if (r.dataset.sec) { this.drawer(false); this.openAtSection(it, r.dataset.sec); return; }
+      if (e.target.closest('.tr-chev')) { this.toggleTree(it.id); return; }
+      if (it.kind === 'folder') {
+        if (this.tab === 'all' && this.folder === it.id) this.toggleTree(it.id);
+        else { this.treeOpen().add(it.id); this.saveTreeOpen(); this.setTab('all', it.id); }
+      } else { this.drawer(false); this.app.openNotebook(it.id); }
+    });
+    tree.addEventListener('contextmenu', (e) => {
+      const r = rowOf(e);
+      const it = r && this.get(r.dataset.id);
+      if (!it || r.dataset.sec) return;
+      e.preventDefault();
+      this.cardMenu(r.querySelector('.tr-more'), it);
+    });
+    tree.addEventListener('keydown', (e) => this.treeKey(e));
+    // Ziehen & Ablegen: lange drücken (Finger/Stift) oder mit der Maus ziehen → auf einen Ordner fallen lassen
+    let drag = null;
+    const clear = () => { tree.querySelectorAll('.drop').forEach((x) => x.classList.remove('drop')); head.classList.remove('drop'); };
+    const targetAt = (x, y) => {
+      const t = document.elementFromPoint(x, y);
+      if (!t) return null;
+      if (head.contains(t)) return { el: head, id: null };
+      const r = t.closest && t.closest('.tr-row.is-folder');
+      return r && tree.contains(r) ? { el: r, id: r.dataset.id } : null;
+    };
+    const allowed = (it, fid) => {
+      if (!fid) return !!it.parent;
+      if (fid === it.id || fid === it.parent) return false;
+      for (let f = this.get(fid); f; f = f.parent && this.get(f.parent)) if (f.id === it.id) return false; // nicht in sich selbst
+      return true;
+    };
+    tree.addEventListener('pointerdown', (e) => {
+      const r = rowOf(e);
+      if (!r || r.dataset.sec || e.target.closest('.tr-more') || e.button > 0) return;
+      const it = this.get(r.dataset.id);
+      if (!it) return;
+      const start = { x: e.clientX, y: e.clientY };
+      drag = { it, r, start, on: false, id: e.pointerId, timer: 0, hover: null, hoverT: 0 };
+      const begin = () => {
+        if (!drag) return;
+        drag.on = true;
+        r.classList.add('dragging');
+        drag.ghost = el('div', { class: 'tr-ghost', style: { '--c': it.color || '#6a5cff' } }, el('span', { html: it.kind === 'folder' ? treeFolderSvg() : treeBookSvg(it.mode) }), el('span', null, it.name));
+        document.body.append(drag.ghost);
+        if (navigator.vibrate) navigator.vibrate(8);
+        move(start.x, start.y);
+      };
+      if (e.pointerType === 'mouse') drag.mouse = begin; else drag.timer = setTimeout(begin, 380);
+    });
+    const move = (x, y) => {
+      drag.ghost.style.transform = `translate(${x + 14}px, ${y - 18}px)`;
+      clear();
+      const t = targetAt(x, y);
+      if (t && allowed(drag.it, t.id)) {
+        t.el.classList.add('drop');
+        drag.target = t;
+        // Über einem zugeklappten Ordner kurz warten → aufklappen
+        if (t.id && drag.hover !== t.id) { drag.hover = t.id; clearTimeout(drag.hoverT); drag.hoverT = setTimeout(() => this.toggleTree(t.id, true), 650); }
+      } else { drag.target = null; drag.hover = null; clearTimeout(drag.hoverT); }
+      // Am Rand automatisch scrollen
+      const tb = tree.getBoundingClientRect();
+      if (y < tb.top + 24) tree.scrollTop -= 8; else if (y > tb.bottom - 24) tree.scrollTop += 8;
+    };
+    window.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = Math.hypot(e.clientX - drag.start.x, e.clientY - drag.start.y);
+      if (!drag.on) {
+        if (drag.mouse && d > 6) drag.mouse();
+        else if (d > 8) { clearTimeout(drag.timer); drag = null; } // war Scrollen
+        return;
+      }
+      e.preventDefault();
+      move(e.clientX, e.clientY);
+    }, { passive: false });
+    const end = async (e) => {
+      if (!drag || (e && e.pointerId !== drag.id)) return;
+      const d = drag;
+      drag = null;
+      clearTimeout(d.timer); clearTimeout(d.hoverT);
+      if (!d.on) return;
+      d.ghost.remove();
+      d.r.classList.remove('dragging');
+      clear();
+      this._dragJustEnded = true;
+      setTimeout(() => { this._dragJustEnded = false; }, 50);
+      if (e && e.type === 'pointerup' && d.target) {
+        const dest = d.target.id ? this.get(d.target.id) : null;
+        await store.moveItem(d.it.id, d.target.id);
+        if (d.target.id) { this.treeOpen().add(d.target.id); this.saveTreeOpen(); }
+        await this.refresh();
+        toast(`„${d.it.name}“ → ${dest ? dest.name : 'oberste Ebene'}`, { action: { label: 'Rückgängig', run: async () => { await store.moveItem(d.it.id, d.it.parent || null); await this.refresh(); } } });
+      }
+    };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    tree.addEventListener('touchmove', (e) => { if (drag && drag.on) e.preventDefault(); }, { passive: false });
+  }
+
+  focusRow(r) {
+    if (!r) return;
+    this.tree.querySelectorAll('.tr-row[tabindex="0"]').forEach((x) => x.setAttribute('tabindex', '-1'));
+    r.setAttribute('tabindex', '0');
+  }
+
+  /** Tastatur: ↑/↓ bewegen, →/← auf-/zuklappen, Eingabe öffnet. */
+  treeKey(e) {
+    const rows = [...this.tree.querySelectorAll('.tr-row')].filter((r) => !r.closest('.tr-kids.closed'));
+    const cur = document.activeElement && document.activeElement.closest('.tr-row');
+    let i = rows.indexOf(cur);
+    const go = (j) => { const r = rows[Math.max(0, Math.min(rows.length - 1, j))]; if (r) { this.focusRow(r); r.focus(); } };
+    const id = cur && cur.dataset.id;
+    if (e.key === 'ArrowDown') go(i + 1);
+    else if (e.key === 'ArrowUp') go(i - 1);
+    else if (e.key === 'ArrowRight' && cur && cur.getAttribute('aria-expanded') === 'false') this.toggleTree(id, true);
+    else if (e.key === 'ArrowRight') go(i + 1);
+    else if (e.key === 'ArrowLeft' && cur && cur.getAttribute('aria-expanded') === 'true') this.toggleTree(id, false);
+    else if (e.key === 'ArrowLeft' && cur) { const p = cur.parentElement.parentElement.closest('.tr-kids'); go(p ? rows.indexOf(p.previousElementSibling) : i); }
+    else if (e.key === 'Enter' && cur) cur.click();
+    else if (e.key === 'F2' && cur && !cur.dataset.sec) this.inlineRename(cur);
+    else return;
+    e.preventDefault();
+  }
+
+  /** Direkt im Baum umbenennen (F2 oder „Umbenennen“ im Menü). */
+  inlineRename(r) {
+    const it = this.get(r.dataset.id);
+    const nameEl = r.querySelector('.tr-name');
+    if (!it || !nameEl) return false;
+    const inp = el('input', { class: 'tr-edit', type: 'text', value: it.name, maxlength: '80', spellcheck: 'false' });
+    nameEl.replaceWith(inp);
+    inp.focus(); inp.select();
+    let done = false;
+    const finish = async (save) => {
+      if (done) return; done = true;
+      const v = inp.value.trim();
+      if (save && v && v !== it.name) { await this.update(it, { name: v, updated: Date.now() }); }
+      else this.render();
+    };
+    inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
+    inp.addEventListener('blur', () => finish(true));
+    inp.addEventListener('click', (e) => e.stopPropagation());
+    inp.addEventListener('pointerdown', (e) => e.stopPropagation());
+    return true;
+  }
+
+  async openAtSection(it, secId) {
+    const fresh = await store.getItem(it.id);
+    if (fresh) { fresh.lastSec = secId; await store.saveItem(fresh); }
+    this.app.openNotebook(it.id);
   }
 
   /** Fehlende Vorschaubilder im Hintergrund erzeugen. */
@@ -345,6 +589,8 @@ export class Library {
   }
 
   async rename(it) {
+    const r = this.tree && !this.root.hidden && this.tree.querySelector(`.tr-row[data-id="${CSS.escape(it.id)}"]:not(.is-sec)`);
+    if (r && r.offsetParent && this._menuFromTree && this.inlineRename(r)) return;
     const v = await prompt('Umbenennen', it.name, { okLabel: 'Umbenennen' });
     if (v) await this.update(it, { name: v });
   }
@@ -928,6 +1174,15 @@ export class Library {
     await dialog({ title: 'Einstellungen', body, wide: true, buttons: [{ label: 'Fertig', value: true, primary: true }], onOpen: (box, c) => { close = c; } });
     this.render();
   }
+}
+
+// Kleine farbige Symbole für den Menübaum
+function treeFolderSvg() {
+  return '<svg viewBox="0 0 20 20" aria-hidden="true"><path class="fb" d="M2 5.2A1.7 1.7 0 013.7 3.5h4l1.8 2h6.8A1.7 1.7 0 0118 7.2v7.6a1.7 1.7 0 01-1.7 1.7H3.7A1.7 1.7 0 012 14.8z"/><path class="ff" d="M2 8.2h16v6.6a1.7 1.7 0 01-1.7 1.7H3.7A1.7 1.7 0 012 14.8z"/></svg>';
+}
+function treeBookSvg(mode) {
+  const glyph = { canvas: '<circle cx="11.5" cy="10" r="2.6"/>', schematic: '<path d="M8.5 7v3h3v3h3"/>', install: '<path d="M8.5 7h6v6h-6z"/>', cabinet: '<path d="M8.5 6.5h6v7h-6zM11.5 6.5v7"/>', plant: '<path d="M11.5 6.2l3 1.7v3.4l-3 1.7-3-1.7V7.9z"/>' }[mode] || '<path d="M8.5 7.5h6M8.5 10h6M8.5 12.5h4"/>';
+  return `<svg viewBox="0 0 20 20" aria-hidden="true"><rect class="bk" x="4" y="2.5" width="13" height="15" rx="2"/><rect class="bs" x="4" y="2.5" width="3" height="15" rx="1.2"/><g class="bg">${glyph}</g></svg>`;
 }
 
 function emptyArt() {
