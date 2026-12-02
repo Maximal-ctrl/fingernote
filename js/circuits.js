@@ -10,7 +10,14 @@ function builder() {
   const W = (...pts) => wires.push({ id: uid(), pts });
   const T = (x, y, text, size = 3.2) => texts.push({ id: uid(), x, y, text, size });
   /** Netzname direkt an einen Anschluss setzen */
-  const at = (part, pin, name) => { const q = partPins(part).find((p) => p.name === pin); N(name, q.x, q.y); };
+  /** Netzname an einen Anschluss – über ein kurzes Leitungsstück, nebeneinanderliegende Anschlüsse versetzt (keine Überlappung) */
+  const at = (part, pin, name) => {
+    const pp = partPins(part), q = pp.find((p) => p.name === pin);
+    if (Math.abs(q.x - part.x) > Math.abs(q.y - part.y) * 1.2) { const d = q.x < part.x ? -5 : 5; W(q.x, q.y, q.x + d, q.y); N(name, q.x + d, q.y); return; }
+    const row = pp.filter((o) => Math.abs(o.y - q.y) < 0.01).sort((a, b) => a.x - b.x);
+    const k = row.indexOf(q), dir = q.y < part.y ? -1 : 1, len = 5 + (k % 2) * 5;
+    W(q.x, q.y, q.x, q.y + dir * len); N(name, q.x, q.y + dir * len);
+  };
   /**
    * Strompfad senkrecht: oben Potential, dann Bauteile (2 Anschlüsse, Raster 30 mm), unten Potential.
    * Eintrag: [typ, bmk, wert] oder { a: [..], par: [..] } für einen parallelen Kontakt (Selbsthaltung).
@@ -55,8 +62,8 @@ export const CIRCUITS = [
     desc: 'Drehstrommotor über Schütz -Q2: EIN mit -S2, AUS mit -S1. Der Hilfskontakt 13-14 hält das Schütz (Selbsthaltung), -P1 meldet „Motor läuft“.',
     build() {
       const b = builder();
-      b.T(20, 22, 'Hauptstromkreis'); b.main3(40, 30, '-Q1', '-Q2', '-M1');
-      b.T(110, 22, 'Steuerstromkreis 24 V DC');
+      b.T(20, 15, 'Hauptstromkreis'); b.main3(40, 30, '-Q1', '-Q2', '-M1');
+      b.T(110, 15, 'Steuerstromkreis 24 V DC');
       b.path(120, 30, '+24V', [['fuse', '-F1', '2 A'], ['pb_nc', '-S1', 'AUS'], { a: ['pb_no', '-S2', 'EIN'], par: ['no', '-Q2'] }, ['coil', '-Q2', '24 V DC']], '0V');
       b.path(180, 30, '+24V', [['no', '-Q2'], ['lamp', '-P1', 'grün']], '0V');
       return b;
@@ -67,8 +74,8 @@ export const CIRCUITS = [
     desc: 'Mit -S3 tippen (läuft nur, solange gedrückt), mit -S2 Dauerbetrieb, -S1 AUS. Typische Einrichterschaltung.',
     build() {
       const b = builder();
-      b.T(20, 22, 'Hauptstromkreis'); b.main3(40, 30, '-Q1', '-Q2', '-M1');
-      b.T(110, 22, 'Steuerstromkreis 24 V DC');
+      b.T(20, 15, 'Hauptstromkreis'); b.main3(40, 30, '-Q1', '-Q2', '-M1');
+      b.T(110, 15, 'Steuerstromkreis 24 V DC');
       b.path(120, 30, '+24V', [['fuse', '-F1', '2 A'], ['pb_nc', '-S1', 'AUS']], 'a');
       b.path(160, 30, 'a', [{ a: ['pb_no', '-S2', 'DAUER'], par: ['no', '-K1'] }, ['coil', '-K1', 'Hilfsschütz']], '0V');
       b.path(220, 30, 'a', [{ a: ['pb_no', '-S3', 'TIPPEN'], par: ['no', '-K1'] }, ['coil', '-Q2', '24 V DC']], '0V');
@@ -81,14 +88,14 @@ export const CIRCUITS = [
     desc: 'Rechtslauf -Q2 (Taster -S2), Linkslauf -Q3 (Taster -S3), AUS -S1. Die Öffner -Q3/-Q2 verriegeln gegenseitig – nie beide Schütze gleichzeitig (Kurzschluss!).',
     build() {
       const b = builder();
-      b.T(18, 22, 'Hauptstromkreis');
+      b.T(18, 15, 'Hauptstromkreis');
       const Q = b.P('mpcb', '-Q1', 50, 40, '6–10 A'); b.at(Q, '1', 'L1'); b.at(Q, '3', 'L2'); b.at(Q, '5', 'L3');
       b.at(Q, '2', 'a1'); b.at(Q, '4', 'a2'); b.at(Q, '6', 'a3');
       const K1 = b.P('main3', '-Q2', 30, 85); b.at(K1, '1', 'a1'); b.at(K1, '3', 'a2'); b.at(K1, '5', 'a3'); b.at(K1, '2', 'U'); b.at(K1, '4', 'V'); b.at(K1, '6', 'W');
       const K2 = b.P('main3', '-Q3', 70, 85); b.at(K2, '1', 'a3'); b.at(K2, '3', 'a2'); b.at(K2, '5', 'a1'); b.at(K2, '2', 'U'); b.at(K2, '4', 'V'); b.at(K2, '6', 'W');
       const M = b.P('motor3', '-M1', 50, 135); b.at(M, 'U', 'U'); b.at(M, 'V', 'V'); b.at(M, 'W', 'W');
-      b.T(17, 105, '-Q3 vertauscht L1 und L3', 2.4);
-      b.T(110, 22, 'Steuerstromkreis 24 V DC');
+      b.T(60, 112, '-Q3 vertauscht L1 und L3', 2.4);
+      b.T(110, 15, 'Steuerstromkreis 24 V DC');
       b.path(120, 30, '+24V', [['fuse', '-F1', '2 A'], ['pb_nc', '-S1', 'AUS']], 's');
       b.path(160, 30, 's', [{ a: ['pb_no', '-S2', 'RECHTS'], par: ['no', '-Q2'] }, ['nc', '-Q3'], ['coil', '-Q2', 'Rechts']], '0V');
       b.path(220, 30, 's', [{ a: ['pb_no', '-S3', 'LINKS'], par: ['no', '-Q3'] }, ['nc', '-Q2'], ['coil', '-Q3', 'Links']], '0V');
@@ -100,7 +107,7 @@ export const CIRCUITS = [
     desc: 'Netzschütz -Q2 und Sternschütz -Q3 starten den Motor im Stern; nach der Zeit von -K4 (5 s) schaltet das Dreieckschütz -Q4 ein. -Q3/-Q4 sind gegenseitig verriegelt.',
     build() {
       const b = builder();
-      b.T(15, 22, 'Hauptstromkreis');
+      b.T(15, 15, 'Hauptstromkreis');
       const Q = b.P('mpcb', '-Q1', 30, 40, '10 A'); b.at(Q, '1', 'L1'); b.at(Q, '3', 'L2'); b.at(Q, '5', 'L3');
       const K1 = b.P('main3', '-Q2', 30, 75);
       for (const dx of [-5, 0, 5]) b.W(30 + dx, 50, 30 + dx, 65);
@@ -110,7 +117,7 @@ export const CIRCUITS = [
       const KY = b.P('main3', '-Q3', 90, 75); b.at(KY, '1', 'W2'); b.at(KY, '3', 'U2'); b.at(KY, '5', 'V2');
       b.W(85, 85, 95, 85);
       b.T(52, 105, 'Δ', 3); b.T(84, 95, 'Y (Sternpunkt)', 2.4);
-      b.T(118, 22, 'Steuerstromkreis 24 V DC');
+      b.T(118, 15, 'Steuerstromkreis 24 V DC');
       b.path(125, 30, '+24V', [['fuse', '-F1', '2 A'], ['pb_nc', '-S1', 'AUS']], 'a');
       b.path(160, 30, 'a', [{ a: ['pb_no', '-S2', 'EIN'], par: ['no', '-Q2'] }, ['coil', '-Q2', 'Netz']], '0V');
       b.path(205, 30, 'a', [['no', '-Q2'], ['coil_on', '-K4', '5 s']], '0V');
@@ -124,10 +131,10 @@ export const CIRCUITS = [
     desc: 'Motor -M2 (Schütz -Q3) lässt sich erst einschalten, wenn -Q2 (Motor -M1) läuft – z. B. Förderband nach Brecher. AUS -S1 schaltet beide ab.',
     build() {
       const b = builder();
-      b.T(15, 22, 'Hauptstromkreise');
+      b.T(15, 15, 'Hauptstromkreise');
       b.main3(30, 30, '-Q1', '-Q2', '-M1');
       b.main3(70, 30, '-Q4', '-Q3', '-M2');
-      b.T(110, 22, 'Steuerstromkreis 24 V DC');
+      b.T(110, 15, 'Steuerstromkreis 24 V DC');
       b.path(120, 30, '+24V', [['fuse', '-F1', '2 A'], ['pb_nc', '-S1', 'AUS']], 'a');
       b.path(160, 30, 'a', [{ a: ['pb_no', '-S2', 'M1 EIN'], par: ['no', '-Q2'] }, ['coil', '-Q2', 'M1']], '0V');
       b.path(220, 30, 'a', [['no', '-Q2'], { a: ['pb_no', '-S3', 'M2 EIN'], par: ['no', '-Q3'] }, ['coil', '-Q3', 'M2']], '0V');
@@ -139,7 +146,7 @@ export const CIRCUITS = [
     desc: 'Taster -S1 (EG) oder -S2 (OG) starten den Treppenlichtzeitschalter -K1; die Leuchten gehen nach 10 s wieder aus.',
     build() {
       const b = builder();
-      b.T(20, 22, 'Treppenlichtschaltung 230 V');
+      b.T(20, 15, 'Treppenlichtschaltung 230 V');
       b.path(40, 30, 'L', [['breaker', '-F1', 'B10']], 'l1');
       b.path(100, 30, 'l1', [{ a: ['pb_no', '-S1', 'EG'], par: ['pb_no', '-S2', 'OG'] }, ['staircase', '-K1', '10 s']], 'N');
       b.path(170, 30, 'l1', [['no', '-K1'], { a: ['lamp', '-E1', 'Flur'], par: ['lamp', '-E2', 'Treppe'] }], 'N');
@@ -151,7 +158,7 @@ export const CIRCUITS = [
     desc: 'Jeder Tastendruck an -S1 oder -S2 schaltet den Stromstoßschalter -K1 um: Licht an – Licht aus.',
     build() {
       const b = builder();
-      b.T(20, 22, 'Stromstoßschaltung 230 V');
+      b.T(20, 15, 'Stromstoßschaltung 230 V');
       b.path(40, 30, 'L', [['breaker', '-F1', 'B10']], 'l1');
       b.path(100, 30, 'l1', [{ a: ['pb_no', '-S1', 'Tür'], par: ['pb_no', '-S2', 'Bett'] }, ['impulse', '-K1']], 'N');
       b.path(170, 30, 'l1', [['no', '-K1'], ['lamp', '-E1', 'Deckenleuchte']], 'N');
@@ -163,7 +170,7 @@ export const CIRCUITS = [
     desc: 'Eine Leuchte von zwei Stellen schalten: zwei Wechselschalter -S1/-S2 mit zwei „Korrespondierenden“ dazwischen.',
     build() {
       const b = builder();
-      b.T(20, 22, 'Wechselschaltung 230 V');
+      b.T(20, 15, 'Wechselschaltung 230 V');
       b.N('L', 60, 30); b.W(60, 30, 60, 35); b.P('breaker', '-F1', 60, 45, 'B10'); b.W(60, 55, 60, 160, 120, 160, 120, 150);
       b.P('switch_co', '-S1', 120, 140);
       b.W(115, 130, 115, 110); b.W(125, 130, 125, 110);
@@ -178,7 +185,7 @@ export const CIRCUITS = [
     desc: 'Eine Leuchte von drei (oder mehr) Stellen: Wechselschalter am Anfang und Ende, Kreuzschalter -S2 dazwischen.',
     build() {
       const b = builder();
-      b.T(20, 22, 'Kreuzschaltung 230 V');
+      b.T(20, 15, 'Kreuzschaltung 230 V');
       b.N('L', 60, 30); b.W(60, 30, 60, 35); b.P('breaker', '-F1', 60, 45, 'B10'); b.W(60, 55, 60, 165, 120, 165, 120, 155);
       b.P('switch_co', '-S1', 120, 145);
       b.W(115, 135, 115, 130); b.W(125, 135, 125, 130);
@@ -194,7 +201,7 @@ export const CIRCUITS = [
     desc: 'Taster an I1 (EIN) und I2 (AUS, Öffner – drahtbruchsicher) – das FUP-Programm (SR-Speicher) schaltet Q1 und damit das Schütz -Q2. Programm: Doppeltippen auf die LOGO! → „Programm (FUP)“.',
     build() {
       const b = builder();
-      b.T(20, 22, 'LOGO! 24 RCE – Eingänge, Programm, Ausgänge');
+      b.T(20, 15, 'LOGO! 24 RCE – Eingänge, Programm, Ausgänge');
       b.path(40, 30, '+24V', [['pb_no', '-S2', 'EIN']], 'i1');
       b.path(70, 30, '+24V', [['pb_nc', '-S1', 'AUS']], 'i2');
       const fup = {
@@ -219,7 +226,7 @@ export const CIRCUITS = [
     desc: 'Ablaufsteuerung nach GRAFCET-Prinzip: S0 Grundstellung → Start (-S1) → S1 Zylinder fährt aus (-Y1) → Endlage vorn (-B2) → S2 fährt ein (-Y2) → Endlage hinten (-B1) → S0. Endschalter in der Simulation antippen.',
     build() {
       const b = builder();
-      b.T(20, 22, 'LOGO! – Schrittkette mit Initialschritt und zwei Schritten');
+      b.T(20, 15, 'LOGO! – Schrittkette mit Initialschritt und zwei Schritten');
       b.path(35, 30, '+24V', [['pb_no', '-S1', 'START']], 'i1');
       b.path(60, 30, '+24V', [['limit', '-B1', 'hinten']], 'i2');
       b.path(85, 30, '+24V', [['limit', '-B2', 'vorn']], 'i3');
