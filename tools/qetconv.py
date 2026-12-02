@@ -101,7 +101,28 @@ def convert(fp, rel):
         t = e.tag
         f, dashed = style(e)
         if t == 'line':
-            ops.append(['d' if dashed else 'l', fl(e, 'x1'), fl(e, 'y1'), fl(e, 'x2'), fl(e, 'y2')])
+            x1, y1, x2, y2 = fl(e, 'x1'), fl(e, 'y1'), fl(e, 'x2'), fl(e, 'y2')
+            ops.append(['d' if dashed else 'l', x1, y1, x2, y2])
+            # Linienenden (Pfeil, Dreieck, Kreis, Raute) wie in QElectroTech
+            for end, (px, py, qx, qy), ln in (('end1', (x1, y1, x2, y2), fl(e, 'length1', 1.5)), ('end2', (x2, y2, x1, y1), fl(e, 'length2', 1.5))):
+                kind_ = e.get(end, 'none')
+                if kind_ == 'none':
+                    continue
+                L = math.hypot(qx - px, qy - py) or 1
+                ux, uy = (qx - px) / L, (qy - py) / L  # zeigt von der Spitze in die Linie hinein
+                nx, ny = -uy, ux
+                ln = max(1.0, ln)
+                if kind_ in ('simple', 'triangle'):
+                    a_ = [px + ux * ln * 2 + nx * ln, py + uy * ln * 2 + ny * ln]
+                    b_ = [px + ux * ln * 2 - nx * ln, py + uy * ln * 2 - ny * ln]
+                    if kind_ == 'simple':
+                        ops.append(['p', a_ + [px, py] + b_, False])
+                    else:
+                        ops.append(['p', a_ + [px, py] + b_, True, True])
+                elif kind_ == 'circle':
+                    ops.append(['c', px + ux * ln, py + uy * ln, ln])
+                elif kind_ == 'diamond':
+                    ops.append(['p', [px, py, px + ux * ln + nx * ln, py + uy * ln + ny * ln, px + ux * 2 * ln, py + uy * 2 * ln, px + ux * ln - nx * ln, py + uy * ln - ny * ln], True, True])
         elif t == 'rect':
             ops.append(['r', fl(e, 'x'), fl(e, 'y'), fl(e, 'width'), fl(e, 'height')] + ([f] if f else []))
         elif t == 'circle':
