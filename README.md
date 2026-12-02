@@ -17,6 +17,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
 - **Papiervorlagen:** Blanko, Liniert, Kariert, Punktiert, Cornell, Notenpapier, **Liniert/Kariert mit Rand**
   (Schulheft), **Millimeterpapier**, **Isometrisch**, **Aufgabenliste**, **Wochenplaner**; Papier Weiß, Creme, Grau,
   Grün, Blau, Dunkel
+- **Schaltzeichen-Training** (⋯ im Buch und im Plan): 10 Fragen, Symbol erkennen, Rückmeldung mit Kennbuchstabe
+  und DIN-EN-60617-Nummer, Fehler zum Wiederholen, Bestwert
 - **Elektro-Rechner** (im Buch und im Plan unter ⋯): Ohmsches Gesetz & Leistung, Drehstrom/Motor (Ströme, P/Q/S,
   Motorschutz-Einstellung), Spannungsfall mit nötigem Querschnitt, Strombelastbarkeit nach DIN VDE 0298-4 mit
   Temperatur- und Häufungsfaktor (I_b ≤ I_n ≤ I_z), Widerstände Reihe/Parallel, Blindleistungskompensation,

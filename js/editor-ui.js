@@ -835,6 +835,7 @@ export class EditorUI {
       { label: 'Haftnotiz', icon: 'pages', run: () => this.ed.addSticky() },
       { label: 'Tabelle einfügen …', icon: 'grid', run: () => this.tableDialog() },
       { label: 'Elektro-Rechner …', icon: 'wand', run: async () => { const { openCalculator } = await import('./calc.js'); openCalculator({ onInsert: (t) => this.ed.insertTextBlock(t) }); } },
+      { label: 'Schaltzeichen-Training …', icon: 'star', run: async () => { const { openQuiz } = await import('./quiz.js'); openQuiz(); } },
       { label: this.recording ? 'Aufnahme stoppen' : 'Audioaufnahme starten', icon: 'clock', run: async () => { const A = await import('./audio.js'); if (A.isRecording()) await A.stopRecording(); else await A.startRecording(ed); this.recording = A.isRecording(); } },
       { label: `Aufnahmen${(ed.nb.audio || []).length ? ` (${ed.nb.audio.length})` : ''} …`, icon: 'list', run: async () => { const A = await import('./audio.js'); await A.audioDialog(ed); this.recording = A.isRecording(); } },
       { label: ed.infinite ? 'PDF auf die Leinwand legen' : 'PDF-Seiten einfügen', icon: 'pdf', run: () => this.importPdf() },
