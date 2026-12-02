@@ -2815,7 +2815,8 @@ export class SchematicEditor {
     menu(anchor, [
       { title: 'Exportieren' },
       { label: 'PDF – alle Blätter', icon: 'pdf', run: () => this.exportPdf() },
-      ...(this.kind === 'schematic' ? [{ label: 'PDF – alle Blätter + Legende', icon: 'pdf', run: () => this.exportPdf(true) }] : []),
+      ...(this.kind === 'schematic' ? [{ label: 'PDF – alle Blätter + Legende', icon: 'pdf', run: () => this.exportPdf(true) },
+        { label: 'PDF – Gesamtdoku (Blätter, Klemmenplan, Legende)', icon: 'pdf', run: () => this.exportPdf(true, true) }] : []),
       { label: 'SVG – dieses Blatt (Vektor)', icon: 'image', run: () => this.exportSvg() },
       { label: 'PNG – dieses Blatt', icon: 'image', run: () => this.exportPng() },
       { sep: true },
@@ -2829,7 +2830,7 @@ export class SchematicEditor {
     ]);
   }
 
-  async exportPdf(withLegend = false) {
+  async exportPdf(withLegend = false, withTerminals = false) {
     await this.save();
     const prog = progress('PDF wird erstellt');
     try {
@@ -2843,6 +2844,7 @@ export class SchematicEditor {
         const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
         imgs.push({ bytes: new Uint8Array(await blob.arrayBuffer()), pxW: c.width, pxH: c.height, ptW: S.w * 2.8346, ptH: S.h * 2.8346 });
       }
+      if (withTerminals) for (const svg of this.terminalPlanSvgs()) imgs.push(await svgPage(svg));
       const leg = withLegend && this.legendSvg();
       if (leg) {
         // Legende (A4 hoch) als letzte Seite

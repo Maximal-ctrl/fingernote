@@ -109,7 +109,7 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
 - **Erwärmung im Schaltschrank** (Aufbauplan → Mehr → „Erwärmung berechnen“): Verlustleistung je Gerät (Richtwerte,
   änderbar), wirksame Oberfläche nach IEC/TR 60890 je Aufstellung, ΔT, Innentemperatur und nötige Kühlleistung
 - **Klemmenplan als PDF** (Export → Klemmenplan): je Klemmleiste eine Tabelle mit Zielen innen/außen (BMK:Anschluss),
-  Potential und Blatt – mehrseitig, A4 hoch
+  Potential und Blatt – mehrseitig, A4 hoch; „PDF – Gesamtdoku“ fasst Blätter, Klemmenplan und Legende zusammen
 - **Planprüfung** meldet zusätzlich: Motor ohne Überlastschutz im Hauptstromkreis, Wendeschaltung ohne gegenseitige
   Verriegelung (Öffner im Strompfad der jeweils anderen Spule), Überlastrelais ohne 95-96, Spule ohne Kontakte
 - **Simulation im Stromlaufplan**: Taster/Schalter antippen, Spulen ziehen an, Selbsthaltung/Verriegelung,
