@@ -452,6 +452,7 @@ export class Simulator {
     else if (PROTECT.has(t)) {
       if (this.tripped.has(part.id)) { this.tripped.delete(part.id); this.events.push(`${part.ref || 'Schutzorgan'} wieder eingeschaltet`); }
       else if (t === 'overload') { this.tripped.add(part.id); this.events.push(`${part.ref || 'Überlastrelais'} ausgelöst (Test)`); }
+      else if (t === 'rcd') { this.tripped.add(part.id); this.events.push(`${part.ref || 'FI'}: Prüftaste „T“ gedrückt – FI hat ausgelöst (erneut antippen = einschalten)`); }
       else this.user.set(part.id, !this.user.get(part.id));
     } else if (TOGGLE.has(t)) this.user.set(part.id, !this.user.get(part.id));
     this.step(0);
