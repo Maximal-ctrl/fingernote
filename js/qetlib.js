@@ -81,7 +81,7 @@ export function svgPreview(def, size = 58) {
         for (let i = 0; i < o[1].length; i += 2) { ext(o[1][i], o[1][i + 1]); p.push(`${o[1][i]},${o[1][i + 1]}`); }
         parts.push(o[2] ? `<polygon points="${p.join(' ')}" fill="${fillOf(o[3])}"/>` : `<polyline points="${p.join(' ')}"/>`); break;
       }
-      case 't': ext(o[1], o[2]); parts.push(`<text x="${o[1]}" y="${o[2]}" font-size="${o[4] || 3}" dominant-baseline="middle" text-anchor="${o[5] === 'left' ? 'start' : o[5] === 'right' ? 'end' : 'middle'}" fill="currentColor" stroke="none">${escapeHtml(o[3])}</text>`); break;
+      case 't': ext(o[1], o[2]); parts.push(`<text x="${o[1]}" y="${o[2]}" font-size="${o[4] || 3}" dominant-baseline="middle" text-anchor="${o[5] === 'left' ? 'start' : o[5] === 'right' ? 'end' : 'middle'}"${o[7] ? ` transform="rotate(-90 ${o[1]} ${o[2]})"` : ''} fill="currentColor" stroke="none">${escapeHtml(o[3])}</text>`); break;
       default: break;
     }
   }

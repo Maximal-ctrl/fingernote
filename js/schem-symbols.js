@@ -560,7 +560,7 @@ export function drawSymbol(pen, part, color) {
         pen.poly(pts, !!op[2], F(op[3]), color);
         break;
       }
-      case 't': pen.text(...T(op[1], op[2]), op[3], (op[4] || 3) * k, op[5] || 'center', op[6] || color, 'middle'); break;
+      case 't': pen.text(...T(op[1], op[2]), op[3], (op[4] || 3) * k, op[5] || 'center', op[6] || color, 'middle', false, !!op[7]); break;
       default: break;
     }
   }

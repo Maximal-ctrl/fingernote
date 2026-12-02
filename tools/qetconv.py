@@ -151,7 +151,15 @@ def convert(fp, rel):
                 continue
             m = re.match(r'[^,]*,([\d.]+)', e.get('font') or '')
             size = float(m.group(1)) if m else fl(e, 'size', 6)
-            ops.append(['t', fl(e, 'x'), fl(e, 'y') - size * 0.35, txt[:40], size, 'left'])
+            rot = round(fl(e, 'rotation', 0)) % 360
+            if rot in (90, 270):
+                # senkrechter Text: wird von unten nach oben gelesen dargestellt (DIN)
+                L = len(txt[:40]) * size * 0.55
+                x = fl(e, 'x') + (size * 0.35 if rot == 90 else -size * 0.35)
+                y = fl(e, 'y') + (L if rot == 90 else 0)
+                ops.append(['t', x, y, txt[:40], size, 'left', None, 1])
+            else:
+                ops.append(['t', fl(e, 'x'), fl(e, 'y') - size * 0.35, txt[:40], size, 'left'])
         elif t == 'dynamic_text' and e.get('text_from') == 'UserText':
             # feste Beschriftungen (Anschluss-/Kontaktnummern) aus Benutzertextfeldern; Position = linke obere Ecke
             te = e.find('text')
@@ -185,7 +193,7 @@ def convert(fp, rel):
             pts = [X(v) if i % 2 == 0 else Y(v) for i, v in enumerate(o[1])]
             out.append(['p', pts, o[2]] + o[3:])
         elif k == 't':
-            out.append(['t', X(o[1]), Y(o[2]), o[3], r(max(1.2, o[4] * S * 1.05)), 'left'])
+            out.append(['t', X(o[1]), Y(o[2]), o[3], r(max(1.2, o[4] * S * 1.05)), 'left'] + ([None, 1] if len(o) > 7 and o[7] else []))
     pp = []
     used = set()
     for i, (x, y, n) in enumerate(pins):
