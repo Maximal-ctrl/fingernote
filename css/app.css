@@ -314,6 +314,9 @@ input, textarea { font: inherit; color: inherit; -webkit-user-select: text; user
 .lib-scrim { display: none; }
 .lib-titles { min-width: 0; }
 .lib-crumb { font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumb-b { color: var(--text-2); font-size: 13px; padding: 2px 3px; margin: 0 -1px; border-radius: 6px; }
+.crumb-b:hover { color: var(--accent); background: var(--accent-soft); }
+.crumb-sep { margin: 0 3px; opacity: .6; }
 .lib-h1 { margin: 0; font: 760 32px/1.15 var(--font-d); letter-spacing: -0.025em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lib-actions { display: flex; align-items: center; gap: 6px; }
 .search { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 14px; border-radius: 13px; background: var(--surface); box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line); width: 270px; color: var(--text-2); }

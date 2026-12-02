@@ -180,7 +180,15 @@ export class Library {
     this.crumb.hidden = !inFolder;
     const titles = { world: 'Meine Welt', all: 'Bibliothek', fav: 'Favoriten', recent: 'Zuletzt bearbeitet', trash: 'Papierkorb' };
     this.h1.textContent = this.query ? 'Suche' : inFolder ? f.name : titles[this.tab];
-    if (inFolder) this.crumb.textContent = this.path(f).join(' › ');
+    if (inFolder) {
+      // Klickbarer Pfad: Bibliothek › Ordner › Unterordner
+      const chain = [];
+      for (let c = f; c; c = c.parent && this.get(c.parent)) chain.unshift(c);
+      chain.pop();
+      const parts = [el('button', { class: 'crumb-b', onclick: () => this.setTab('all', null) }, 'Bibliothek')];
+      for (const c of chain) parts.push(el('span', { class: 'crumb-sep' }, '›'), el('button', { class: 'crumb-b', onclick: () => this.setTab('all', c.id) }, c.name));
+      this.crumb.replaceChildren(...parts);
+    }
     const c = this.content;
     c.innerHTML = '';
     this.root.classList.toggle('world-mode', this.tab === 'world' && !this.query);
