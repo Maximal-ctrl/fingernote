@@ -318,7 +318,7 @@ export function analyze(sheets) {
       const quiet = sym.kind === 'deco' || String(sym.cat).startsWith('Installation');
       if (sym.kind !== 'net' && sym.kind !== 'gnd' && !quiet) {
         if (!ref) issues.push({ s, part, text: `${sym.name} ohne Betriebsmittelkennzeichen (BMK)` });
-        else if (!['no', 'nc', 'co'].includes(sym.kind)) {
+        else if (!['no', 'nc', 'co'].includes(sym.kind) && !['fuse', 'overload'].includes(part.type)) { // mehrpolig gezeichnet: gleiches BMK erlaubt
           const k = ref.toLowerCase();
           if (refCount.has(k)) issues.push({ s, part, text: `BMK ${ref} ist doppelt vergeben` });
           refCount.set(k, true);
@@ -650,8 +650,8 @@ export function renderSheet(pen, sheets, idx, A, meta = {}, opt = {}) {
     }
     const vert = isVertical(part);
     const lines = [];
-    if (part.ref) lines.push([part.ref, true]);
-    if (part.val) lines.push([part.val, false]);
+    if (part.ref && !part.noLabel) lines.push([part.ref, true]);
+    if (part.val && !part.noLabel) lines.push([part.val, false]);
     const xr = A.xref.get(part.id);
     if (xr) lines.push([`/${xr}`, false]);
     if (vert) {
@@ -2666,13 +2666,14 @@ export class SchematicEditor {
       el('div', { class: 'pin-row' }, pinInputs.map((x, i) => el('label', { class: 'pin-cell' }, el('small', null, `Anschluss ${i + 1}`), x))),
       el('div', { class: 'field-hint' }, 'Leer lassen = automatisch (z. B. 13-14 nach Reihenfolge). Eigene Nummern haben Vorrang.')) : null;
     const showRef = String(sym.cat).startsWith('Installation') ? el('label', { class: 'row-toggle' }, el('span', null, 'BMK im Plan anzeigen'), toggle(!!part.showRef, (v) => { part._showRef = v; })) : null;
+    const hideLab = !String(sym.cat).startsWith('Installation') && sym.kind !== 'cab' ? el('label', { class: 'row-toggle' }, el('span', null, 'BMK/Wert ausblenden (z. B. 2. und 3. Pol einer Sicherungsgruppe)'), toggle(!!part.noLabel, (v) => { part._noLabel = v; })) : null;
     const MOUNTS = [['plate', 'Montageplatte'], ['door', 'Tür (außen)'], ['right', 'Seitenwand rechts'], ['left', 'Seitenwand links'], ['top', 'Dach'], ['bottom', 'Boden']];
     const mountSel = sym.kind === 'cab' ? el('select', { class: 'inp' }, MOUNTS.map(([v, l]) => el('option', { value: v, selected: (part.mount || sym.mount || 'plate') === v ? true : null }, l))) : null;
     const r = await dialog({
       title: sym.name, wide: true,
       body: el('div', null, NORM[part.type] ? el('p', { class: 'field-hint' }, `Schaltzeichen nach DIN EN 60617, Nr. ${NORM[part.type]}`) : null, el('div', { class: 'form-grid' },
         fld('Betriebsmittelkennzeichen (BMK)', ref, ['no', 'nc', 'co'].includes(sym.kind) ? 'Gleiches BMK wie die Spule → Kontaktspiegel und Querverweis entstehen automatisch.' : ''),
-        fld('Wert / Typ', val), fld('Bemerkung / Artikel', note), mountSel ? fld('Einbauort (3D)', mountSel, 'Wo das Gerät im 3D-Schrank sitzt – z. B. CEE-Steckdose an der Seitenwand, Taster in der Tür.') : null), pinBox, showRef),
+        fld('Wert / Typ', val), fld('Bemerkung / Artikel', note), mountSel ? fld('Einbauort (3D)', mountSel, 'Wo das Gerät im 3D-Schrank sitzt – z. B. CEE-Steckdose an der Seitenwand, Taster in der Tür.') : null), pinBox, showRef, hideLab),
       buttons: [{ label: 'Abbrechen', value: null }, ...(sym.kind === 'plc' ? [{ label: 'Programm (FUP) …', value: 'prog' }] : []), ...(sym.kind !== 'cab' && sym.ops ? [{ label: 'Symbol zeichnen …', value: 'sym' }] : []), { label: 'Übernehmen', value: true, primary: true }],
       onOpen: () => setTimeout(() => ref.select(), 60),
     });
@@ -2687,6 +2688,7 @@ export class SchematicEditor {
     const pl = pinInputs.map((x) => x.value.trim());
     if (pl.some(Boolean)) part.pl = pl; else delete part.pl;
     if (part._showRef !== undefined) { part.showRef = part._showRef; delete part._showRef; }
+    if (part._noLabel !== undefined) { if (part._noLabel) part.noLabel = true; else delete part.noLabel; delete part._noLabel; }
     if (sym.kind === 'coil') this.lastCoil = rv;
     this.commit(before);
   }

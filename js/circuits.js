@@ -70,6 +70,30 @@ export const CIRCUITS = [
     },
   },
   {
+    id: 'motorschutzrelais', name: 'Selbsthaltung mit Motorschutzrelais (95-96)', cat: 'Schützschaltungen',
+    desc: 'Klassischer Aufbau: Sicherungen -F1, Schütz -Q1, thermisches Überlastrelais -F2 im Hauptstromkreis. Der Öffner 95-96 von -F2 liegt im Steuerstromkreis – Motor antippen (blockieren): nach 4 s löst -F2 aus und -Q1 fällt ab.',
+    build() {
+      const b = builder();
+      b.T(15, 15, 'Hauptstromkreis');
+      const F = [-1, 0, 1].map((i) => b.P('fuse', '-F1', 30 + i * 6, 40, '16 A gG'));
+      F.slice(1).forEach((f) => { f.noLabel = true; });
+      F.forEach((f, i) => b.at(f, '1', ['L1', 'L2', 'L3'][i]));
+      const K = b.P('main3', '-Q1', 30, 75);
+      [-1, 0, 1].forEach((i) => b.W(30 + i * 6, 50, 30 + i * 6, 57, 30 + i * 5, 57, 30 + i * 5, 65));
+      const O = [-1, 0, 1].map((i) => b.P('overload', '-F2', 30 + i * 6, 105, '7–10 A'));
+      O.slice(1).forEach((o) => { o.noLabel = true; });
+      [-1, 0, 1].forEach((i) => b.W(30 + i * 5, 85, 30 + i * 5, 90, 30 + i * 6, 90, 30 + i * 6, 95));
+      const M = b.P('motor3', '-M1', 30, 140);
+      [-1, 0, 1].forEach((i) => b.W(30 + i * 6, 115, 30 + i * 6, 122, 30 + i * 5, 122, 30 + i * 5, 130));
+      void K; void O; void M;
+      b.T(110, 15, 'Steuerstromkreis 24 V DC');
+      b.path(120, 25, '+24V', [['fuse', '-F3', '2 A'], ['nc', '-F2'], ['pb_nc', '-S1', 'AUS'], { a: ['pb_no', '-S2', 'EIN'], par: ['no', '-Q1'] }, ['coil', '-Q1', '24 V DC']], '0V', 25);
+      b.path(185, 25, '+24V', [['no', '-F2'], ['lamp', '-P1', 'rot']], '0V');
+      b.T(175, 90, '-P1: Störung Überlast (97-98)', 2.4);
+      return b;
+    },
+  },
+  {
     id: 'tipp', name: 'Tipp- und Dauerbetrieb', cat: 'Schützschaltungen',
     desc: 'Mit -S3 tippen (läuft nur, solange gedrückt), mit -S2 Dauerbetrieb, -S1 AUS. Typische Einrichterschaltung.',
     build() {
