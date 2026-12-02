@@ -100,9 +100,15 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   Leistungs-/Motorschutzschalter mit × sowie thermischem und magnetischem Auslöser und Handantrieb, FI mit
   Summenstromwandler, Not-Halt mit Zwangsöffnung und Verrastung, Überspannungsableiter, Summer, Gong, Lüfter,
   Leuchtstoffleuchte, Stromstoßschalter, Positionsschalter (Dreieck am Schaltstück), Betätigung durch Drehen,
-  Sanftanlasser (Anlasser mit Thyristoren), Bremse (Trapez); Normnummer im Eigenschaften-Fenster. Kontaktnummern nach DIN EN 50005
+  Sanftanlasser (Anlasser mit Thyristoren), Bremse (Trapez), Klingel/Gong/Summer mit Anschlüssen am Sockel,
+  Brückengleichrichter mit vier Dioden, Optokoppler mit Emitterpfeil; Installation: Türöffner, Lüfter,
+  Wechselsprechstelle, Abzweigdose, Fernmeldedosen (TP/TV/LAN, 11-13-09); Normnummer im Eigenschaften-Fenster. Kontaktnummern nach DIN EN 50005
   (Hilfskontakte 13-14/21-22, Zeitrelais 5-6/7-8, Überlastrelais 95-96/97-98, Hauptkontakte 1-2/3-4/5-6)
   – **Schaltzeichen-Legende** (Export → Legende): alle verwendeten Zeichen mit Benennung, Kennbuchstabe, Normnummer
+- **Klemmenplan als PDF** (Export → Klemmenplan): je Klemmleiste eine Tabelle mit Zielen innen/außen (BMK:Anschluss),
+  Potential und Blatt – mehrseitig, A4 hoch
+- **Planprüfung** meldet zusätzlich: Motor ohne Überlastschutz im Hauptstromkreis, Wendeschaltung ohne gegenseitige
+  Verriegelung (Öffner im Strompfad der jeweils anderen Spule), Überlastrelais ohne 95-96, Spule ohne Kontakte
 - **Simulation im Stromlaufplan**: Taster/Schalter antippen, Spulen ziehen an, Selbsthaltung/Verriegelung,
   Zeitrelais, Stromstoß- und Treppenlichtschalter, Leuchten leuchten, Motoren drehen, Strompfade farbig,
   Kurzschluss löst die Sicherung aus; **Stromfluss-Animation** zeigt, über welche Leitungen und Kontakte die
@@ -114,7 +120,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   Kreuzschaltung, LOGO! mit fertigem FUP-Programm – fertig verdrahtet, sofort simulierbar, BMK werden automatisch
   fortlaufend nummeriert; neue Symbole **Wechselschalter** und **Kreuzschalter** für den Stromlaufplan
 - **Fehlersuche-Übung in der Simulation:** „Fehlersuche → Zufälligen Fehler einbauen“ versteckt einen Fehler
-  (Kontakt abgebrannt/verschweißt, Spule unterbrochen, Klemme lose, Sicherung durch, Verbraucher defekt);
+  (Kontakt abgebrannt/verschweißt, Spule unterbrochen, Klemme lose, Sicherung durch, Verbraucher defekt,
+  **Körperschluss** – beim Einschalten löst der FI bzw. das Überstrom-Schutzorgan davor aus);
   mit **Messen** (rote/schwarze Prüfspitze) die Spannung zwischen zwei Punkten prüfen (0/24/230/400 V) und dann
   das defekte Bauteil melden – mit Versuchszähler und Auflösung
 - **SPS-Programm im Stromlaufplan**: LOGO!/S7 antippen → „Programm (FUP)“ – Eingänge/Ausgänge der Steuerung
