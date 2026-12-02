@@ -70,14 +70,14 @@ export const SYMBOLS = {
   co: { name: 'Wechsler', cat: 'Kontakte & Schalter', prefix: 'K', val: '', kind: 'co', pins: [[0, 10, 'C'], [5, -10, 'Ö'], [-5, -10, 'S']],
     ops: [['l', 0, 10, 0, 5], ['l', 5, -10, 5, -5], ['l', 5, -5, 2, -5], ['l', -5, -10, -5, -5], ['l', 0, 5, 3, -6.5]] },
   switch_co: { name: 'Wechselschalter (rastend)', cat: 'Kontakte & Schalter', prefix: 'S', val: '', kind: 'co', own: true, pins: [[0, 10, 'C'], [5, -10, 'Ö'], [-5, -10, 'S']],
-    ops: [['l', 0, 10, 0, 5], ['l', 5, -10, 5, -5], ['l', 5, -5, 2, -5], ['l', -5, -10, -5, -5], ['l', 0, 5, 3, -6.5], ['d', 1.5, -0.7, -9, -0.7], ['l', -9, -3.2, -9, 1.8], ['l', -9, -3.2, -7.5, -4.7], ['l', -9, 1.8, -10.5, 3.3]] },
+    ops: [['l', 0, 10, 0, 5], ['l', 5, -10, 5, -5], ['l', 5, -5, 2, -5], ['l', -5, -10, -5, -5], ['l', 0, 5, 3, -6.5], ['d', 1.5, -0.7, -8, -0.7], ['l', -8, -0.7, -9.5, -0.7], ['l', -9.5, -0.7, -9.5, 2.3], ['l', -9.5, 2.3, -11, 2.3]] },
   switch_cross: { name: 'Kreuzschalter (Stromlaufplan)', cat: 'Kontakte & Schalter', prefix: 'S', val: '', kind: 'cross', own: true, pins: [[-5, -10, '1'], [5, -10, '2'], [-5, 10, '3'], [5, 10, '4']],
     ops: [['l', -5, -10, -5, -5], ['l', 5, -10, 5, -5], ['l', -5, 10, -5, 5], ['l', 5, 10, 5, 5], ['l', -5, 5, -7, -5], ['l', 5, 5, 3, -5], ['d', -5, -5, 5, 5], ['d', 5, -5, -5, 5], ['d', -6, 0, -11, 0], ['l', -11, -2.5, -11, 2.5]] },
   pb_no: { name: 'Taster (Schließer)', cat: 'Kontakte & Schalter', prefix: 'S', val: '', kind: 'no', own: true, pins: pinsV, ops: [...NO, ...pushL] },
   pb_nc: { name: 'Taster (Öffner)', cat: 'Kontakte & Schalter', prefix: 'S', val: '', kind: 'nc', own: true, pins: pinsV,
     ops: [...NC, ['d', 2.4, -0.8, -9, -0.8], ['l', -9, -3.3, -9, 1.7], ['l', -9, -3.3, -10.5, -3.3], ['l', -9, 1.7, -10.5, 1.7]] },
-  switch: { name: 'Schalter (rastend)', cat: 'Kontakte & Schalter', prefix: 'S', val: '', kind: 'no', own: true, pins: pinsV,
-    ops: [...NO, ['d', -2.3, 0, -9, 0], ['l', -9, -2.5, -9, 2.5], ['l', -9, -2.5, -7.5, -4], ['l', -9, 2.5, -10.5, 4]] },
+  switch: { name: 'Schalter (Drehen, rastend)', cat: 'Kontakte & Schalter', prefix: 'S', val: '', kind: 'no', own: true, pins: pinsV,
+    ops: [...NO, ['d', -2.3, 0, -8, 0], ['l', -8, 0, -9.5, 0], ['l', -9.5, 0, -9.5, 3], ['l', -9.5, 3, -11, 3]] },
   breaker: { name: 'Leitungsschutzschalter', cat: 'Kontakte & Schalter', prefix: 'F', val: 'B16', kind: 'no', own: true, pins: pinsV,
     // Leistungsschalter-Funktion (×) am Festkontakt, thermischer (Bimetall) und magnetischer (I>) Auslöser über Wirklinie
     ops: [...NO, ['l', -1.4, -6.4, 1.4, -3.6], ['l', -1.4, -3.6, 1.4, -6.4], ['d', -2.4, 0, -7.5, 0], ['d', -7.5, -3.5, -7.5, 3.5],
@@ -136,7 +136,7 @@ Object.assign(SYMBOLS, {
   mpcb: { name: 'Motorschutzschalter 3-polig', cat: 'Relais & Schutz', prefix: 'Q', val: '', pins: [[-5, -10, '1'], [-5, 10, '2'], [0, -10, '3'], [0, 10, '4'], [5, -10, '5'], [5, 10, '6']],
     ops: [-5, 0, 5].flatMap((x) => [['l', x, -10, x, -5], ['l', x, 10, x, 5], ['l', x, 5, x - 3.5, -5.5], ['l', x - 1.2, -6.2, x + 1.2, -3.8], ['l', x - 1.2, -3.8, x + 1.2, -6.2]]).concat([
       ['d', -13, 0, 3.2, 0], // Wirklinie
-      ['l', -13, -2.5, -13, 2.5], ['l', -13, -2.5, -11.5, -4], ['l', -13, 2.5, -14.5, 4], // Handantrieb, rastend
+      ['l', -13, 0, -14.5, 0], ['l', -14.5, 0, -14.5, 3], ['l', -14.5, 3, -16, 3], // Drehantrieb (EN 60617-02-13-04)
       ['d', 3.2, 0, 8.5, 0], ['d', 8.5, -4, 8.5, 4], ['d', 8.5, -4, 10, -4], ['d', 8.5, 4, 10, 4],
       ['r', 10, -7, 6, 6], ['p', [11, -2.5, 13, -2.5, 13, -5.5, 15, -5.5]], // thermischer Auslöser (Bimetall)
       ['r', 10, 1, 6, 6], ['t', 13, 4, 'I>', 2.1]]) }, // magnetischer Auslöser
