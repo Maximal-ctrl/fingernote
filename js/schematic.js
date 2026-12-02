@@ -329,6 +329,21 @@ export function analyze(sheets) {
       }
     }
   });
+  // Fachliche Hinweise
+  const allParts = sheets.flatMap((sh, s) => sh.parts.map((part) => ({ s, part, sym: getSym(part.type) }))).filter((x) => x.sym);
+  const refsOf = (pred) => new Set(allParts.filter(pred).map((x) => (x.part.ref || '').trim()).filter(Boolean));
+  const contactRefs = refsOf((x) => ['no', 'nc', 'co'].includes(x.sym.kind));
+  for (const [ref, c] of coils) if (!contactRefs.has(ref)) issues.push({ s: c.s, part: c.part, text: `Hinweis: Spule ${ref} hat im Plan keine Kontakte` });
+  for (const x of allParts.filter((q) => q.part.type === 'overload' && q.part.ref)) {
+    const r = x.part.ref.trim();
+    if (!allParts.some((q) => (q.part.ref || '').trim() === r && q.sym.kind === 'nc')) issues.push({ s: x.s, part: x.part, text: `Überlastrelais ${r}: Öffner 95-96 fehlt im Steuerstromkreis – das Schütz fällt bei Überlast nicht ab` });
+  }
+  // Kennbuchstaben nach DIN EN 81346-2 (übliche Zuordnung)
+  const LETTER = { motor: 'M', motor3: 'M', motor6: 'M', motor_brake: 'M', lamp: 'PE', led: 'PE', fuse: 'F', breaker: 'FQ', mpcb: 'QF', rcd: 'F', overload: 'F', pb_no: 'S', pb_nc: 'S', estop: 'S', switch: 'SQ', terminal: 'X', coil: 'KQ', coil_on: 'K', coil_off: 'K', transformer: 'T', heater: 'E' };
+  for (const x of allParts) {
+    const want = LETTER[x.part.type]; const m = (x.part.ref || '').trim().match(/^-?([A-Z]+)\d/);
+    if (want && m && !want.includes(m[1][0])) issues.push({ s: x.s, part: x.part, text: `Hinweis: ${x.part.ref} (${x.sym.name}) – üblicher Kennbuchstabe nach DIN EN 81346-2: ${want.split('').map((l) => '-' + l).join(' oder ')}` });
+  }
   for (const pi of pinInfo) {
     if (!pi.connected && !['net', 'gnd', 'plc'].includes(getSym(pi.part.type).kind) && !String(getSym(pi.part.type).cat).startsWith('Installation')) issues.push({ s: pi.s, part: pi.part, text: `${pi.part.ref || getSym(pi.part.type).name}: Anschluss ${pinLabels.get(pi.part.id)?.[pi.pin.i] || pi.pin.name || pi.pin.i + 1} ist nicht verbunden` });
   }

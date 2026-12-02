@@ -37,7 +37,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   Sicherungen, Motoren, Leuchten, Halbleiter, Quellen …), Blätter A4/A3 mit Spalten und Schriftfeld,
   Verdrahtung im 5-mm-Raster (antippen oder mit dem Stift ziehen), Leitungen bleiben beim Verschieben verbunden,
   Verbindungspunkte nur an T-Abzweigen, **automatische BMK** (-K1, -S2 …), **Kontaktspiegel** und **Querverweise**
-  (/Blatt.Spalte), Potentiale (L1, N, PE, +24V – auch über Blätter), **Planprüfung**,
+  (/Blatt.Spalte), Potentiale (L1, N, PE, +24V – auch über Blätter), **Planprüfung** (u. a. Überlastrelais ohne
+  Öffner 95-96, Spule ohne Kontakte, Kennbuchstaben nach DIN EN 81346-2),
   Export als PDF, SVG, PNG, **Stückliste**, **Netzliste** und **Klemmenplan** (CSV); **Verbindungsnummern** an den
   Leitungen einblendbar (Mehr → Verbindungsnummern anzeigen); **BMK neu nummerieren** in Strompfad-Reihenfolge
   (Kontakte folgen ihrer Spule, Rückgängig über alle Blätter).
