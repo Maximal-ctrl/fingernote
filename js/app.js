@@ -1,4 +1,4 @@
-// Einstieg: Anmeldung, Bibliothek und Editor verbinden, Offline-Betrieb, OneDrive.
+// Einstieg: Anmeldung, Bibliothek und Editor verbinden, Offline-Betrieb, Google-Konto.
 import { applyTheme, getSettings, saveSettings } from './util.js';
 import * as store from './store.js';
 import { Library } from './library.js';
@@ -6,7 +6,8 @@ import { Editor } from './editor.js';
 import { SchematicEditor } from './schematic.js';
 import { toast } from './ui.js';
 import * as accounts from './accounts.js';
-import * as od from './onedrive.js';
+import * as ms from './msnotes.js';
+import * as gd from './gdrive.js';
 import { silently } from './db.js';
 
 // Immer über die sichere Adresse (https) laden – außer beim lokalen Testen
@@ -27,29 +28,43 @@ class App {
     this.edEl = document.getElementById('editor');
     document.body.classList.remove('loading');
 
-    // Rückkehr von der Microsoft-Anmeldung?
-    const oauth = await od.handleRedirect();
+    // Rückkehr von der Microsoft-Anmeldung (OneNote-Import) bzw. von Google?
+    const oauth = await ms.handleRedirect();
+    const gAuth = await gd.handleRedirect();
 
-    // Anmelden (innerhalb einer Sitzung, z. B. nach der OneDrive-Anmeldung, nicht erneut)
-    let acc = accounts.resumeSession();
-    let restored = null, notice = '';
-    if (oauth && oauth.account === '__restore__') {
-      // Konto von einem anderen Gerät über OneDrive holen
-      if (oauth.error) notice = 'OneDrive: ' + oauth.error;
+    // Anmelden: innerhalb einer Sitzung nicht erneut; mit Google angemeldet → angemeldet bleiben
+    let acc = accounts.resumeSession() || gd.stayAccount();
+    let restored = null, notice = '', googleNew = null, justLinked = false;
+    if (gAuth && gAuth.purpose === 'login') {
+      if (gAuth.error) notice = gAuth.error;
       else {
-        try { restored = await od.restoreAccount(); acc = restored.account; }
-        catch (e) { notice = e.message; }
+        acc = gd.accountForGoogle(gAuth.google.sub);
+        if (!acc) {
+          // Konto liegt nicht auf diesem Gerät → Sicherung in Google Drive suchen
+          try { restored = await gd.restoreForGoogle(gAuth.google); } catch (e) { notice = e.message; }
+          if (restored) acc = restored.account;
+          else googleNew = gAuth.google;
+        }
+        if (acc) gd.setStay(acc);
       }
-    } else if (oauth && oauth.account) acc = accounts.listAccounts().find((a) => a.id === oauth.account) || acc;
+    } else if (gAuth && gAuth.account) acc = accounts.listAccounts().find((a) => a.id === gAuth.account) || acc;
+    if (oauth && oauth.account) acc = accounts.listAccounts().find((a) => a.id === oauth.account) || acc;
     while (!acc) {
-      const r = await accounts.showLogin({ canRestore: !!od.clientId(), notice });
+      const r = await accounts.showLogin({ notice, google: gd.available(), googleNew });
       notice = '';
-      if (r.account) acc = r.account;
-      else if (r.restoreFile) {
-        try { restored = await accounts.restoreFromFile(r.restoreFile, r.name, r.password); acc = restored.account; }
+      const gNew = googleNew;
+      googleNew = null;
+      if (r.googleLogin) {
+        try { gd.connect('login'); return; } // Weiterleitung zu Google
         catch (e) { notice = e.message; }
-      } else if (r.restore) {
-        try { await od.connect(r.restore); return; } // Weiterleitung zu Microsoft
+      } else if (r.account) {
+        acc = r.account;
+        if (r.google || gNew) {
+          try { acc = gd.linkAccount(acc, r.google || gNew); gd.setStay(acc); justLinked = true; }
+          catch (e) { notice = e.message; }
+        }
+      } else if (r.restoreFile) {
+        try { restored = await accounts.restoreFromFile(r.restoreFile, r.name, r.password); acc = restored.account; }
         catch (e) { notice = e.message; }
       }
     }
@@ -57,11 +72,13 @@ class App {
     applyTheme();
     if (restored) {
       try {
-        await silently(() => store.importData(new File([restored.blob], 'onedrive.json')));
+        await silently(() => store.importData(new File([restored.blob], 'sicherung.json')));
         saveSettings({ welcomed: true });
         toast(`Willkommen zurück, ${acc.name} – deine Bücher wurden übernommen.`, { ms: 5000 });
       } catch (e) { toast('Konto angelegt, aber die Bücher konnten nicht geladen werden: ' + e.message, { ms: 7000 }); }
     }
+    // Ist eine Drive-Sicherung fällig, aber der Zugriff abgelaufen → still bei Google erneuern
+    if (!gAuth && !oauth && gd.maybeSilentRefresh()) return;
 
     try {
       await store.purgeOldTrash();
@@ -83,7 +100,7 @@ class App {
     this.libEl.hidden = false;
     window.fingernoteStarted = true;
     await this.library.refresh();
-    od.startAutoSync();
+    gd.startAutoSync();
 
     if (oauth && oauth.purpose === 'notes') {
       const parent = sessionStorage.getItem('fingernote.notesParent') || null;
@@ -92,10 +109,33 @@ class App {
       else toast('OneNote: ' + oauth.error, { ms: 6000 });
       return;
     }
-    if (oauth && !restored && oauth.account !== '__restore__') {
-      if (oauth.ok) { toast('OneDrive verbunden – wird gesichert …'); od.upload().then(() => toast('In OneDrive gesichert')).catch((e) => toast(e.message)); }
-      else toast('OneDrive: ' + oauth.error, { ms: 6000 });
-      return;
+    if (gAuth && gAuth.purpose !== 'login') {
+      if (gAuth.error) {
+        if (gAuth.silentFail) gd.markNeedLogin(true);
+        else toast(gAuth.error, { ms: 6000 });
+      } else if (gAuth.purpose === 'link') {
+        try {
+          gd.linkAccount(accounts.currentAccount(), gAuth.google);
+          gd.setStay(accounts.currentAccount());
+          justLinked = true;
+        } catch (e) { toast(e.message, { ms: 6000 }); }
+      } else if (gAuth.purpose === 'refresh') {
+        const g = gd.linked();
+        if (!g || g.sub !== gAuth.google.sub) toast('Das war ein anderes Google-Konto als das verknüpfte.', { ms: 6000 });
+        else {
+          gd.markNeedLogin(false);
+          if (gAuth.then === 'restore') this.library.driveRestore();
+          else if (gAuth.then === 'dialog') this.library.googleDialog();
+          else gd.upload().then(() => toast('In Google Drive gesichert')).catch((e) => toast(e.message));
+        }
+      }
+      this.library.render();
+    }
+    if (justLinked) {
+      toast('Google-Konto verknüpft – du bleibst auf diesem Gerät angemeldet. Sicherung läuft …', { ms: 4500 });
+      gd.upload().then(() => { toast('In Google Drive gesichert'); this.library.render(); }).catch((e) => toast(e.message, { ms: 6000 }));
+    } else if (gAuth && gAuth.purpose === 'login' && !gAuth.error && gd.status().pending && gd.tokenValid()) {
+      gd.upload().catch(() => {});
     }
 
     // Zuletzt geöffnetes Buch wieder öffnen (iPadOS beendet Web-Apps im Hintergrund gern)

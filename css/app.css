@@ -170,6 +170,25 @@ input, textarea { font: inherit; color: inherit; -webkit-user-select: text; user
 .acc-color.on { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--c); transform: scale(1.05); }
 .pin-dlg { display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(360px, 100%); }
 .pin-dlg .dlg-btns { align-self: stretch; justify-content: center; }
+/* Google-Konto */
+.g-wrap { align-self: stretch; display: flex; flex-direction: column; gap: 12px; }
+.login-or { display: flex; align-items: center; gap: 12px; color: var(--text-2); font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+.login-or::before, .login-or::after { content: ""; flex: 1; height: 1px; background: var(--line-strong); }
+.g-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: var(--surface) !important; color: var(--text) !important; box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line-strong) !important; font-weight: 620; }
+.g-btn svg { flex: none; }
+.g-btn:active { transform: scale(.98); }
+.g-linked { align-self: stretch; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); text-align: left; }
+.g-linked > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.g-linked small { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-linked span:first-child { display: flex; }
+.g-linked.big { margin-bottom: 8px; padding: 14px 16px; }
+.g-linked.big svg { width: 28px; height: 28px; }
+.g-ok { font-size: 12px; font-weight: 700; color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+.g-hero { display: flex; gap: 16px; align-items: flex-start; padding: 6px 2px 14px; }
+.g-hero-ic { width: 52px; height: 52px; border-radius: 16px; background: var(--surface-2); display: flex; align-items: center; justify-content: center; flex: none; }
+.g-hero-ic svg { width: 28px; height: 28px; }
+.g-hero b { font-size: 16px; }
+.g-list { margin: 8px 0 10px; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; font-size: 14px; }
 
 /* ---------- Bibliothek ---------- */
 #library { position: fixed; inset: 0; display: grid; grid-template-columns: 252px 1fr; }

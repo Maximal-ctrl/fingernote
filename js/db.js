@@ -23,7 +23,7 @@ export function deleteDatabase(name) {
   });
 }
 
-/** Schreibzugriffe melden (für die automatische OneDrive-Sicherung). */
+/** Schreibzugriffe melden (für die automatische Google-Drive-Sicherung). */
 let changeT = 0;
 function notifyChange() {
   if (quiet) return;

@@ -1,5 +1,5 @@
 // Bibliothek: Meine Welt (Netzwerk), Bücher & Ordner, Suche, Favoriten, Zuletzt, Papierkorb,
-// Einstellungen mit Konto und OneDrive.
+// Einstellungen mit Konto und Google-Konto (Drive-Sicherung).
 import { el, relTime, debounce, getSettings, saveSettings, applyTheme, pickFile, dateStamp, safeFileName, fmtBytes, APP_VERSION } from './util.js';
 import { icon, logoSvg } from './icons.js';
 import { toast, dialog, menu, prompt, confirm, progress, segmented, toggle } from './ui.js';
@@ -10,7 +10,8 @@ import { offerFile, showHelp } from './editor-ui.js';
 import { renderPageToCanvas, ensureImages, pageRegion } from './ink.js';
 import { World } from './world.js';
 import * as accounts from './accounts.js';
-import * as od from './onedrive.js';
+import * as ms from './msnotes.js';
+import * as gd from './gdrive.js';
 import { importFiles, oneNoteTree, importOneNote } from './importers.js';
 
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -98,7 +99,7 @@ export class Library {
       if (b.dataset.a === 'sort') this.sortMenu(b);
       if (b.dataset.a === 'me') this.meMenu(b);
     });
-    this.syncPill.addEventListener('click', () => this.oneDriveDialog());
+    this.syncPill.addEventListener('click', () => this.syncPillTap());
   }
 
   setTab(tab, folder = null) {
@@ -562,19 +563,21 @@ export class Library {
 
   /** OneNote: alle Notizbücher mit Abschnitten und Seiten über das Microsoft-Konto holen. */
   async importOneNote(parent = null, afterLogin = false) {
-    if (!od.clientId()) {
-      await dialog({ title: 'OneNote-Import', body: el('div', null,
-        el('p', null, 'Für OneNote braucht FingerNote einmalig eine kostenlose Microsoft-App-ID – dieselbe wie für die OneDrive-Sicherung.'),
-        el('p', null, 'Trage sie unter Einstellungen → OneDrive ein (Anleitung in der README). Danach hier erneut „Aus OneNote importieren“ wählen.'),
+    if (!ms.clientId()) {
+      const idInp = el('input', { class: 'inp', type: 'text', placeholder: '00000000-0000-0000-0000-000000000000', autocomplete: 'off', spellcheck: 'false' });
+      const ok = await dialog({ title: 'OneNote-Import', body: el('div', null,
+        el('p', null, 'Für den direkten OneNote-Import braucht FingerNote einmalig eine kostenlose Microsoft-App-ID (Anleitung in der README). Trage sie hier ein:'),
+        idInp,
         el('p', { class: 'field-hint' }, 'Alternative ohne App-ID: In OneNote ein Notizbuch/Abschnitt als PDF exportieren und mit „GoodNotes, PDFs, Bilder, ZIP …“ importieren.')),
-      buttons: [{ label: 'OK', value: true, primary: true }] });
-      return;
+      buttons: [{ label: 'Abbrechen', value: false }, { label: 'Weiter', value: true, primary: true }] });
+      if (!ok || !idInp.value.trim()) return;
+      saveSettings({ odClientId: idInp.value.trim() });
     }
-    if (!od.notesConnected()) {
+    if (!ms.notesConnected()) {
       const go = await confirm('Mit OneNote verbinden', 'Du wirst zur Microsoft-Anmeldung weitergeleitet und erlaubst FingerNote, deine OneNote-Notizbücher zu lesen (nur lesen). Danach geht es hier weiter.', 'Anmelden');
       if (!go) return;
       sessionStorage.setItem('fingernote.notesParent', parent || '');
-      try { await od.connect(null, 'notes'); } catch (e) { toast(e.message); }
+      try { await ms.connect(); } catch (e) { toast(e.message); }
       return;
     }
     const prog = progress('OneNote wird gelesen');
@@ -582,7 +585,7 @@ export class Library {
     try { tree = await oneNoteTree(); prog.close(); }
     catch (e) {
       prog.close();
-      if (e.needLogin) { od.notesDisconnect(); if (!afterLogin) return this.importOneNote(parent); }
+      if (e.needLogin) { ms.notesDisconnect(); if (!afterLogin) return this.importOneNote(parent); }
       toast(e.message || 'OneNote konnte nicht gelesen werden', { ms: 6000 });
       return;
     }
@@ -700,18 +703,18 @@ export class Library {
       b.append(this.banner('share', 'Als App installieren', 'In Safari auf „Teilen“ tippen und „Zum Home-Bildschirm“ wählen – dann startet FingerNote im Vollbild und offline.',
         null, () => { localStorage.setItem('fingernote.installHint', '1'); this.render(); }));
     }
-    const s = od.status();
-    if (od.isConnected() && s.needLogin) {
-      b.append(this.banner('cloud', 'OneDrive neu verbinden', 'Microsoft verlangt aus Sicherheitsgründen regelmäßig eine neue Anmeldung.',
-        { label: 'Verbinden', run: () => od.connect().catch((e) => toast(e.message)) }, null));
+    const s = gd.status();
+    if (gd.isLinked() && s.needLogin && s.pending) {
+      b.append(this.banner('cloud', 'Google-Anmeldung erneuern', 'Für die automatische Sicherung in Google Drive bitte kurz neu bei Google anmelden.',
+        { label: 'Anmelden', run: () => this.googleConnect('refresh', 'upload') }, null));
     }
     const nbs = live.filter((i) => i.kind === 'notebook');
     const lastSafe = Math.max(st.lastBackup || 0, s.lastUpload || 0);
     const changedSince = nbs.some((n) => n.updated > lastSafe && n.updated - n.created > 60000);
     const due = lastSafe ? now - lastSafe > 14 * 86400000 : nbs.some((n) => now - n.created > 3 * 86400000);
-    if (changedSince && due && now > snooze && !(od.isConnected() && st.odAuto)) {
+    if (changedSince && due && now > snooze && !(gd.isLinked() && gd.autoOn())) {
       const txt = lastSafe ? `Letzte Sicherung ${relTime(lastSafe)}.` : 'Du hast noch keine Sicherung.';
-      b.append(this.banner('download', 'Notizen sichern', `${txt} Verbinde OneDrive oder sichere eine Datei – das schützt vor Datenverlust.`,
+      b.append(this.banner('download', 'Notizen sichern', `${txt} Verknüpfe dein Google-Konto oder sichere eine Datei – das schützt vor Datenverlust.`,
         { label: 'Sichern', run: () => this.backup() },
         () => { localStorage.setItem(accounts.accountKey('snooze'), String(now + 3 * 86400000)); this.render(); }));
     }
@@ -728,19 +731,49 @@ export class Library {
   renderSync() {
     const p = this.syncPill;
     if (!p) return;
-    if (!od.isConnected()) { p.hidden = true; return; }
+    if (!gd.isLinked()) { p.hidden = true; return; }
     p.hidden = false;
-    const s = od.status();
-    let ic = 'cloud', txt = 'OneDrive', cls = '';
-    if (s.needLogin) { txt = 'Neu anmelden'; cls = 'warn'; }
-    else if (s.busy) { ic = 'cloudUp'; txt = s.progress ? `Lädt hoch … ${Math.round(s.progress * 100)} %` : 'Lädt hoch …'; cls = 'busy'; }
+    const s = gd.status();
+    let ic = 'cloud', txt = 'Google Drive', cls = '';
+    if (s.busy) { ic = 'cloudUp'; txt = 'Sichert …'; cls = 'busy'; }
     else if (!navigator.onLine && s.pending) { txt = 'Offline – wartet'; cls = 'warn'; }
+    else if (s.pending && !gd.tokenValid()) { ic = 'cloudUp'; txt = 'Tippen zum Sichern'; cls = 'warn'; }
     else if (s.error && s.pending) { txt = 'Fehler beim Sichern'; cls = 'warn'; }
     else if (s.pending) { ic = 'cloudUp'; txt = 'Änderungen ausstehend'; }
-    else if (s.lastUpload) { ic = 'cloud'; txt = `Gesichert ${relTime(s.lastUpload)}`; cls = 'ok'; }
+    else if (s.lastUpload) { txt = `Gesichert ${relTime(s.lastUpload)}`; cls = 'ok'; }
     p.className = `sync-pill ${cls}`;
     p.innerHTML = icon(ic) + '<span></span>';
     p.lastChild.textContent = txt;
+    p.title = 'Google Drive – ' + (gd.linked().email || '');
+  }
+
+  syncPillTap() {
+    const s = gd.status();
+    if (s.pending && navigator.onLine && !gd.tokenValid()) { this.googleConnect('refresh', 'upload'); return; }
+    if (s.pending && navigator.onLine && !s.busy) { gd.upload().then(() => toast('In Google Drive gesichert')).catch((e) => toast(e.message)); return; }
+    this.googleDialog();
+  }
+
+  /** Zur Google-Anmeldung (Seite lädt danach neu und macht mit „then“ weiter). */
+  googleConnect(purpose, then = '') {
+    try {
+      const g = gd.linked();
+      gd.connect(purpose, { hint: g ? g.email : '', then, silent: false });
+    } catch (e) { toast(e.message, { ms: 6000 }); }
+  }
+
+  /** Mit gültigem Zugriff ausführen, sonst erst bei Google erneuern. */
+  withDrive(then, fn) {
+    if (!navigator.onLine) { toast('Dafür brauchst du eine Internetverbindung.'); return; }
+    if (!gd.tokenValid()) { this.googleConnect('refresh', then); return; }
+    return fn();
+  }
+
+  async driveRestore() {
+    if (!(await confirm('Aus Google Drive laden?', 'Fehlende oder in Drive neuere Bücher werden übernommen. Es wird nichts gelöscht.', 'Laden'))) return;
+    const p = progress('Wird geladen');
+    try { const r = await gd.restore(); p.close(); await this.refresh(); toast(`Übernommen: ${r.notebooks} ${r.notebooks === 1 ? 'Buch' : 'Bücher'}`); }
+    catch (e) { p.close(); if (e.needLogin) this.googleConnect('refresh', 'restore'); else toast(e.message, { ms: 6000 }); }
   }
 
   // ------------------------------------------------------------ Konto
@@ -749,7 +782,7 @@ export class Library {
     menu(btn, [
       { title: accounts.currentAccount().name },
       { label: 'Einstellungen', icon: 'settings', run: () => this.settings() },
-      { label: 'OneDrive', icon: 'cloud', run: () => this.oneDriveDialog() },
+      { label: 'Google-Konto', icon: 'cloud', run: () => this.googleDialog() },
       { sep: true },
       { label: others.length ? 'Konto wechseln' : 'Weiteres Konto anlegen', icon: 'user', run: () => this.app.lock() },
       { label: 'Abmelden', icon: 'logout', run: () => this.app.lock() },
@@ -774,8 +807,8 @@ export class Library {
     const pw = await accounts.askNewPassword();
     if (!pw) return;
     await accounts.changePassword(acc, pw);
-    toast('Passwort geändert' + (od.isConnected() ? ' – gilt nach dem nächsten Hochladen auch auf anderen Geräten' : ''));
-    if (od.isConnected()) od.upload().catch(() => {});
+    toast('Passwort geändert' + (gd.isLinked() ? ' – gilt nach der nächsten Sicherung auch auf anderen Geräten' : ''));
+    if (gd.isLinked() && gd.tokenValid()) gd.upload().catch(() => {});
   }
 
   async deleteAccount() {
@@ -786,40 +819,49 @@ export class Library {
     accounts.logout();
   }
 
-  // ------------------------------------------------------------ OneDrive
-  async oneDriveDialog() {
-    const st = getSettings();
-    const connected = od.isConnected();
-    const s = od.status();
-    const user = od.accountInfo();
+  // ------------------------------------------------------------ Google-Konto
+  async googleDialog() {
+    const g = gd.linked();
+    const s = gd.status();
     const rows = [];
     const row = (label, ctrl, hint) => el('div', { class: 'set-row' }, el('div', { class: 'set-l' }, el('span', null, label), hint ? el('small', null, hint) : null), ctrl);
     let close;
-    const run = (fn) => async () => { close && close(null); try { await fn(); } catch (e) { toast(e.message || 'Fehler'); } this.render(); };
-    if (!od.clientId()) {
-      const idInp = el('input', { class: 'inp', type: 'text', placeholder: '00000000-0000-0000-0000-000000000000', value: st.odClientId || '', autocomplete: 'off', spellcheck: 'false' });
-      rows.push(el('p', { class: 'muted' }, 'Für OneDrive braucht FingerNote einmalig eine kostenlose App-Registrierung bei Microsoft (Anleitung in der README im GitHub-Repo). Trage hier die „Anwendungs-ID (Client-ID)“ ein:'),
+    const run = (fn) => async () => { close && close(null); try { await fn(); } catch (e) { toast(e.message || 'Fehler', { ms: 6000 }); } this.render(); };
+    if (!gd.available()) {
+      const idInp = el('input', { class: 'inp', type: 'text', placeholder: '1234567890-xxxx.apps.googleusercontent.com', autocomplete: 'off', spellcheck: 'false' });
+      rows.push(el('p', { class: 'muted' }, 'Für „Mit Google anmelden“ und die Sicherung in Google Drive braucht FingerNote einmalig eine kostenlose OAuth-Client-ID aus der Google Cloud Console (Anleitung in der README). Trage sie hier ein – sie gilt für alle Konten auf diesem Gerät:'),
         idInp,
-        el('div', { class: 'dlg-inline' }, el('button', { class: 'btn primary sm', onclick: () => { saveSettings({ odClientId: idInp.value.trim() }); close && close(null); if (idInp.value.trim()) this.oneDriveDialog(); } }, 'Speichern')));
-    } else if (!connected) {
-      rows.push(el('p', { class: 'muted' }, 'Verbinde dein Microsoft-Konto. FingerNote legt dann im Ordner „Apps/FingerNote“ deiner OneDrive eine Sicherung an und lädt Änderungen automatisch hoch, sobald du online bist. Damit kannst du dich auch auf anderen Geräten mit Name und Passwort anmelden.'),
-        el('button', { class: 'btn primary wide', onclick: run(() => od.connect()) }, 'Mit OneDrive verbinden'));
+        el('div', { class: 'dlg-inline' }, el('button', { class: 'btn primary sm', onclick: () => { gd.setClientId(idInp.value.trim()); close && close(null); if (idInp.value.trim()) this.googleDialog(); } }, 'Speichern')));
+    } else if (!g) {
+      rows.push(el('div', { class: 'g-hero' },
+        el('span', { class: 'g-hero-ic', html: accounts.GOOGLE_G }),
+        el('div', null,
+          el('b', null, 'Mit Google verknüpfen'),
+          el('ul', { class: 'g-list' },
+            el('li', null, 'Anmelden per Knopfdruck – auf diesem Gerät bleibst du angemeldet.'),
+            el('li', null, 'Automatische Sicherung im Ordner „FingerNote“ deiner Google Drive.'),
+            el('li', null, 'Auf einem neuen Gerät: „Mit Google anmelden“ holt Konto und Bücher zurück.')),
+          el('small', { class: 'muted' }, 'Freiwillig – FingerNote funktioniert auch ohne. FingerNote sieht in Drive nur seine eigenen Dateien.'))),
+      el('button', { class: 'btn wide g-btn', html: accounts.GOOGLE_G + '<span>Mit Google-Konto verknüpfen</span>', onclick: run(() => gd.connect('link')) }));
     } else {
+      const remote = el('small', null, s.lastUpload ? `Zuletzt ${relTime(s.lastUpload)}${s.size ? ' · ' + fmtBytes(s.size) : ''}` : 'Noch nicht gesichert');
       rows.push(
-        row('Verbunden', el('button', { class: 'btn sm danger', onclick: run(async () => { od.disconnect(); toast('OneDrive getrennt'); }) }, 'Trennen'), user ? `${user.name}${user.mail ? ' · ' + user.mail : ''}` : ''),
-        row('Automatisch hochladen', toggle(st.odAuto, (v) => od.setAuto(v)), 'Nach Änderungen und sobald du wieder online bist.'),
-        row('Jetzt hochladen', el('button', { class: 'btn sm primary', onclick: run(async () => { const p = progress('Wird hochgeladen'); try { await od.upload(); p.close(); toast('In OneDrive gesichert'); } catch (e) { p.close(); throw e; } }) }, 'Hochladen'),
-          s.lastUpload ? `Zuletzt ${relTime(s.lastUpload)}${s.size ? ' · ' + fmtBytes(s.size) : ''}` : 'Noch nicht hochgeladen'),
-        row('Aus OneDrive laden', el('button', { class: 'btn sm', onclick: run(async () => {
-          if (!(await confirm('Aus OneDrive laden?', 'Fehlende oder in OneDrive neuere Bücher werden übernommen. Es wird nichts gelöscht.', 'Laden'))) return;
-          const p = progress('Wird geladen'); try { const r = await od.restore(); p.close(); await this.refresh(); toast(`Übernommen: ${r.notebooks} ${r.notebooks === 1 ? 'Buch' : 'Bücher'}`); } catch (e) { p.close(); throw e; }
-        }) }, 'Laden'), 'Holt deine Sicherung zurück, z. B. auf einem neuen iPad.'),
-        row('Sicherung als Datei', el('button', { class: 'btn sm', onclick: run(async () => {
-          const p = progress('Wird geladen'); try { const b = await od.downloadBlob(); p.close(); await offerFile(b, `FingerNote-OneDrive-${dateStamp()}.json`, 'Sicherung aus OneDrive'); } catch (e) { p.close(); throw e; }
-        }) }, 'Exportieren'), 'Die OneDrive-Sicherung als Datei teilen oder in „Dateien“ ablegen.'));
+        el('div', { class: 'g-linked big' }, el('span', { html: accounts.GOOGLE_G }), el('div', null, el('b', null, g.name || 'Google-Konto'), el('small', null, g.email || '')),
+          el('span', { class: 'g-ok' }, gd.tokenValid() ? 'verbunden' : 'verknüpft')),
+        row('Automatisch sichern', toggle(gd.autoOn(), (v) => gd.setAuto(v)), 'Nach Änderungen und sobald du wieder online bist.'),
+        row('Jetzt sichern', el('button', { class: 'btn sm primary', onclick: run(() => this.withDrive('upload', async () => { const p = progress('Wird gesichert'); try { await gd.upload(); p.close(); toast('In Google Drive gesichert'); } catch (e) { p.close(); if (e.needLogin) this.googleConnect('refresh', 'upload'); else throw e; } })) }, 'Sichern'), remote),
+        row('Aus Google Drive laden', el('button', { class: 'btn sm', onclick: run(() => this.withDrive('restore', () => this.driveRestore())) }, 'Laden'), 'Holt die Sicherung zurück – nichts wird gelöscht.'),
+        row('Sicherung als Datei', el('button', { class: 'btn sm', onclick: run(() => this.withDrive('dialog', async () => {
+          const p = progress('Wird geladen'); try { const b = await gd.downloadBlob(); p.close(); await offerFile(b, `FingerNote-GoogleDrive-${dateStamp()}.json`, 'Sicherung aus Google Drive'); } catch (e) { p.close(); throw e; }
+        })) }, 'Exportieren'), 'Die Drive-Sicherung als Datei teilen oder ablegen.'),
+        row('Angemeldet bleiben', toggle(!!gd.stayAccount(), (v) => gd.setStay(v ? accounts.currentAccount() : null)), 'Beim Öffnen der App nicht nach dem Passwort fragen.'),
+        row('Verknüpfung lösen', el('button', { class: 'btn sm danger', onclick: run(async () => {
+          if (!(await confirm('Google-Verknüpfung lösen?', 'Die Sicherung in Google Drive bleibt erhalten. Anmelden geht danach wieder mit Name und Passwort.', 'Lösen', true))) return;
+          gd.unlink(); gd.setStay(null); toast('Google-Konto getrennt');
+        }) }, 'Lösen')));
       if (s.error) rows.push(el('p', { class: 'warn-text' }, `Letzter Fehler: ${s.error}`));
     }
-    await dialog({ title: 'OneDrive', wide: true, body: el('div', { class: 'settings' }, ...rows), buttons: [{ label: 'Fertig', value: true, primary: true }], onOpen: (box, c) => { close = c; } });
+    await dialog({ title: 'Google-Konto', wide: true, body: el('div', { class: 'settings' }, ...rows), buttons: [{ label: 'Fertig', value: true, primary: true }], onOpen: (box, c) => { close = c; } });
   }
 
   // ------------------------------------------------------------ Einstellungen & Backup
@@ -854,7 +896,7 @@ export class Library {
       if (!ok) toast('Tipp: Als App zum Home-Bildschirm hinzufügen – dann bleiben Daten zuverlässig erhalten.');
     });
     const body = el('div', { class: 'settings' },
-      el('div', { class: 'set-account' }, accounts.avatar(acc, 52), el('div', null, el('b', null, acc.name), el('small', { class: 'muted' }, od.isConnected() ? 'Über OneDrive auf jedem Gerät abrufbar' : 'Anmeldung mit Name und Passwort')),
+      el('div', { class: 'set-account' }, accounts.avatar(acc, 52), el('div', null, el('b', null, acc.name), el('small', { class: 'muted' }, gd.isLinked() ? `Mit Google verknüpft · ${gd.linked().email || ''}` : 'Anmeldung mit Name und Passwort')),
         el('button', { class: 'btn sm', onclick: later(() => this.accountDialog()) }, 'Bearbeiten')),
       el('h3', { class: 'set-h' }, 'Darstellung'),
       row('Design', segmented([['system', 'System'], ['light', 'Hell'], ['dark', 'Dunkel']], st.theme, (v) => { saveSettings({ theme: v }); applyTheme(); this.app.editor.themeChanged(); })),
@@ -869,11 +911,11 @@ export class Library {
       row('Tipp-Gesten', toggle(st.tapUndo, (v) => saveSettings({ tapUndo: v })), 'Zwei Finger tippen = Rückgängig, drei Finger = Wiederholen.'),
       el('h3', { class: 'set-h' }, 'Konto & Sicherheit'),
       row('Passwort ändern', el('button', { class: 'btn sm', onclick: later(() => this.changePin()) }, 'Ändern')),
-      row('Abmelden', el('button', { class: 'btn sm', onclick: () => this.app.lock() }, 'Abmelden'), 'Beim nächsten Öffnen werden Name und Passwort abgefragt.'),
+      row('Abmelden', el('button', { class: 'btn sm', onclick: () => this.app.lock() }, 'Abmelden'), 'Beim nächsten Öffnen wird wieder angemeldet (Passwort oder Google).'),
       row('Konto löschen', el('button', { class: 'btn sm danger', onclick: later(() => this.deleteAccount()) }, 'Löschen'), 'Entfernt dieses Konto und seine Bücher von diesem Gerät.'),
       el('h3', { class: 'set-h' }, 'Sicherung'),
-      row('OneDrive', el('button', { class: 'btn sm primary', onclick: later(() => this.oneDriveDialog()) }, od.isConnected() ? 'Verwalten' : 'Verbinden'),
-        od.isConnected() ? 'Verbunden – automatische Sicherung' : 'Automatisch in deine OneDrive sichern'),
+      row('Google-Konto & Drive', el('button', { class: 'btn sm primary', onclick: later(() => this.googleDialog()) }, gd.isLinked() ? 'Verwalten' : 'Verknüpfen'),
+        gd.isLinked() ? 'Verknüpft – automatische Sicherung in Google Drive' : 'Schneller anmelden und automatisch in Google Drive sichern'),
       row('Sicherung als Datei', el('button', { class: 'btn sm', onclick: later(() => this.backup()) }, 'Sichern'),
         st.lastBackup ? `Zuletzt ${relTime(st.lastBackup)}` : 'z. B. in iCloud Drive ablegen'),
       row('Sicherung wiederherstellen', el('button', { class: 'btn sm', onclick: later(() => this.importFile()) }, 'Datei wählen'), 'Fehlende oder ältere Bücher werden ergänzt, nichts wird gelöscht.'),
@@ -882,7 +924,7 @@ export class Library {
       row('Gesten & Tipps', el('button', { class: 'btn sm', onclick: () => showHelp() }, 'Anzeigen')),
       el('p', { class: 'about' }, el('span', { html: logoSvg(28) }), el('br'),
         el('b', null, `FingerNote ${APP_VERSION}`), el('br'),
-        'Kein Abo, keine Werbung. Deine Notizen bleiben auf diesem Gerät – und auf Wunsch in deiner OneDrive.'));
+        'Kein Abo, keine Werbung. Deine Notizen bleiben auf diesem Gerät – und auf Wunsch in deiner Google Drive.'));
     await dialog({ title: 'Einstellungen', body, wide: true, buttons: [{ label: 'Fertig', value: true, primary: true }], onOpen: (box, c) => { close = c; } });
     this.render();
   }

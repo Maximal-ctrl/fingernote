@@ -337,7 +337,7 @@ export async function createWelcome() {
     },
     {
       id: uid(), x: 80, y: 1040, w: 840, size: 18, c: '#6b6b70',
-      text: '**Tipp:** Unter *Einstellungen → OneDrive* sicherst du alles automatisch – oder als Datei in iCloud Drive. Texte unterstützen Markdown: **fett**, *kursiv*, ~~durchgestrichen~~, ==markiert==, Listen und Checklisten.',
+      text: '**Tipp:** Unter *Einstellungen → Google-Konto* sicherst du alles automatisch in Google Drive – oder als Datei in iCloud Drive. Texte unterstützen Markdown: **fett**, *kursiv*, ~~durchgestrichen~~, ==markiert==, Listen und Checklisten.',
     },
   ];
   nb.idx = buildIndex([p]);

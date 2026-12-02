@@ -1,6 +1,6 @@
 // Kleine Hilfsfunktionen, die überall gebraucht werden.
 
-export const APP_VERSION = '3.11';
+export const APP_VERSION = '3.12';
 
 export function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -94,7 +94,7 @@ const DEFAULTS = {
   darkPages: false,         // Seiten im Dunkelmodus abdunkeln
   smoothing: 0.5,           // Strichglättung 0..1
   libView: 'world',         // world | grid
-  odAuto: true,             // OneDrive automatisch hochladen
+  odAuto: true,             // (alt, OneDrive – nicht mehr benutzt)
   odClientId: '',           // eigene App-ID (Azure), optional
   presets: [],              // Lieblingsstifte
 };

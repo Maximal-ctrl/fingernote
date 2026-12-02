@@ -1,6 +1,7 @@
 // Konten: Anmelden mit Name + eigenem Passwort. Neue Konten brauchen zusätzlich den
 // zentralen Anmeldecode (config.js). Jedes Konto hat seine eigene Datenbank.
-// Über OneDrive lässt sich ein Konto samt Büchern auf jedem Gerät wieder abrufen.
+// Optional lässt sich ein Konto mit einem Google-Konto verknüpfen: Anmelden per Knopfdruck,
+// angemeldet bleiben und Sicherung in Google Drive (auch zum Abrufen auf anderen Geräten).
 // Hinweis: Passwort und Code schützen vor fremdem Zugriff in der App – die Daten selbst
 // liegen unverschlüsselt im App-Speicher des Geräts.
 import { el, uid, useSettingsKey, pickFile } from './util.js';
@@ -66,10 +67,11 @@ export async function createAccount(name, pw, color, fixed = null) {
   return acc;
 }
 
-/** Öffentliche Kontodaten für die OneDrive-Sicherung (nur Hash, nie das Passwort). */
+/** Öffentliche Kontodaten für Sicherungen (nur Hash, nie das Passwort). */
 export function portableAccount() {
   const a = current;
-  return a ? { id: a.id, name: a.name, color: a.color, salt: a.salt, pw: a.pw || a.pin, kdf: a.kdf || 'sha', created: a.created } : null;
+  const g = a && a.google ? { sub: a.google.sub, email: a.google.email, name: a.google.name } : undefined;
+  return a ? { id: a.id, name: a.name, color: a.color, salt: a.salt, pw: a.pw || a.pin, kdf: a.kdf || 'sha', created: a.created, google: g } : null;
 }
 
 export async function changePassword(acc, pw) {
@@ -110,7 +112,7 @@ export function activate(acc) {
 export function currentAccount() { return current; }
 export function accountKey(name) { return `fingernote.${name}.${current ? current.id : 'main'}`; }
 
-/** Innerhalb derselben Sitzung (z. B. nach der OneDrive-Anmeldung) nicht erneut fragen. */
+/** Innerhalb derselben Sitzung (z. B. nach der Google-Anmeldung) nicht erneut fragen. */
 export function resumeSession() {
   const id = sessionStorage.getItem(SESSION);
   return id ? listAccounts().find((a) => a.id === id) || null : null;
@@ -118,6 +120,7 @@ export function resumeSession() {
 
 export function logout() {
   sessionStorage.removeItem(SESSION);
+  localStorage.removeItem('fingernote.stay'); // „Angemeldet bleiben“ (Google) beenden
   location.reload();
 }
 
@@ -136,11 +139,13 @@ function pwField(placeholder, autocomplete) {
   return wrap;
 }
 
+export const GOOGLE_G = '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.2z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>';
+
 /**
- * Zeigt den Anmeldebildschirm. Liefert {account} oder {restore: {name, password}}
- * (Konto liegt nicht auf diesem Gerät → aus OneDrive holen).
+ * Zeigt den Anmeldebildschirm. Liefert {account}, {restoreFile …} oder {googleLogin: true}.
+ * google: Anmelden mit Google möglich; googleNew: {sub,email,name} → Konto erstellen und verknüpfen.
  */
-export function showLogin({ canRestore = false, notice = '' } = {}) {
+export function showLogin({ notice = '', google = false, googleNew = null } = {}) {
   const root = document.getElementById('login');
   root.hidden = false;
   window.fingernoteStarted = true;
@@ -160,6 +165,9 @@ export function showLogin({ canRestore = false, notice = '' } = {}) {
         el('div', { class: 'login-logo', html: logoSvg(60) }), tabs, ...content));
     };
     const msgEl = () => el('div', { class: 'pin-msg', role: 'alert' }, '');
+    const googleBtn = (label) => (google ? el('div', { class: 'g-wrap' },
+      el('div', { class: 'login-or' }, el('span', null, 'oder')),
+      el('button', { class: 'btn wide g-btn', type: 'button', html: `${GOOGLE_G}<span>${label}</span>`, onclick: () => finish({ googleLogin: true }) })) : null);
 
     // Konto aus einer FingerNote-Sicherungsdatei holen (z. B. von Safari zur Home-Bildschirm-App)
     const fromFile = async (n, p) => {
@@ -168,7 +176,7 @@ export function showLogin({ canRestore = false, notice = '' } = {}) {
     };
     const login = (prefill = '', forced = false) => {
       const list = listAccounts();
-      if (!list.length && !prefill && !canRestore && !forced && !notice) { create(true); return; }
+      if (!list.length && !prefill && !google && !forced && !notice) { create(true); return; }
       const name = el('input', { class: 'inp', type: 'text', placeholder: 'Name', autocomplete: 'username', autocapitalize: 'words', value: prefill || (list.length === 1 ? list[0].name : '') });
       const pw = pwField('Passwort', 'current-password');
       const msg = msgEl();
@@ -188,7 +196,7 @@ export function showLogin({ canRestore = false, notice = '' } = {}) {
             el('p', null, 'Die App auf dem Home-Bildschirm hat einen eigenen Speicher – Konten aus Safari (oder von einem anderen Gerät) sind hier nicht automatisch vorhanden. So holst du dein Konto mit allen Büchern hierher:'),
             el('button', { class: 'btn wide', type: 'button', onclick: () => fromFile(n, p) }, 'Konto aus Sicherungsdatei holen'),
             el('p', { class: 'restore-hint' }, 'Die Datei bekommst du dort, wo das Konto bisher ist: Einstellungen → „Sichern“ → „In Dateien sichern“.'),
-            canRestore ? el('button', { class: 'btn wide', type: 'button', onclick: () => finish({ restore: { name: n, password: p } }) }, 'Konto aus OneDrive holen') : null,
+            google ? el('button', { class: 'btn wide g-btn', type: 'button', html: GOOGLE_G + '<span>Mit Google anmelden &amp; Konto holen</span>', onclick: () => finish({ googleLogin: true }) }) : null,
             el('button', { class: 'link-btn', type: 'button', onclick: () => create(false, n) }, 'Oder neues Konto erstellen')].filter(Boolean));
           return;
         }
@@ -208,15 +216,18 @@ export function showLogin({ canRestore = false, notice = '' } = {}) {
       shell('login',
         el('h1', { class: 'login-h' }, 'Willkommen zurück'),
         notice ? el('p', { class: 'login-notice' }, notice) : null,
-        !list.length ? el('p', { class: 'login-notice soft' }, 'Auf diesem Gerät bzw. in dieser Home-Bildschirm-App gibt es noch kein Konto. Gib Name und Passwort ein – danach kannst du dein Konto aus einer Sicherungsdatei oder OneDrive holen.') : null,
+        !list.length ? el('p', { class: 'login-notice soft' }, 'Auf diesem Gerät bzw. in dieser Home-Bildschirm-App gibt es noch kein Konto. Gib Name und Passwort ein – danach kannst du dein Konto aus einer Sicherungsdatei holen' + (google ? ' oder dich direkt mit Google anmelden.' : '.')) : null,
         chips, name, pw, msg,
         el('button', { class: 'btn primary wide', type: 'button', onclick: submit }, 'Anmelden'),
+        googleBtn('Mit Google anmelden'),
         restoreBox);
       notice = '';
       setTimeout(() => (name.value ? pw.input : name).focus(), 60);
     };
 
     const create = (first = false, prefill = '') => {
+      const g = googleNew;
+      if (g && !prefill) prefill = g.name || '';
       let color = ACCOUNT_COLORS[listAccounts().length % ACCOUNT_COLORS.length];
       const name = el('input', { class: 'inp', type: 'text', placeholder: 'Dein Name', autocomplete: 'username', autocapitalize: 'words', maxlength: '30', value: prefill });
       const pw = pwField(`Passwort (mind. ${MIN_PW} Zeichen)`, 'new-password');
@@ -238,7 +249,7 @@ export function showLogin({ canRestore = false, notice = '' } = {}) {
         if (pw.input.value !== pw2.input.value) return fail('Die Passwörter stimmen nicht überein.', pw2.input);
         if (!checkRegisterCode(code.value)) return fail('Der Anmeldecode ist falsch.', code);
         const acc = await createAccount(n, pw.input.value, color);
-        finish({ account: acc, created: true });
+        finish({ account: acc, created: true, google: g || null });
       };
       [name, pw.input, pw2.input, code].forEach((i, k, arr) => i.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter') return;
@@ -247,15 +258,19 @@ export function showLogin({ canRestore = false, notice = '' } = {}) {
       }));
       shell('create',
         el('h1', { class: 'login-h' }, first ? 'Willkommen bei FingerNote' : 'Konto erstellen'),
-        el('p', { class: 'login-sub' }, 'Name und Passwort wählst du selbst. Zum Erstellen brauchst du den Anmeldecode.'),
+        g ? el('div', { class: 'g-linked' }, el('span', { html: GOOGLE_G }), el('div', null, el('b', null, g.name || 'Google-Konto'), el('small', null, g.email || '')),
+          el('span', { class: 'g-ok' }, 'wird verknüpft')) : null,
+        el('p', { class: 'login-sub' }, g ? 'Für dieses Google-Konto gibt es noch kein FingerNote-Konto. Lege es jetzt an – danach meldest du dich einfach mit Google an. Das Passwort brauchst du nur ohne Internet oder ohne Google.'
+          : 'Name und Passwort wählst du selbst. Zum Erstellen brauchst du den Anmeldecode.'),
         name, pw, pw2,
         el('div', { class: 'code-row' }, el('span', { class: 'code-label' }, 'Anmeldecode'), code),
         sw, msg,
-        el('button', { class: 'btn primary wide', type: 'button', onclick: submit }, 'Konto erstellen'));
+        el('button', { class: 'btn primary wide', type: 'button', onclick: submit }, 'Konto erstellen'),
+        g ? null : googleBtn('Mit Google erstellen'));
       setTimeout(() => (prefill ? pw.input : name).focus(), 60);
     };
 
-    login();
+    if (googleNew) create(false); else login();
   });
 }
 

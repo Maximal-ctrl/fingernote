@@ -7,7 +7,7 @@ import { uid, round2 } from './util.js';
 import * as store from './store.js';
 import { importPdfPages } from './pdfio.js';
 import { MM } from './ink.js';
-import { notesFetch } from './onedrive.js';
+import { notesFetch } from './msnotes.js';
 
 // ================================================================ ZIP lesen (ohne Bibliothek)
 export async function readZip(file) {

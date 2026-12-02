@@ -11,7 +11,7 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
 
 ## Funktionen
 - **Konten:** Anmelden mit Name + Passwort; neue Konten nur mit dem zentralen Anmeldecode (`js/config.js`, `REGISTER_CODE`).
-  Mehrere Personen pro Gerät, jede mit eigenen Büchern. Mit OneDrive auf jedem Gerät abrufbar.
+  Mehrere Personen pro Gerät, jede mit eigenen Büchern. Optional mit Google-Konto verknüpfbar – dann auf jedem Gerät per „Mit Google anmelden“ abrufbar.
 - **Meine Welt:** alle Ordner und Bücher als Netzwerk rund um dich – antippen, bewegen, zoomen
 - **Ordner** (beliebig verschachtelt) und **Bücher** – wahlweise **mit Seiten** oder als **unendliche Leinwand**
 - **Papiervorlagen:** Blanko, Liniert, Kariert, Punktiert, Cornell, Notenpapier, **Liniert/Kariert mit Rand**
@@ -31,7 +31,7 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
 - **Haftnotizen** (⋯ → Haftnotiz): farbige Zettel mit Text – ideal auf der Leinwand zum Sammeln und Sortieren
 - **Tabelle einfügen** (⋯ → Tabelle einfügen): Zeilen, Spalten, Zellengröße – als Linien genau auf dem Karo
 - **Audioaufnahmen** im Buch (⋯ → Audioaufnahme starten): während der Aufnahme weiterschreiben; unter „Aufnahmen“
-  abspielen, umbenennen, zur Seite springen, sichern/teilen, löschen – auch im Backup und in der OneDrive-Sicherung
+  abspielen, umbenennen, zur Seite springen, sichern/teilen, löschen – auch im Backup und in der Google-Drive-Sicherung
 - **Schaltzeichen im Notizbuch:** Menü „⋯ → Schaltzeichen einfügen“ – alle Symbole des Stromlaufplans und die
   über 8000 Zeichen der erweiterten Bibliothek als bearbeitbare Striche, Anschlüsse genau auf dem 5-mm-Karo
 - **Kapitel** in jedem Buch (wie Abschnitte in OneNote), Seiten zwischen Kapiteln verschiebbar
@@ -165,35 +165,43 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
 - **⚡ Zeigerdiagramm** Drehstrom: Stern (mit **N-Leiterstrom**) oder Dreieck (Leiterströme aus Strangströmen),
   Strom und φ je Phase per Regler (induktiv/kapazitiv), Vorschau, Konstruktion, Einfügen als Zeichnung + Werte
 - **Dunkle Seiten** im Dunkelmodus, Vollbild-Schreiben, Gesten (2/3 Finger tippen = Rückgängig/Wiederholen)
-- **OneDrive-Sicherung** (automatisch, sobald online) und Sicherung als Datei
+- **Google-Konto**: Mit Google anmelden, angemeldet bleiben, **automatische Sicherung in Google Drive**; Sicherung als Datei
 - Export als PDF, Bild oder FingerNote-Datei
 
-## OneDrive einrichten (einmalig, kostenlos)
-Damit sich FingerNote mit OneDrive verbinden darf, braucht es eine eigene „App-Registrierung“ bei Microsoft:
+## Google-Konto einrichten (einmalig, kostenlos)
+Optional lässt sich jedes FingerNote-Konto mit einem Google-Konto verknüpfen:
+**„Mit Google anmelden“** auf dem Anmeldebildschirm, auf dem Gerät **angemeldet bleiben** und
+**automatische Sicherung in Google Drive** (Ordner „FingerNote“). Auf einem neuen Gerät genügt
+„Mit Google anmelden“ – FingerNote findet die Sicherung und holt Konto und Bücher zurück.
+Gibt es für das Google-Konto noch kein FingerNote-Konto, wird eines angelegt (mit Anmeldecode).
 
-1. https://portal.azure.com öffnen und mit dem Microsoft-Konto anmelden
-   (ein normales Outlook-/Hotmail-Konto reicht).
-2. **App-Registrierungen → Neue Registrierung**
-   - Name: `FingerNote`
-   - Unterstützte Kontotypen: **„Konten in einem beliebigen Organisationsverzeichnis und persönliche Microsoft-Konten“**
-   - Umleitungs-URI: Plattform **„Single-Page-Anwendung (SPA)“**, Adresse
-     `https://maximal-ctrl.github.io/fingernote/`
-3. **Registrieren** → die **Anwendungs-ID (Client-ID)** kopieren.
-4. In FingerNote: **Einstellungen → OneDrive** → ID einfügen → **Speichern** → **Mit OneDrive verbinden**.
-   (Alternativ die ID in `js/config.js` eintragen, dann gilt sie für alle Geräte.)
+Dafür braucht FingerNote einmalig eine eigene OAuth-Client-ID bei Google:
 
-Die Sicherung landet in OneDrive unter **Apps/FingerNote** – eine Datei pro FingerNote-Konto.
+1. https://console.cloud.google.com öffnen → oben **Projekt erstellen** (Name z. B. `FingerNote`).
+2. **APIs & Dienste → Bibliothek** → „Google Drive API“ suchen → **Aktivieren**.
+3. **APIs & Dienste → OAuth-Zustimmungsbildschirm** (Google Auth Platform):
+   App-Name `FingerNote`, Support-E-Mail, Zielgruppe **Extern**. Unter **Datenzugriff** die Bereiche
+   `openid`, `…/auth/userinfo.email`, `…/auth/userinfo.profile` und `…/auth/drive.file` hinzufügen.
+   Unter **Zielgruppe** die App **veröffentlichen** (sonst dürfen sich nur eingetragene Testnutzer anmelden).
+   `drive.file` ist ein nicht-sensibler Bereich – FingerNote sieht nur Dateien, die es selbst angelegt hat.
+4. **Clients → Client erstellen** → Typ **Webanwendung**
+   - Autorisierte JavaScript-Quellen: `https://maximal-ctrl.github.io`
+   - Autorisierte Weiterleitungs-URIs: `https://maximal-ctrl.github.io/fingernote/`
+5. Die **Client-ID** (`…apps.googleusercontent.com`) in `js/config.js` bei `GOOGLE_CLIENT_ID`
+   eintragen – dann erscheint „Mit Google anmelden“ auf allen Geräten. (Zum Ausprobieren kann sie auch
+   in der App unter **Einstellungen → Google-Konto & Drive** eingetragen werden – gilt dann nur für dieses Gerät.)
 
-**Konto auf einem anderen Gerät öffnen:** Damit das geht, muss die App-ID in `js/config.js`
-(`ONEDRIVE_CLIENT_ID`) stehen. Dann auf dem neuen Gerät einfach mit Name + Passwort anmelden →
-„Konto aus OneDrive holen“ → mit Microsoft anmelden. FingerNote sucht die Sicherung, prüft das
-Passwort und holt Konto und Bücher aufs Gerät.
-Microsoft lässt Anmeldungen von Web-Apps nach etwa 24 Stunden ablaufen; dann zeigt FingerNote
-„OneDrive neu verbinden“ – einmal tippen genügt.
+Google gibt reinen Web-Apps einen Zugriff, der etwa eine Stunde gilt. Danach erneuert FingerNote ihn beim
+nächsten Start still im Hintergrund (kurzer Sprung zu Google und zurück), oder du tippst unten links auf
+„Tippen zum Sichern“. Die Anmeldung in FingerNote selbst bleibt auf dem Gerät bestehen, bis du dich abmeldest.
+
+**OneNote-Import (optional, Microsoft):** braucht eine Microsoft-App-ID (Azure-Portal → App-Registrierungen,
+Plattform „Single-Page-Anwendung“, Umleitungs-URI `https://maximal-ctrl.github.io/fingernote/`). Sie wird
+beim ersten „Aus OneNote importieren“ abgefragt. Die frühere OneDrive-Sicherung gibt es nicht mehr.
 
 ## Datenschutz
 Alle Notizen liegen im App-Speicher des Geräts (pro Konto getrennt) und – wenn verbunden – in deiner
-eigenen OneDrive. Passwörter werden nur als Hash gespeichert (PBKDF2). Passwort und Anmeldecode schützen den Zugang in der App;
+eigenen Google Drive. Passwörter werden nur als Hash gespeichert (PBKDF2). Passwort und Anmeldecode schützen den Zugang in der App;
 die Daten selbst sind nicht verschlüsselt. Der Anmeldecode steht im öffentlichen Quelltext.
 
 ## Aktualisieren
