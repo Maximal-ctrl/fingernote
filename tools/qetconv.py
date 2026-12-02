@@ -157,9 +157,9 @@ def convert(fp, rel):
                 L = len(txt[:40]) * size * 0.55
                 x = fl(e, 'x') + (size * 0.35 if rot == 90 else -size * 0.35)
                 y = fl(e, 'y') + (L if rot == 90 else 0)
-                ops.append(['t', x, y, txt[:40], size, 'left', None, 1])
+                ops.append(['t', x, y, txt[:40].replace('Calibre', 'In ='), size, 'left', None, 1])
             else:
-                ops.append(['t', fl(e, 'x'), fl(e, 'y') - size * 0.35, txt[:40], size, 'left'])
+                ops.append(['t', fl(e, 'x'), fl(e, 'y') - size * 0.35, txt[:40].replace('Calibre', 'In ='), size, 'left'])
         elif t == 'dynamic_text' and e.get('text_from') == 'UserText':
             # feste Beschriftungen (Anschluss-/Kontaktnummern) aus Benutzertextfeldern; Position = linke obere Ecke
             te = e.find('text')
@@ -210,6 +210,9 @@ def convert(fp, rel):
         elif lt == 'master' and ki.get('type') == 'coil':
             kind = 'coil'
     nm = best(names, os.path.splitext(os.path.basename(fp))[0].replace('_', ' '))
+    # Übersetzungsfehler der Vorlage: „Circuit-breaker“ ist ein Leistungsschalter (×), kein Lastschalter
+    if (names.get('en') or '').lower().startswith('circuit-breaker') and nm.startswith('Lastschalter'):
+        nm = 'Leistungsschalter' + nm[len('Lastschalter'):]
     # Simulationsrolle aus dem Namen und der Anschlusszahl (nur eindeutige Fälle)
     txt = ' | '.join([names.get('de', ''), names.get('en', ''), names.get('fr', '')]).lower() or rel.lower()
     sim = None
