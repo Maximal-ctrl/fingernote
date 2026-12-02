@@ -152,6 +152,15 @@ def convert(fp, rel):
             m = re.match(r'[^,]*,([\d.]+)', e.get('font') or '')
             size = float(m.group(1)) if m else fl(e, 'size', 6)
             ops.append(['t', fl(e, 'x'), fl(e, 'y') - size * 0.35, txt[:40], size, 'left'])
+        elif t == 'dynamic_text' and e.get('text_from') == 'UserText':
+            # feste Beschriftungen (Anschluss-/Kontaktnummern) aus Benutzertextfeldern; Position = linke obere Ecke
+            te = e.find('text')
+            txt = ((te.text if te is not None else '') or '').strip().rstrip('_').strip()
+            if not txt or txt in ('?', '-', '--', '/') or len(txt) > 30:
+                continue
+            m = re.match(r'[^,]*,([\d.]+)', e.get('font') or '')
+            size = float(m.group(1)) if m else 6
+            ops.append(['t', fl(e, 'x') + size * 0.3, fl(e, 'y') + size * 0.95, txt, size, 'left'])
         elif t == 'terminal':
             pins.append([fl(e, 'x'), fl(e, 'y'), (e.get('name') or '').strip()])
     if not ops:
