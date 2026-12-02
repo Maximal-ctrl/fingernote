@@ -338,6 +338,41 @@ export function analyze(sheets) {
     const r = x.part.ref.trim();
     if (!allParts.some((q) => (q.part.ref || '').trim() === r && q.sym.kind === 'nc')) issues.push({ s: x.s, part: x.part, text: `Überlastrelais ${r}: Öffner 95-96 fehlt im Steuerstromkreis – das Schütz fällt bei Überlast nicht ab` });
   }
+  // Motoren: Überlastschutz im Hauptstromkreis und Verriegelung der Wendeschaltung
+  const netPins = new Map(), partNetSet = new Map();
+  for (const pi of pinInfo) {
+    if (!pi.net) continue;
+    if (!netPins.has(pi.net)) netPins.set(pi.net, []);
+    netPins.get(pi.net).push(pi);
+    if (!partNetSet.has(pi.part.id)) partNetSet.set(pi.part.id, new Set());
+    partNetSet.get(pi.part.id).add(pi.net);
+  }
+  const stOf = (part) => { const y = getSym(part.type); return (y && y.sim) || part.type; };
+  const PASS = new Set(['main', 'main3', 'overload', 'mpcb', 'breaker', 'fuse', 'terminal']);
+  const autoNet = (n) => !/^(L\d?|N|PE|PEN|[+-]?\d+ ?V(DC|AC)?|L[+-]|M|GND)$/i.test(n); // Versorgungspotentiale (L1, N, +24V …) nicht durchlaufen
+  for (const m of allParts.filter((x) => ['motor', 'motor3', 'motor6', 'motor_brake'].includes(stOf(x.part)))) {
+    const seenN = new Set([...(partNetSet.get(m.part.id) || [])].filter(autoNet)), seenP = new Set([m.part.id]), found = [];
+    let frontier = [...seenN];
+    for (let hop = 0; hop < 4 && frontier.length; hop++) {
+      const next = [];
+      for (const n of frontier) for (const q of netPins.get(n) || []) {
+        if (seenP.has(q.part.id) || !PASS.has(stOf(q.part))) continue;
+        seenP.add(q.part.id); found.push(q.part);
+        for (const n2 of partNetSet.get(q.part.id) || []) if (autoNet(n2) && !seenN.has(n2)) { seenN.add(n2); next.push(n2); }
+      }
+      frontier = next;
+    }
+    const mref = (m.part.ref || '').trim() || m.sym.name;
+    if (found.length && !found.some((q) => ['overload', 'mpcb'].includes(stOf(q)))) issues.push({ s: m.s, part: m.part, text: `Hinweis: Motor ${mref} hat keinen Überlastschutz (Motorschutzrelais oder Motorschutzschalter) im Hauptstromkreis` });
+    const ks = [...new Set(found.filter((q) => ['main', 'main3'].includes(stOf(q))).map((q) => (q.ref || '').trim()).filter(Boolean))];
+    if (stOf(m.part) === 'motor3' && ks.length === 2) {
+      for (const [a, b] of [ks, [ks[1], ks[0]]]) {
+        const ca = coils.get(a); if (!ca) continue;
+        const ok = allParts.some((q) => q.s === ca.s && q.sym.kind === 'nc' && (q.part.ref || '').trim() === b && Math.abs(q.part.x - ca.part.x) < 6);
+        if (!ok) issues.push({ s: ca.s, part: ca.part, text: `Wendeschaltung: Öffner ${b} fehlt im Strompfad der Spule ${a} – ohne gegenseitige Verriegelung droht ein Kurzschluss` });
+      }
+    }
+  }
   // Kennbuchstaben nach DIN EN 81346-2 (übliche Zuordnung)
   const LETTER = { motor: 'M', motor3: 'M', motor6: 'M', motor_brake: 'M', lamp: 'PE', led: 'PE', fuse: 'F', breaker: 'FQ', mpcb: 'QF', rcd: 'F', overload: 'F', pb_no: 'S', pb_nc: 'S', estop: 'S', switch: 'SQ', terminal: 'X', coil: 'KQ', coil_on: 'K', coil_off: 'K', transformer: 'T', heater: 'E' };
   for (const x of allParts) {
