@@ -106,6 +106,8 @@ Schlicht, modern, offline. Kein Abo, keine Werbung.
   Annäherungs-Raute, 07-20-02), Temperaturschalter (ϑ ohne Kasten); FUP-Speicher SR/RS mit S1/R1 (IEC 61131-3); Normnummer im Eigenschaften-Fenster. Kontaktnummern nach DIN EN 50005
   (Hilfskontakte 13-14/21-22, Zeitrelais 5-6/7-8, Überlastrelais 95-96/97-98, Hauptkontakte 1-2/3-4/5-6)
   – **Schaltzeichen-Legende** (Export → Legende): alle verwendeten Zeichen mit Benennung, Kennbuchstabe, Normnummer
+- **Erwärmung im Schaltschrank** (Aufbauplan → Mehr → „Erwärmung berechnen“): Verlustleistung je Gerät (Richtwerte,
+  änderbar), wirksame Oberfläche nach IEC/TR 60890 je Aufstellung, ΔT, Innentemperatur und nötige Kühlleistung
 - **Klemmenplan als PDF** (Export → Klemmenplan): je Klemmleiste eine Tabelle mit Zielen innen/außen (BMK:Anschluss),
   Potential und Blatt – mehrseitig, A4 hoch
 - **Planprüfung** meldet zusätzlich: Motor ohne Überlastschutz im Hauptstromkreis, Wendeschaltung ohne gegenseitige

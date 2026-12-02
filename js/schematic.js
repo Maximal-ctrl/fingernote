@@ -7,6 +7,7 @@ import { openSymbolEditor } from './symed.js';
 import { NORM, SYMBOLS, CATEGORIES, INSTALL_CATEGORIES, CABINET_CATEGORIES, PLANT_CATEGORIES, cab, xf, partPins, partBox, isVertical, drawSymbol, getSym, registerCustom, unregisterCustom, allSymbols } from './schem-symbols.js';
 import * as store from './store.js';
 import { buildPdf } from './pdfio.js';
+import { field } from './pickers.js';
 import { offerFile } from './editor-ui.js';
 
 export const SHEET_SIZES = { A4: { w: 297, h: 210, cols: 8, rows: 4, label: 'A4 quer' }, A3: { w: 420, h: 297, cols: 10, rows: 6, label: 'A3 quer' } };
@@ -2912,6 +2913,64 @@ export class SchematicEditor {
   }
 
   /** Installationsplan: Geräte zählen, Leitungslängen je Typ aus dem Maßstab (+10 % Zuschlag) */
+  /** Schaltschrank: überschlägige Erwärmung nach IEC/TR 60890 (Verlustleistung, wirksame Oberfläche, ΔT) */
+  async heatDialog() {
+    const LOSS = { cab_mcb1: 2, cab_mcb3: 6, cab_rcd2: 1.5, cab_rcd4: 3, cab_rcbo: 2.5, cab_main: 3, cab_spd: 0.5, cab_contactor: 3, cab_aux: 1.5, cab_mpcb: 6, cab_ovl: 3,
+      cab_timer: 1.5, cab_coupler: 0.5, cab_coupler_pi: 0.5, cab_impulse: 1, cab_stair: 1, cab_psu: 12, cab_bell: 2, cab_meter: 2, cab_logo: 3, cab_logo_dm: 2, cab_1214: 12,
+      cab_1212: 9, cab_sm1200: 2, cab_1511: 6, cab_sm1500: 2, cab_pm1500: 8, cab_et200: 3, cab_safety: 3, cab_smps: 30, cab_smps_s: 10, cab_switch: 5, cab_rpi: 5,
+      cab_board: 10, cab_relay8: 3, cab_io_rem: 2, cab_term: 0.2, cab_term_n: 0.2, cab_term_pe: 0, cab_term_2: 0.3, cab_term_fuse: 0.5, cab_door_lamp: 0.5 };
+    const groups = new Map();
+    for (const pg of this.pages) for (const p of pg.sch.parts) {
+      const sym = getSym(p.type); if (!sym || sym.kind !== 'cab' || !/^cab_/.test(p.type)) continue;
+      if (/^cab_(duct|rail|term_end|holder|door_label|wall|plate)/.test(p.type)) continue;
+      const g = groups.get(p.type) || { name: sym.name, n: 0, w: (this.nb.heatLoss || {})[p.type] ?? LOSS[p.type] ?? 1 };
+      g.n++; groups.set(p.type, g);
+    }
+    if (!groups.size) { toast('Noch keine Geräte im Schaltschrank'); return; }
+    const b = this.cabBox();
+    const num = (v, step = 1) => el('input', { class: 'inp', type: 'number', min: '0', step: String(step), value: String(v) });
+    const Wi = num(b.w, 50), Hi = num(b.h, 50), Di = num(b.d, 50), Ta = num(this.nb.heatTa ?? 35), Tm = num(this.nb.heatTmax ?? 40);
+    const mount = el('select', { class: 'inp' }, el('option', { value: 'wall' }, 'Wandmontage (Rückwand verdeckt)'), el('option', { value: 'free' }, 'freistehend, Einzelgehäuse'), el('option', { value: 'row' }, 'Reihe, Mittelgehäuse'));
+    mount.value = this.nb.heatMount || 'wall';
+    const rows = [...groups].sort((a, c) => c[1].n * c[1].w - a[1].n * a[1].w).map(([type, g]) => {
+      const inp = num(g.w, 0.5); inp.style.width = '5.5em';
+      inp.addEventListener('input', calc);
+      return { type, g, inp };
+    });
+    const table = el('table', { class: 'mat-tbl' }, el('tr', null, el('th', null, 'Gerät'), el('th', null, 'Anz.'), el('th', null, 'W je Gerät')),
+      ...rows.map((r) => el('tr', null, el('td', null, r.g.name), el('td', null, String(r.g.n)), el('td', null, r.inp))));
+    const out = el('div', { class: 'calc-res' });
+    function calc() {
+      const W = (+Wi.value || 0) / 1000, H = (+Hi.value || 0) / 1000, D = (+Di.value || 0) / 1000;
+      // wirksame Oberfläche nach IEC/TR 60890 bzw. VDE 0660-507 (Faktoren 1,8 für freie Seitenflächen, 1,4 für Dach)
+      const A = mount.value === 'free' ? 1.8 * H * (W + D) + 1.4 * W * D : mount.value === 'row' ? 1.8 * W * H + 1.4 * W * D + D * H : 1.4 * W * (H + D) + 1.8 * D * H;
+      const P = rows.reduce((s, r) => s + r.g.n * (+r.inp.value || 0), 0);
+      const k = 5.5; // Stahlblech, W/(m²·K)
+      const dT = A > 0 ? P / (k * A) : 0, Ti = (+Ta.value || 0) + dT, Tmax = +Tm.value || 0;
+      const need = P - k * A * (Tmax - (+Ta.value || 0));
+      const f = (v, d = 1) => v.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d });
+      out.replaceChildren(
+        el('div', { class: 'calc-r' }, el('span', null, 'Verlustleistung gesamt'), el('b', null, `${f(P)} W`)),
+        el('div', { class: 'calc-r' }, el('span', null, 'wirksame Oberfläche A'), el('b', null, `${f(A, 2)} m²`)),
+        el('div', { class: 'calc-r' }, el('span', null, 'Temperaturerhöhung ΔT = P / (k · A)'), el('b', null, `${f(dT)} K`)),
+        el('div', { class: 'calc-r' }, el('span', null, 'Innentemperatur (oben, überschlägig)'), el('b', { style: `color:${Ti > Tmax ? '#d62828' : '#139a52'}` }, `${f(Ti)} °C ${Ti > Tmax ? '✗ zu warm' : '✓'}`)),
+        need > 0 ? el('div', { class: 'calc-r' }, el('span', null, 'nötige Kühlleistung (Lüfter/Klimagerät)'), el('b', { style: 'color:#d62828' }, `≈ ${f(need, 0)} W`)) : el('div', { class: 'calc-r' }, el('span', null, 'Kühlung'), el('b', null, 'nicht nötig')));
+    }
+    for (const i of [Wi, Hi, Di, Ta, Tm]) i.addEventListener('input', calc);
+    mount.addEventListener('change', calc);
+    calc();
+    const body = el('div', null,
+      el('div', { class: 'form-grid' }, field('Breite (mm)', Wi), field('Höhe (mm)', Hi), field('Tiefe (mm)', Di), field('Aufstellung', mount), field('Umgebung (°C)', Ta), field('max. innen (°C)', Tm)),
+      out, el('p', { class: 'field-hint' }, 'Verlustleistungen sind typische Richtwerte – genaue Werte aus den Herstellerdatenblättern eintragen. Stahlblechgehäuse, k = 5,5 W/(m²·K). Überschlag nach IEC/TR 60890, ersetzt keinen Nachweis nach DIN EN 61439.'),
+      el('div', { class: 'mat-wrap' }, table));
+    const ok = await dialog({ title: 'Erwärmung im Schaltschrank', wide: true, body, buttons: [{ label: 'Schließen', value: null }, { label: 'Werte merken', value: true, primary: true }] });
+    if (ok) {
+      this.nb.heatTa = +Ta.value; this.nb.heatTmax = +Tm.value; this.nb.heatMount = mount.value;
+      this.nb.heatLoss = Object.fromEntries(rows.map((r) => [r.type, +r.inp.value || 0]));
+      this.saveSoon(); toast('Gespeichert');
+    }
+  }
+
   async installMaterial() {
     const devs = new Map(), cables = new Map();
     let noScale = false;
@@ -3091,6 +3150,7 @@ export class SchematicEditor {
         { label: this.nb.cabList === false ? 'Geräteliste einblenden' : 'Geräteliste ausblenden', icon: 'list', run: () => { this.nb.cabList = this.nb.cabList === false; this.saveSoon(); this.draw(); } },
         { label: this.nb.cabDrill ? 'Bohrplan ausblenden' : 'Bohrplan einblenden (Tür/Wände)', icon: 'ruler', run: () => { this.nb.cabDrill = !this.nb.cabDrill; this.saveSoon(); this.draw(); if (this.nb.cabDrill && !(this.sh.meta.mount && this.sh.meta.mount !== 'plate')) toast('Der Bohrplan erscheint auf Tür und Wänden – oben über „Montageplatte ▾“ wechseln.', { ms: 4000 }); } },
         { label: 'Bohrliste exportieren (CSV)', icon: 'download', run: () => this.exportDrill() },
+        { label: 'Erwärmung berechnen …', icon: 'wand', run: () => this.heatDialog() },
         { label: '3D-Ansicht', icon: 'cube', run: () => this.action('view3d') },
         { sep: true }] : []),
       { label: 'Schriftfeld bearbeiten …', icon: 'pencil', run: () => this.titleDialog() },
