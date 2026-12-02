@@ -3058,8 +3058,12 @@ export class SchematicEditor {
     const A = analyze(this.sheets());
     const pinNet = new Map();
     for (const n of A.nets) for (const q of n.pins) pinNet.set(`${q.part.id}:${q.pin.i}`, n.name);
-    const rows = [['Klemme', 'Potential oben/1', 'Potential unten/2', 'Blatt', 'Bemerkung']];
-    this.sheets().forEach((sh, s) => sh.parts.filter((p) => p.type === 'terminal').forEach((p) => rows.push([p.ref, pinNet.get(`${p.id}:0`) || '', pinNet.get(`${p.id}:1`) || '', s + 1, p.note])));
+    const tgt = (p, i) => {
+      const n = A.nets.find((q) => q.pins.some((x) => x.part.id === p.id && x.pin.i === i)); if (!n) return '';
+      return n.pins.filter((x) => x.part.id !== p.id).map((x) => `${(x.part.ref || '').trim() || getSym(x.part.type)?.name || '?'}:${(A.pinLabels.get(x.part.id) || [])[x.pin.i] || x.pin.name || x.pin.i + 1}`).join(', ');
+    };
+    const rows = [['Klemmleiste', 'Klemme', 'Ziel innen (1)', 'Ziel außen (2)', 'Potential oben/1', 'Potential unten/2', 'Blatt', 'Bemerkung']];
+    this.sheets().forEach((sh, s) => sh.parts.filter((p) => p.type === 'terminal').forEach((p) => rows.push([p.ref, p.val || '', tgt(p, 0), tgt(p, 1), pinNet.get(`${p.id}:0`) || '', pinNet.get(`${p.id}:1`) || '', s + 1, p.note])));
     if (rows.length === 1) { toast('Keine Klemmen im Plan'); return; }
     offerFile(this.csv(rows), `${safeFileName(this.nb.name)} – Klemmenplan.csv`, 'Klemmenplan ist fertig');
   }
