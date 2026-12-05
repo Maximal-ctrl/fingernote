@@ -1302,6 +1302,7 @@ export class Library {
         'Automatisch: Der Finger zeichnet, bis ein Apple Pencil benutzt wird – danach scrollt der Finger.'),
       row('Zeichnen & halten → gerade', toggle(st.holdShape, (v) => saveSettings({ holdShape: v })), 'Stift am Ende kurz stillhalten macht aus einem welligen Strich eine gerade Linie, aus einem Strich mit Knicken einen geraden Linienzug und aus einem Viereck ein sauberes Rechteck. Kreise, Dreiecke, Sechsecke … gibt es im Formen-Werkzeug.'),
       row('Haltezeit', segmented([['0.5', '0,5 s'], ['1', '1 s'], ['1.5', '1,5 s'], ['2', '2 s'], ['3', '3 s']], String(st.holdTime || 1), (v) => saveSettings({ holdTime: +v })), 'So lange muss der Stift stillstehen.'),
+      row('Strichglättung', segmented([['0', 'Aus'], ['0.3', 'Leicht'], ['0.5', 'Mittel'], ['0.75', 'Stark']], String(st.smoothing == null ? 0.5 : st.smoothing), (v) => saveSettings({ smoothing: +v })), 'Beruhigt zittrige, langsame Striche. Schnelle Handschrift bleibt direkt.'),
       row('Wegkritzeln radiert', toggle(st.scribbleErase, (v) => saveSettings({ scribbleErase: v })), 'Mit dem Stift im Zickzack über Schrift fahren löscht sie – ohne Werkzeugwechsel.'),
       row('Radierer springt zurück', toggle(st.eraserBack, (v) => saveSettings({ eraserBack: v })), 'Nach dem Radieren automatisch wieder das vorige Werkzeug.'),
       row('Tipp-Gesten', toggle(st.tapUndo, (v) => saveSettings({ tapUndo: v })), 'Zwei Finger tippen = Rückgängig, drei Finger = Wiederholen.'),

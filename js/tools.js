@@ -48,6 +48,16 @@ class InkAction {
       if (this.rl0 == null) { lx = R.snapStart(this.ruler, lx, this.L); this.rl0 = lx; }
       else lx = R.snapEnd(this.ruler, lx, this.rl0);
       [sx, sy] = R.projectLx(this.ruler, lx);
+    } else if (!this.straight && this.tool !== 'shape') {
+      // Strichglättung: langsame, zittrige Bewegungen werden beruhigt, schnelle bleiben direkt (kein Nachziehen)
+      if (this.sm == null) { const v = getSettings().smoothing; this.sm = Math.max(0, Math.min(0.9, v == null ? 0.5 : +v)); }
+      this.raw = pt;
+      if (this.sm > 0 && this.f) {
+        const sp = Math.hypot(sx - this.f.x, sy - this.f.y);
+        const a = Math.min(1, 1 - this.sm * 0.85 + sp / 40);
+        sx = this.f.x + (sx - this.f.x) * a; sy = this.f.y + (sy - this.f.y) * a;
+      }
+      this.f = { x: sx, y: sy };
     }
     const { x, y } = this.ed.toPage(this.L, sx, sy);
     const pts = this.stroke.pts;
@@ -156,6 +166,8 @@ class InkAction {
     }
     if (this.straight) this.stroke.sh = true;
     if (!this.stroke.pts.length) return;
+    // geglätteter Strich endet genau dort, wo der Stift abgehoben wurde
+    if (this.f && this.raw && this.sm > 0 && !this.shaped && !this.straight && this.tool !== 'shape') { this.f = null; this.add(this.raw); }
     if (this.ruler && this.stroke.pts.length >= 6) { const q = this.stroke.pts; this.ed.ruler.noteLine(this.L, q[0], q[1], q[3], q[4]); }
     if (this.tool === 'pen' && !this.shaped && !this.straight && getSettings().scribbleErase && ed.scribbleErase(this.page, this.stroke)) return;
     ed.addStroke(this.page, this.stroke);
