@@ -13,6 +13,7 @@ import * as accounts from './accounts.js';
 import { showLegal } from './legal.js';
 import * as ms from './msnotes.js';
 import * as gd from './gdrive.js';
+import { renderFriends, friendsTabVisible } from './friends-ui.js';
 import { importFiles, oneNoteTree, importOneNote } from './importers.js';
 
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -23,6 +24,7 @@ const TABS = [
   ['all', 'book', 'Bibliothek'],
   ['fav', 'star', 'Favoriten'],
   ['recent', 'clock', 'Zuletzt'],
+  ['friends', 'users', 'Freunde'],
   ['trash', 'trash', 'Papierkorb'],
 ];
 
@@ -50,7 +52,7 @@ export class Library {
       <aside class="lib-nav">
         <div class="brand">${logoSvg(34)}<span>FingerNote</span></div>
         <nav class="nav-tabs">
-          ${TABS.map(([k, ic, label]) => `<button data-tab="${k}">${icon(ic)}<span>${label}</span></button>`).join('')}
+          ${TABS.filter(([k]) => k !== 'friends' || friendsTabVisible()).map(([k, ic, label]) => `<button data-tab="${k}">${icon(ic)}<span>${label}</span></button>`).join('')}
         </nav>
         <div class="nav-folders"></div>
         <div class="nav-resize" title="Breite ziehen (Doppelklick: zurücksetzen)"></div>
@@ -179,7 +181,7 @@ export class Library {
     const inFolder = !!f && this.tab === 'all' && !this.query;
     this.backBtn.hidden = !inFolder;
     this.crumb.hidden = !inFolder;
-    const titles = { world: 'Meine Welt', all: 'Bibliothek', fav: 'Favoriten', recent: 'Zuletzt bearbeitet', trash: 'Papierkorb' };
+    const titles = { world: 'Meine Welt', all: 'Bibliothek', fav: 'Favoriten', recent: 'Zuletzt bearbeitet', trash: 'Papierkorb', friends: 'Freunde' };
     this.h1.textContent = this.query ? 'Suche' : inFolder ? f.name : titles[this.tab];
     if (inFolder) {
       // Klickbarer Pfad: Bibliothek › Ordner › Unterordner
@@ -195,6 +197,7 @@ export class Library {
     this.root.classList.toggle('world-mode', this.tab === 'world' && !this.query);
 
     if (this.query) { await this.renderSearch(c); return; }
+    if (this.tab === 'friends') { await renderFriends(this, c); return; }
 
     if (this.tab === 'world') {
       c.append(this.world.el);
@@ -1065,6 +1068,16 @@ export class Library {
       el('div', { class: 'banner-txt' }, el('b', null, title), el('span', null, text)),
       action ? el('button', { class: 'btn primary sm', onclick: action.run }, action.label) : null,
       onClose ? el('button', { class: 'ib sm', 'aria-label': 'Ausblenden', html: icon('x'), onclick: onClose }) : null);
+  }
+
+  /** Zahl offener Freundschaftsanfragen am Reiter „Freunde“. */
+  updateFriendBadge(n) {
+    const b = this.root.querySelector('[data-tab="friends"]');
+    if (!b) return;
+    let d = b.querySelector('.tab-badge');
+    if (!n) { if (d) d.remove(); return; }
+    if (!d) { d = el('span', { class: 'tab-badge' }); b.append(d); }
+    d.textContent = n;
   }
 
   renderSync() {

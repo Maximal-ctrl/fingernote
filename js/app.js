@@ -8,6 +8,8 @@ import { toast } from './ui.js';
 import * as accounts from './accounts.js';
 import * as ms from './msnotes.js';
 import * as gd from './gdrive.js';
+import * as fr from './friends.js';
+import { installInbox } from './friends-ui.js';
 import { silently } from './db.js';
 
 // Immer über die sichere Adresse (https) laden – außer beim lokalen Testen
@@ -101,6 +103,8 @@ class App {
     window.fingernoteStarted = true;
     await this.library.refresh();
     gd.startAutoSync();
+    installInbox(this);
+    fr.start(this);
 
     if (oauth && oauth.purpose === 'notes') {
       const parent = sessionStorage.getItem('fingernote.notesParent') || null;
@@ -125,6 +129,10 @@ class App {
         else {
           gd.markNeedLogin(false);
           if (gAuth.then === 'restore') this.library.driveRestore();
+          else if (gAuth.then === 'friends') {
+            this.library.setTab('friends');
+            fr.signIn().then(() => { fr.start(this); toast('Freunde ist aktiv'); this.library.render(); }).catch((e) => toast(e.message, { ms: 7000 }));
+          }
           else if (gAuth.then === 'dialog') this.library.googleDialog();
           else gd.upload().then(() => toast('In Google Drive gesichert')).catch((e) => toast(e.message));
         }
@@ -175,6 +183,7 @@ class App {
 
   async openNotebook(id, pageId) {
     localStorage.setItem(accounts.accountKey('opened'), JSON.stringify([id, ...this.recentOpened().filter((x) => x !== id)].slice(0, 12)));
+    setTimeout(() => window.dispatchEvent(new Event('fingernote:opened')), 800);
     const item = await store.getItem(id);
     if (item && ['schematic', 'install', 'cabinet', 'plant'].includes(item.mode)) {
       this.libEl.hidden = true;
@@ -209,6 +218,7 @@ class App {
   async lock() {
     if (this.editor && this.editor.isOpen) await this.editor.close();
     if (this.sch && this.sch.isOpen) await this.sch.close();
+    await fr.goOffline();
     accounts.logout();
   }
 }

@@ -205,6 +205,51 @@ nächsten Start still im Hintergrund (kurzer Sprung zu Google und zurück), oder
 Plattform „Single-Page-Anwendung“, Umleitungs-URI `https://maximal-ctrl.github.io/fingernote/`). Sie wird
 beim ersten „Aus OneNote importieren“ abgefragt. Die frühere OneDrive-Sicherung gibt es nicht mehr.
 
+## Freunde einrichten (optional, kostenlos)
+
+Mit „Freunde“ (Reiter in der Seitenleiste) können sich Nutzer mit Google-Konto gegenseitig hinzufügen,
+sehen, wer gerade in welchem Buch schreibt, sich anstupsen („Darf ich mitmachen?“) und Bücher als
+Kopie teilen. Ohne Einrichtung bleibt der Reiter eine Info-Seite.
+
+1. [console.firebase.google.com](https://console.firebase.google.com) → **dasselbe Google-Cloud-Projekt** wählen,
+   in dem die Google-OAuth-Client-ID liegt (sonst nimmt Firebase die Google-Anmeldung nicht an).
+2. **Authentication** → Anmeldemethode → **Google** aktivieren. Unter *Einstellungen → Autorisierte Domains*
+   `<name>.github.io` eintragen.
+3. **Realtime Database** anlegen (Standort z. B. `europe-west1`), dann unter **Regeln** einfügen:
+
+```json
+{
+  "rules": {
+    "profiles": { "$uid": { ".read": "auth != null", ".write": "auth != null && auth.uid === $uid" } },
+    "emails": { "$k": { ".read": "auth != null",
+      ".write": "auth != null && auth.token.email_verified === true && $k === auth.token.email.toLowerCase().replace('.', ',') && (!newData.exists() || newData.val() === auth.uid)" } },
+    "friends": { "$uid": { ".read": "auth != null && auth.uid === $uid", "$f": { ".write": "auth != null && auth.uid === $uid" } } },
+    "requests": { "$to": { ".read": "auth != null && auth.uid === $to", "$from": { ".write": "auth != null && (auth.uid === $from || auth.uid === $to)" } } },
+    "accepted": { "$uid": { ".read": "auth != null && auth.uid === $uid", "$f": {
+      ".write": "auth != null && (auth.uid === $uid || (auth.uid === $f && root.child('requests').child($f).child($uid).exists()))" } } },
+    "presence": { "$uid": {
+      ".read": "auth != null && (auth.uid === $uid || root.child('friends').child($uid).child(auth.uid).exists())",
+      ".write": "auth != null && auth.uid === $uid" } },
+    "pokes": { "$to": { ".read": "auth != null && auth.uid === $to", "$id": {
+      ".write": "auth != null && (auth.uid === $to || (!data.exists() && newData.child('from').val() === auth.uid && root.child('friends').child($to).child(auth.uid).exists()))" } } },
+    "answers": { "$to": { ".read": "auth != null && auth.uid === $to", "$id": {
+      ".write": "auth != null && (auth.uid === $to || (!data.exists() && newData.child('from').val() === auth.uid && root.child('friends').child($to).child(auth.uid).exists()))" } } },
+    "shares": { "$id": {
+      ".read": "auth != null && (data.child('owner').val() === auth.uid || data.child('to').val() === auth.uid)",
+      ".write": "auth != null && ((!data.exists() && newData.child('owner').val() === auth.uid && root.child('friends').child(newData.child('to').val()).child(auth.uid).exists()) || (data.exists() && !newData.exists() && (data.child('owner').val() === auth.uid || data.child('to').val() === auth.uid)))" } }
+  }
+}
+```
+
+4. *Projekteinstellungen → Allgemein*: **Web-API-Schlüssel** und die **Datenbank-URL**
+   (`https://…firebasedatabase.app` oder `https://….firebaseio.com`) in `js/config.js` bei `FIREBASE` eintragen
+   (oder zum Ausprobieren in der App unter „Freunde“).
+
+So funktioniert es: Den Status („schreibt gerade in …“) sehen nur angenommene Freunde, er lässt sich mit
+„Status zeigen“ abschalten. Anstupsen fragt den Freund, ob du bei seinem geöffneten Buch mitmachen darfst –
+stimmt er zu, bekommst du eine **Kopie**; schickst du sie über „Buch senden“ zurück, ersetzt sie seine Fassung
+(abwechselnd arbeiten, kein gleichzeitiges Live-Bearbeiten). „Meine Daten löschen“ entfernt alles beim Dienst.
+
 ## Vor einer Veröffentlichung (Rechtliches)
 - In `js/config.js` bei `LEGAL` Name, Anschrift und E-Mail eintragen → erscheinen in der App unter
   **Einstellungen → Hilfe & Rechtliches** und auf dem Anmeldebildschirm (Impressum nach § 5 DDG,

@@ -75,6 +75,8 @@ const P = {
   layerBack: '<rect x="4" y="4" width="12" height="12" rx="2" fill="currentColor" fill-opacity=".25"/><path d="M20 8v10a2 2 0 01-2 2H8"/>',
   dropper: '<path d="M19.5 4.5a2.1 2.1 0 00-3 0L13 8l-1-1-2 2 1 1-6.5 6.5V20h3.5L14.5 13.5l1 1 2-2-1-1 3-3a2.1 2.1 0 000-3z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/><path d="M16 4.6a3.5 3.5 0 010 6.8M18 13.6a6.5 6.5 0 013.5 6.4"/>',
+  send: '<path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/>',
   logout: '<path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/>',
   cloud: '<path d="M7 18a5 5 0 01-.5-9.97A6 6 0 0118 9a4.5 4.5 0 01-.5 9z"/>',
   cloudUp: '<path d="M7 18a5 5 0 01-.5-9.97A6 6 0 0118 9a4.5 4.5 0 01-.5 9"/><path d="M12 12v8M9 15l3-3 3 3"/>',

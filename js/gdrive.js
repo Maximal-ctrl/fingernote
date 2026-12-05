@@ -37,6 +37,13 @@ export function tokenValid(acc = currentAccount()) {
   return !!(t && Date.now() < t.exp - 60000);
 }
 
+/** Gültiges Google-Zugriffstoken des angemeldeten Kontos (für die Anmeldung bei „Freunde“) oder null. */
+export function accessToken(acc = currentAccount()) {
+  const g = linked(acc);
+  const t = g && getToken(g.sub);
+  return t && Date.now() < t.exp - 60000 ? t.access : null;
+}
+
 // ---------------------------------------------------------------- Status der Sicherung
 const stKey = () => `fingernote.gstate.${currentAccount() ? currentAccount().id : 'main'}`;
 // „busy“ gilt nur für diese Sitzung – wird die App mitten im Hochladen geschlossen, darf es nicht hängen bleiben.
