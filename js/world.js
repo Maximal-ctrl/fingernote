@@ -50,6 +50,12 @@ export class World {
     const nodes = [];
     const edges = [];
     let maxDepth = 0;
+    // Ringabstände: genug Platz, damit Knoten einer Ebene sich nicht überlappen
+    const perDepth = [];
+    const count = (id, d) => { for (const k of byParent.get(id) || []) { perDepth[d] = (perDepth[d] || 0) + 1; count(k.id, d + 1); } };
+    count(null, 1);
+    const ring = [0];
+    for (let d = 1; d < perDepth.length; d++) ring[d] = Math.max(ring[d - 1] + (d === 1 ? 170 : 150), (perDepth[d] * 128) / (2 * Math.PI));
     const place = (parentId, depth, a0, a1, px, py) => {
       const kids = byParent.get(parentId) || [];
       const total = kids.reduce((s, k) => s + weight.get(k.id), 0) || 1;
@@ -57,9 +63,9 @@ export class World {
       for (const k of kids) {
         const span = ((a1 - a0) * weight.get(k.id)) / total;
         const mid = a + span / 2;
-        const r = depth * RING;
+        const r = ring[depth];
         const x = Math.cos(mid) * r, y = Math.sin(mid) * r;
-        nodes.push({ it: k, x, y, depth });
+        nodes.push({ it: k, x, y, depth, kids: (byParent.get(k.id) || []).length });
         edges.push({ x0: px, y0: py, x1: x, y1: y, color: k.color, depth });
         maxDepth = Math.max(maxDepth, depth);
         place(k.id, depth + 1, a, a + span, x, y);
@@ -68,51 +74,72 @@ export class World {
     };
     place(null, 1, -Math.PI / 2, Math.PI * 1.5, 0, 0);
 
-    const svg = sv('svg', { class: 'world-svg', width: '100%', height: '100%' });
+    const svg = sv('svg', { class: 'world-svg' + (this.view ? '' : ' enter'), width: '100%', height: '100%' });
     const defs = sv('defs');
     const g = sv('linearGradient', { id: 'wroot', x1: '0', y1: '1', x2: '1', y2: '0' },
       sv('stop', { offset: '0', 'stop-color': '#5b8cff' }), sv('stop', { offset: '.55', 'stop-color': '#8b5cf6' }), sv('stop', { offset: '1', 'stop-color': '#ff6fb1' }));
-    const glow = sv('radialGradient', { id: 'wglow' }, sv('stop', { offset: '0', 'stop-color': '#8b5cf6', 'stop-opacity': '.35' }), sv('stop', { offset: '1', 'stop-color': '#8b5cf6', 'stop-opacity': '0' }));
-    defs.append(g, glow);
+    const glow = sv('radialGradient', { id: 'wglow' }, sv('stop', { offset: '0', 'stop-color': '#8b5cf6', 'stop-opacity': '.3' }), sv('stop', { offset: '1', 'stop-color': '#8b5cf6', 'stop-opacity': '0' }));
+    // Glanzlicht für Kugeln („Glas“)
+    const shine = sv('linearGradient', { id: 'wshine', x1: '0', y1: '0', x2: '0', y2: '1' },
+      sv('stop', { offset: '0', 'stop-color': '#fff', 'stop-opacity': '.42' }), sv('stop', { offset: '1', 'stop-color': '#fff', 'stop-opacity': '0' }));
+    const shade = sv('radialGradient', { id: 'wshade', cx: '.5', cy: '.25', r: '.8' },
+      sv('stop', { offset: '.55', 'stop-color': '#000', 'stop-opacity': '0' }), sv('stop', { offset: '1', 'stop-color': '#000', 'stop-opacity': '.18' }));
+    defs.append(g, glow, shine, shade);
     svg.append(defs);
     const layer = sv('g', { class: 'world-layer' });
     svg.append(layer);
     // Umlaufbahnen
-    for (let d = 1; d <= Math.max(1, maxDepth); d++) layer.append(sv('circle', { cx: 0, cy: 0, r: d * RING, class: 'orbit' }));
-    layer.append(sv('circle', { cx: 0, cy: 0, r: 150, fill: 'url(#wglow)' }));
+    for (let d = 1; d <= maxDepth; d++) layer.append(sv('circle', { cx: 0, cy: 0, r: ring[d], class: 'orbit' }));
+    layer.append(sv('circle', { cx: 0, cy: 0, r: 170, fill: 'url(#wglow)' }));
     // Verbindungen
     for (const e of edges) {
       const mx = (e.x0 + e.x1) / 2, my = (e.y0 + e.y1) / 2;
       const bend = 0.12;
       const cx = mx - (e.y1 - e.y0) * bend, cy = my + (e.x1 - e.x0) * bend;
-      layer.append(sv('path', { d: `M${e.x0} ${e.y0}Q${cx} ${cy} ${e.x1} ${e.y1}`, class: 'link', stroke: e.color || '#888' }));
+      layer.append(sv('path', { d: `M${e.x0} ${e.y0}Q${cx} ${cy} ${e.x1} ${e.y1}`, class: 'link', stroke: e.color || '#888', style: `--i:${e.depth}` }));
     }
     // Mitte: du
-    const root = sv('g', { class: 'wnode root', 'data-root': '1', transform: 'translate(0 0)' },
-      sv('circle', { r: 48, fill: 'url(#wroot)' }),
-      sv('text', { class: 'root-initial', y: 2, 'text-anchor': 'middle', 'dominant-baseline': 'middle' }, document.createTextNode(initials(me.name))),
-      sv('text', { class: 'wlabel strong', y: 74, 'text-anchor': 'middle' }, document.createTextNode('Meine Welt')));
+    const root = sv('g', { class: 'wnode root', 'data-root': '1', transform: 'translate(0 0)', tabindex: '0', role: 'button', 'aria-label': 'Meine Welt – Neu' },
+      sv('g', { class: 'wn-in' },
+        sv('circle', { r: 64, class: 'root-pulse' }),
+        sv('circle', { r: 50, fill: 'url(#wroot)', class: 'root-ball' }),
+        sv('ellipse', { cx: 0, cy: -24, rx: 30, ry: 16, fill: 'url(#wshine)', 'pointer-events': 'none' }),
+        sv('text', { class: 'root-initial', y: 2, 'text-anchor': 'middle', 'dominant-baseline': 'middle' }, document.createTextNode(initials(me.name))),
+        pill('Meine Welt', 80, true)));
     layer.append(root);
     // Knoten
+    let i = 0;
     for (const n of nodes) {
       const it = n.it;
       const folder = it.kind === 'folder';
-      const grp = sv('g', { class: `wnode ${folder ? 'folder' : 'book'}`, 'data-id': it.id, transform: `translate(${n.x} ${n.y})` });
-      if (folder) grp.append(sv('rect', { x: -30, y: -30, width: 60, height: 60, rx: 18, class: 'nbg', style: `--c:${it.color || '#64748b'}` }));
-      else grp.append(sv('circle', { r: 30, class: 'nbg', style: `--c:${it.color || '#6a5cff'}` }));
-      const ic = sv('g', { transform: 'translate(-12 -12)', class: 'nicon' }, sv('path', { d: folder ? ICON.folder : it.mode === 'canvas' ? ICON.canvas : it.mode === 'schematic' ? ICON.schematic : it.mode === 'install' ? ICON.install : it.mode === 'cabinet' ? ICON.cabinet : it.mode === 'plant' ? ICON.plant : ICON.pages }));
-      grp.append(ic);
-      if (it.fav) grp.append(sv('circle', { cx: 22, cy: -22, r: 7, class: 'nfav' }));
-      grp.append(sv('text', { class: 'wlabel', y: 50, 'text-anchor': 'middle' }, document.createTextNode(short(it.name))));
+      const c = it.color || (folder ? '#64748b' : '#6a5cff');
+      const grp = sv('g', { class: `wnode ${folder ? 'folder' : 'book'}`, 'data-id': it.id, transform: `translate(${n.x} ${n.y})`, tabindex: '0', role: 'button', 'aria-label': `${folder ? 'Ordner' : 'Buch'} ${it.name}` });
+      const inner = sv('g', { class: 'wn-in', style: `--c:${c};--i:${i++}` });
+      if (folder) {
+        inner.append(sv('rect', { x: -32, y: -32, width: 64, height: 64, rx: 21, class: 'nbg' }));
+        inner.append(sv('rect', { x: -32, y: -32, width: 64, height: 64, rx: 21, class: 'nring' }));
+      } else {
+        inner.append(sv('circle', { r: 32, class: 'nbg' }));
+        inner.append(sv('circle', { r: 32, fill: 'url(#wshade)', 'pointer-events': 'none' }));
+        inner.append(sv('ellipse', { cx: 0, cy: -15, rx: 17, ry: 9, fill: 'url(#wshine)', 'pointer-events': 'none' }));
+      }
+      inner.append(sv('g', { transform: 'translate(-13 -13) scale(1.08)', class: 'nicon' }, sv('path', { d: folder ? ICON.folder : it.mode === 'canvas' ? ICON.canvas : it.mode === 'schematic' ? ICON.schematic : it.mode === 'install' ? ICON.install : it.mode === 'cabinet' ? ICON.cabinet : it.mode === 'plant' ? ICON.plant : ICON.pages })));
+      if (folder && n.kids) inner.append(sv('g', { class: 'nbadge', transform: 'translate(25 -25)' }, sv('circle', { r: 11 }), sv('text', { y: 0.5, 'text-anchor': 'middle', 'dominant-baseline': 'middle' }, document.createTextNode(String(n.kids)))));
+      if (it.fav) inner.append(sv('path', { class: 'nfav', transform: `translate(${folder ? -26 : -23} -26) scale(.62)`, d: 'M12 2l3 6.3 6.9.9-5 4.8 1.2 6.8L12 17.6 5.9 20.8 7.1 14l-5-4.8 6.9-.9z' }));
+      inner.append(pill(short(it.name), 58));
+      grp.append(inner);
       layer.append(grp);
     }
     if (!items.length) {
-      layer.append(sv('text', { class: 'wlabel hint', y: 130, 'text-anchor': 'middle' }, document.createTextNode('Tippe auf „+ Neu“, um dein erstes Buch oder einen Ordner zu erstellen')));
+      layer.append(sv('text', { class: 'wlabel hint', y: 140, 'text-anchor': 'middle' }, document.createTextNode('Tippe auf „+ Neu“, um dein erstes Buch oder einen Ordner zu erstellen')));
     }
     this.el.replaceChildren(svg);
     this.svg = svg;
     this.layer = layer;
-    this.extent = Math.max(1, maxDepth) * RING + 140;
+    // Ausdehnung aus den echten Positionen (plus Platz für Beschriftungen)
+    let x0 = -90, x1 = 90, y0 = -80, y1 = 110;
+    for (const n of nodes) { x0 = Math.min(x0, n.x - 80); x1 = Math.max(x1, n.x + 80); y0 = Math.min(y0, n.y - 50); y1 = Math.max(y1, n.y + 85); }
+    this.box = { x0, x1, y0, y1 };
     if (!this.view) requestAnimationFrame(() => this.fit());
     else this.apply();
   }
@@ -120,8 +147,9 @@ export class World {
   fit() {
     const r = this.el.getBoundingClientRect();
     if (!r.width) return;
-    const k = clamp(Math.min(r.width, r.height) / (this.extent * 2), 0.25, 1.4);
-    this.view = { x: r.width / 2, y: r.height / 2 - 20, k };
+    const b = this.box || { x0: -200, x1: 200, y0: -200, y1: 200 };
+    const k = clamp(Math.min((r.width - 40) / (b.x1 - b.x0), (r.height - 110) / (b.y1 - b.y0)), 0.3, 1.25);
+    this.view = { x: r.width / 2 - ((b.x0 + b.x1) / 2) * k, y: (r.height - 70) / 2 - ((b.y0 + b.y1) / 2) * k + 6, k };
     this.apply();
   }
 
@@ -199,8 +227,24 @@ export class World {
       else { this.view.x -= e.deltaX; this.view.y -= e.deltaY; this.apply(); }
     }, { passive: false });
     this.el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+    // Tastatur: Enter/Leertaste öffnet den fokussierten Knoten
+    this.el.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const node = e.target.closest && e.target.closest('.wnode');
+      if (!node) return;
+      e.preventDefault();
+      if (node.dataset.id) this.h.open(node.dataset.id, node);
+      else if (node.dataset.root) this.h.root(node);
+    });
   }
 }
 
 function initials(n) { return (n || '?').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase(); }
-function short(s) { return s.length > 18 ? s.slice(0, 17) + '…' : s; }
+function short(s) { return s.length > 20 ? s.slice(0, 19) + '…' : s; }
+// Beschriftung als kleine Glas-Pille (Breite grob aus der Zeichenzahl geschätzt)
+function pill(txt, y, strong) {
+  const w = Math.max(44, txt.length * (strong ? 8.6 : 7.9) + 24);
+  return sv('g', { class: 'wpill' + (strong ? ' strong' : ''), transform: `translate(0 ${y})` },
+    sv('rect', { x: -w / 2, y: -13, width: w, height: 26, rx: 13 }),
+    sv('text', { y: 0.5, 'text-anchor': 'middle', 'dominant-baseline': 'middle' }, document.createTextNode(txt)));
+}

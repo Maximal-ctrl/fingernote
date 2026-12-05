@@ -7,9 +7,9 @@
  * alte und neue Programmteile), offline kommt sie aus dem Gerätespeicher.
  * Bei jeder Veröffentlichung VERSION erhöhen.
  */
-const VERSION = 'fingernote-v3.18';
+const VERSION = 'fingernote-v3.19';
 const FILES = [
-  './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'js/boot.js',
+  './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/glass.css', 'js/boot.js',
   'js/app.js', 'js/util.js', 'js/db.js', 'js/store.js', 'js/ink.js', 'js/shapes.js', 'js/tools.js',
   'js/ruler.js', 'js/phasor.js', 'js/symed.js', 'js/importers.js', 'js/editor.js', 'js/editor-ui.js', 'js/library.js', 'js/ui.js', 'js/icons.js',
   'js/pickers.js', 'js/pdfio.js', 'js/accounts.js', 'js/config.js', 'js/msnotes.js', 'js/gdrive.js', 'js/legal.js', 'js/world.js', 'js/schematic.js', 'js/schem-symbols.js',
