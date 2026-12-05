@@ -288,3 +288,6 @@ body {
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .c3d-root { background: radial-gradient(80vmax 60vmax at 20% 0%, #1d2740, transparent 70%), #12131a; } }
 :root[data-theme="dark"] .c3d-root { background: radial-gradient(80vmax 60vmax at 20% 0%, #1d2740, transparent 70%), #12131a; }
 @media (max-width: 760px) { .c3d-title .c3d-info { display: none; } .c3d-seg.views .c3d-btn { padding: 7px 8px; } }
+.issue { background: var(--glass-soft); box-shadow: var(--edge); }
+.issue.err .issue-dot { background: var(--danger); }
+.issue.info .issue-dot { background: var(--accent); }

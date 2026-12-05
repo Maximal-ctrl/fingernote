@@ -2798,12 +2798,63 @@ export class SchematicEditor {
   }
 
   // ------------------------------------------------------------ Prüfen
+  /** Schaltschrank-Prüfung: Überlappung, Hutschiene, Montageplatte, Kanalfüllung, Platzreserve, fehlende BMK. */
+  cabIssues() {
+    const out = [];
+    const fmt = (v) => Math.round(v).toLocaleString('de-DE');
+    this.pages.forEach((pg, s) => {
+      const sh = pg.sch;
+      if (sh.meta && sh.meta.mount && sh.meta.mount !== 'plate') return;
+      const walls = sh.walls || [];
+      const plate = walls.find((w) => w.kind === 'plate');
+      const rails = walls.filter((w) => w.kind === 'rail');
+      const devs = sh.parts.map((p) => ({ p, sym: getSym(p.type) })).filter((x) => x.sym && x.sym.kind === 'cab' && (x.sym.mount || 'plate') === 'plate')
+        .map((x) => ({ ...x, b: partBox(x.p) }));
+      // 1) Überlappungen
+      for (let i = 0; i < devs.length; i++) for (let j = i + 1; j < devs.length; j++) {
+        const a = devs[i].b, c = devs[j].b;
+        const ox = Math.min(a.x1, c.x1) - Math.max(a.x0, c.x0), oy = Math.min(a.y1, c.y1) - Math.max(a.y0, c.y0);
+        if (ox > 0.6 && oy > 0.6) out.push({ s, part: devs[j].p, level: 'err', text: `${devs[i].p.ref || devs[i].sym.name} und ${devs[j].p.ref || devs[j].sym.name} überlappen sich` });
+      }
+      for (const d of devs) {
+        // 2) außerhalb der Montageplatte
+        if (plate) {
+          const px0 = Math.min(plate.pts[0], plate.pts[2]), px1 = Math.max(plate.pts[0], plate.pts[2]), py0 = Math.min(plate.pts[1], plate.pts[3]), py1 = Math.max(plate.pts[1], plate.pts[3]);
+          if (d.b.x0 < px0 - 0.5 || d.b.x1 > px1 + 0.5 || d.b.y0 < py0 - 0.5 || d.b.y1 > py1 + 0.5) out.push({ s, part: d.p, level: 'err', text: `${d.p.ref || d.sym.name} ragt über die Montageplatte hinaus` });
+        }
+        // 3) Reiheneinbaugerät ohne Hutschiene
+        if (d.sym.din && rails.length && !/^cab_(gland|fan|cee|socket|door)/.test(d.p.type)) {
+          const on = rails.some((r) => { const y = (r.pts[1] + r.pts[3]) / 2; const x0 = Math.min(r.pts[0], r.pts[2]), x1 = Math.max(r.pts[0], r.pts[2]); return Math.abs(r.pts[1] - r.pts[3]) < 1 && d.p.y >= y - 4 && d.p.y <= y + 4 && d.p.x >= x0 && d.p.x <= x1; });
+          if (!on) out.push({ s, part: d.p, level: 'warn', text: `${d.p.ref || d.sym.name} sitzt nicht auf einer Hutschiene` });
+        }
+        // 4) fehlendes BMK
+        if (!(d.p.ref || '').trim() && !/^cab_(term|gland)/.test(d.p.type)) out.push({ s, part: d.p, level: 'info', text: `${d.sym.name}: kein Betriebsmittelkennzeichen (BMK)` });
+      }
+      // 6) Platzreserve je Hutschiene (Empfehlung: mind. 20 % frei)
+      for (const r of rails) {
+        if (Math.abs(r.pts[1] - r.pts[3]) >= 1) continue;
+        const y = r.pts[1], x0 = Math.min(r.pts[0], r.pts[2]), x1 = Math.max(r.pts[0], r.pts[2]);
+        const used = devs.filter((d) => Math.abs(d.p.y - y) <= 4 && d.p.x >= x0 && d.p.x <= x1).reduce((sum, d) => sum + (d.b.x1 - d.b.x0), 0);
+        const pct = used / (x1 - x0 || 1);
+        if (pct > 0.8) out.push({ s, at: [(x0 + x1) / 2, y], level: pct > 0.98 ? 'err' : 'warn', text: `${r.label || 'Hutschiene'} zu ${fmt(pct * 100)} % belegt – Platzreserve für Erweiterungen einplanen (≈ 20 %)` });
+      }
+      // 7) Kabelkanal-Füllung (Faustregel: höchstens ca. 70 %, damit der Deckel schließt und nachverdrahtet werden kann)
+      const W = this.cabWiring(s);
+      if (W && W.fill) for (const w of walls.filter((x) => x.kind === 'duct')) {
+        const f = W.fill.get(w.id);
+        if (f && f.pct > 70) out.push({ s, at: [(w.pts[0] + w.pts[2]) / 2, (w.pts[1] + w.pts[3]) / 2], level: f.pct > 100 ? 'err' : 'warn', text: `${w.label || 'Kabelkanal'} zu ${f.pct} % gefüllt (${f.n} Leitungen) – größeren Kanal oder zweiten Weg vorsehen` });
+      }
+    });
+    return out;
+  }
+
   checkDialog() {
-    const A = analyze(this.sheets());
+    const A0 = analyze(this.sheets());
+    const A = this.kind === 'cabinet' ? { ...A0, issues: [...this.cabIssues(), ...A0.issues] } : A0;
     const list = el('div', { class: 'issue-list' });
-    if (!A.issues.length) list.append(el('div', { class: 'issue ok' }, el('span', { html: icon('check') }), el('span', null, 'Keine Probleme gefunden – alle Anschlüsse verbunden, keine doppelten BMK.')));
+    if (!A.issues.length) list.append(el('div', { class: 'issue ok' }, el('span', { html: icon('check') }), el('span', null, this.kind === 'cabinet' ? 'Keine Probleme gefunden – nichts überlappt, Geräte auf Hutschienen, Kanäle mit Reserve.' : 'Keine Probleme gefunden – alle Anschlüsse verbunden, keine doppelten BMK.')));
     A.issues.slice(0, 80).forEach((it) => {
-      const b = el('button', { class: 'issue' }, el('span', { class: 'issue-dot' }), el('span', null, `Blatt ${it.s + 1}: ${it.text}`));
+      const b = el('button', { class: 'issue' + (it.level ? ' ' + it.level : '') }, el('span', { class: 'issue-dot' }), el('span', null, `Blatt ${it.s + 1}: ${it.text}`));
       b.addEventListener('click', () => {
         closeDlg && closeDlg(null);
         this.idx = it.s; this.refreshSheet();
