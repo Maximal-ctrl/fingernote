@@ -129,6 +129,12 @@ Object.assign(SYMBOLS, {
   keysw: { name: 'Schlüsselschalter', cat: 'Kontakte & Schalter', prefix: 'S', val: '', kind: 'no', own: true, pins: pinsV,
     // Schließer, Betätigung durch Schlüssel (EN 60617-02-13)
     ops: [...NO, ['d', -2.3, 0, -8.5, 0], ['c', -12.5, 0, 2.2], ['l', -10.3, 0, -8.5, 0], ['l', -9.6, 0, -9.6, 1.8], ['l', -8.8, 0, -8.8, 1.2]] },
+  clocksw: { name: 'Zeitschaltuhr (Kontakt)', cat: 'Kontakte & Schalter', prefix: 'K', val: '', kind: 'no', own: true, pins: pinsV,
+    // Schließer, betätigt durch Uhrwerk (Uhrsymbol)
+    ops: [...NO, ['d', -2.3, 0, -8.5, 0], ['c', -12, 0, 3.5], ['l', -12, 0, -12, -2.4], ['l', -12, 0, -10.3, 1]] },
+  water: { name: 'Wassermelder (Kontakt)', cat: 'Kontakte & Schalter', prefix: 'B', val: '', kind: 'no', own: true, pins: pinsV,
+    // Schließer, betätigt durch Feuchtigkeit (Wellen im Kästchen)
+    ops: [...NO, ['d', -2.3, 0, -8.5, 0], ['r', -15.5, -3.5, 7, 7], ['p', [-14.6, -1, -13.6, -2, -12.6, -1, -11.6, -2, -10.6, -1, -9.4, -2]], ['p', [-14.6, 1.8, -13.6, 0.8, -12.6, 1.8, -11.6, 0.8, -10.6, 1.8, -9.4, 0.8]]] },
   flasher: { name: 'Blinkrelais / Taktgeber', cat: 'Relais & Schutz', prefix: 'K', val: '1 s', kind: 'coil', pins: [[0, -10, 'A1'], [0, 10, 'A2']],
     // Spule mit Taktsymbol (Rechteckschwingung)
     ops: [['l', 0, -10, 0, -3.5], ['r', -6, -3.5, 12, 7], ['p', [-4.5, 1.5, -2.5, 1.5, -2.5, -1.5, 0, -1.5, 0, 1.5, 2.5, 1.5, 2.5, -1.5, 4.5, -1.5]], ['l', 0, 3.5, 0, 10]] },
