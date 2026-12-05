@@ -90,28 +90,40 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     b.addEventListener('click', () => setDoorMode(v));
     return b;
   }));
+  // Ansichten als Segment (aktive Ansicht markiert)
+  const viewSeg = el('div', { class: 'c3d-seg views' }, ...[['iso', 'Isometrie'], ['front', 'Vorne'], ['top', 'Oben'], ['side', 'Seite']].map(([k, l]) => {
+    const b = el('button', { class: 'c3d-btn' + (k === 'iso' ? ' on' : ''), type: 'button', dataset: { view: k } }, l);
+    b.addEventListener('click', () => { viewSeg.querySelectorAll('.c3d-btn').forEach((x) => x.classList.toggle('on', x === b)); view(k); });
+    return b;
+  }));
+  const closeBtn = el('button', { class: 'c3d-close', type: 'button', 'aria-label': 'Schließen', title: 'Schließen', html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>' });
+  closeBtn.addEventListener('click', () => close());
   root.append(el('div', { class: 'c3d-bar glass' },
-    el('b', null, meta.title || 'Schaltschrank 3D'), info, el('span', { class: 'c3d-sp' }),
-    btn('Isometrie', () => view('iso')), btn('Vorne', () => view('front')), btn('Oben', () => view('top')), btn('Seite', () => view('side')),
-    el('span', { class: 'c3d-sep' }),
-    toggleBtn('Verdrahtung', true, (v) => { wireGroup.visible = v; }),
-    toggleBtn('Kanaldeckel', false, (v) => { lids.visible = v; }),
-    doorSeg,
-    toggleBtn('Gehäuse', true, (v) => { housing.visible = v; outside.visible = v; }),
-    el('span', { class: 'c3d-sep' }),
-    el('label', { class: 'c3d-slider' }, el('span', { class: 'c3d-lab' }, 'Biegeradius'), bend, bendLab), doorWrap,
-    simBtn, placeBtn, btn('Schließen', () => close())), stage, palette, card,
+    el('div', { class: 'c3d-row' },
+      closeBtn,
+      el('div', { class: 'c3d-title' }, el('b', null, meta.title || 'Schaltschrank 3D'), info),
+      el('span', { class: 'c3d-sp' }),
+      viewSeg, simBtn, placeBtn),
+    el('div', { class: 'c3d-row sub' },
+      toggleBtn('Verdrahtung', true, (v) => { wireGroup.visible = v; }),
+      toggleBtn('Kanaldeckel', false, (v) => { lids.visible = v; }),
+      toggleBtn('Gehäuse', true, (v) => { housing.visible = v; outside.visible = v; }),
+      el('span', { class: 'c3d-sep' }),
+      doorSeg, doorWrap,
+      el('span', { class: 'c3d-sep' }),
+      el('label', { class: 'c3d-slider' }, el('span', { class: 'c3d-lab' }, 'Biegeradius'), bend, bendLab))), stage, palette, card,
   el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · zwei Finger ziehen = verschieben · Leitung oder Gerät antippen = Infos'));
   document.body.append(root);
   requestAnimationFrame(() => root.classList.add('show'));
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setClearColor(0x000000, 0);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = false;
   stage.append(renderer.domElement);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xf1f2f5);
+  scene.background = null; // durchsichtig: Verlauf der Oberfläche scheint durch
   const camera = new THREE.PerspectiveCamera(35, 1, 5, 30000);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.5));
   const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.set(700, 1000, 1600); scene.add(sun);
