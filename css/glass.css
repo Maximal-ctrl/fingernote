@@ -298,3 +298,17 @@ body {
 .wnode:focus-visible, .tr-row:focus-visible { outline: none; }
 .skip-link { position: fixed; left: 12px; top: -60px; z-index: 100; padding: 10px 16px; border-radius: 12px; background: var(--text); color: var(--bg); font-weight: 650; transition: top .15s; }
 .skip-link:focus { top: calc(var(--sat) + 10px); }
+
+/* ---------- Startseite: Weitermachen ---------- */
+.resume { position: absolute; z-index: 2; left: 20px; top: 8px; display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 22px; width: 260px; max-width: calc(100% - 40px); box-shadow: var(--edge), var(--lift); animation: rise .4s ease both; }
+.resume-hi { display: flex; flex-direction: column; padding: 2px 6px 6px; }
+.resume-hi b { font: 700 17px var(--font-d); letter-spacing: -.01em; }
+.resume-hi span { color: var(--text-2); font-size: 13px; }
+.resume-b { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 14px; text-align: left; transition: background .12s, transform .12s; }
+.resume-b:hover { background: var(--glass-2); box-shadow: var(--edge); }
+.resume-b:active { transform: scale(.98); }
+.resume-c { width: 30px; height: 40px; flex: none; border-radius: 4px 8px 8px 4px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 70%, #000) 0 5px, var(--c) 5px); box-shadow: 0 4px 10px color-mix(in srgb, var(--c) 35%, transparent), inset 0 0 0 1px rgba(0,0,0,.06); }
+.resume-t { display: flex; flex-direction: column; min-width: 0; }
+.resume-t b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resume-t small { color: var(--text-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 680px) { .resume { left: 10px; right: 10px; width: auto; max-width: none; flex-direction: row; flex-wrap: wrap; padding: 8px; } .resume-hi { width: 100%; padding-bottom: 2px; } .resume-b { flex: 1 1 140px; padding: 6px; } .resume-c { width: 22px; height: 30px; } }

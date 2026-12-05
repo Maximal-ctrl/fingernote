@@ -213,6 +213,7 @@ export class Library {
       c.append(el('div', { class: 'world-legend glass' },
         el('span', null, `${books} ${books === 1 ? 'Buch' : 'Bücher'} · ${folders} ${folders === 1 ? 'Ordner' : 'Ordner'}`),
         el('button', { class: 'ib sm', title: 'Alles zeigen', 'aria-label': 'Alles zeigen', html: icon('fit'), onclick: () => this.world.fit() })));
+      c.append(this.resumeStrip(live));
       return;
     }
 
@@ -239,6 +240,23 @@ export class Library {
       c.append(el('div', { class: 'grid' }, books.map((it) => this.bookCard(it))));
     }
     this.fillThumbs(books);
+  }
+
+  /** Startseite: Begrüßung + zuletzt geöffnete Bücher zum direkten Weitermachen. */
+  resumeStrip(live) {
+    const h = new Date().getHours();
+    const hi = h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
+    const name = (accounts.currentAccount().name || '').split(/\s+/)[0];
+    const byId = new Map(live.map((i) => [i.id, i]));
+    const recent = this.app.recentOpened().map((id) => byId.get(id)).filter((i) => i && i.kind === 'notebook').slice(0, 3);
+    const box = el('div', { class: 'resume glass' }, el('div', { class: 'resume-hi' }, el('b', null, `${hi}, ${name}`), el('span', null, recent.length ? 'Weiter, wo du warst:' : 'Tippe auf ein Buch, um loszulegen.')));
+    for (const nb of recent) {
+      const pathOf = (it) => { const p = it.parent && byId.get(it.parent); return p ? p.name : 'Bibliothek'; };
+      box.append(el('button', { class: 'resume-b', title: `${nb.name} öffnen`, onclick: () => this.app.openNotebook(nb.id) },
+        el('span', { class: 'resume-c', style: { '--c': nb.color || '#6a5cff' } }),
+        el('span', { class: 'resume-t' }, el('b', null, nb.name), el('small', null, `${pathOf(nb)} · ${relTime(nb.updated)}`))));
+    }
+    return box;
   }
 
   // ------------------------------------------------------------ Menübaum (Seitenleiste)
