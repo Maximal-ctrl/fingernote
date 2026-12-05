@@ -323,7 +323,7 @@ export class EditorUI {
           })), sep());
         }
         box.append(
-          segmented([['pen', 'Füller'], ['ball', 'Fineliner'], ['rainbow', 'Regenbogen']], ts.pen.type, (v) => { ts.pen.type = v; save(); }),
+          segmented([['pen', 'Füller'], ['pencil', 'Bleistift'], ['ball', 'Fineliner'], ['rainbow', 'Regenbogen']], ts.pen.type, (v) => { ts.pen.type = v; save(); }),
           sep(), this.widthButtons('pen'), sep(), this.colorButtons('pen'), sep(),
           this.iconButton('star', 'Als Lieblingsstift speichern', (b) => this.presetMenu(b)));
         break;

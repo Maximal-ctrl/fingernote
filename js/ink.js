@@ -397,8 +397,41 @@ function sampleSpine(pts, rad, step, sharp) {
   return { xs, ys, rs };
 }
 
+// Bleistift: Graphit-Körnung – fest an den Strich gebunden (Zufall aus der Strich-ID), damit sie beim Neuzeichnen gleich bleibt
+function seeded(str) {
+  let h = 2166136261;
+  for (let i = 0; i < (str || '').length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 10000) / 10000; };
+}
+function pencilGeom(s) {
+  const rad = penRadii(s);
+  const sp = sampleSpine(s.pts, rad, Math.max(0.6, s.w * 0.3), s.sh);
+  const rnd = seeded(s.id || String(s.pts.length));
+  const m = sp.xs.length, half = s.w / 2 || 1;
+  // Kern in Abschnitten: fester Druck = breiter UND dunkler (wie Graphit)
+  const runs = [];
+  let cur = null;
+  for (let i = 0; i < Math.max(1, m - 1); i++) {
+    const r = m > 1 ? (sp.rs[i] + sp.rs[i + 1]) / 2 : sp.rs[0];
+    const lvl = Math.max(1, Math.min(6, Math.round((r / half) * 4)));
+    if (!cur || cur.lvl !== lvl) { cur = { lvl, w: Math.max(0.5, half * lvl / 4 * 1.7), a: 0.3 + lvl * 0.085, path: new Path2D() }; cur.path.moveTo(sp.xs[i], sp.ys[i]); runs.push(cur); }
+    if (m > 1) cur.path.lineTo(sp.xs[i + 1], sp.ys[i + 1]); else cur.path.lineTo(sp.xs[0] + 0.01, sp.ys[0]);
+  }
+  const grain = new Path2D();
+  for (let i = 0; i < m; i++) {
+    const r = sp.rs[i] * 0.95 + 0.3;
+    const dots = 2 + Math.round(r * 2.2);
+    for (let j = 0; j < dots; j++) {
+      const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r, sz = 0.2 + rnd() * Math.min(0.6, r * 0.4);
+      grain.rect(sp.xs[i] + Math.cos(a) * d - sz / 2, sp.ys[i] + Math.sin(a) * d - sz / 2, sz, sz);
+    }
+  }
+  return { runs, grain };
+}
+
 function buildGeom(s) {
-  const g = { bbox: bboxOf(s.pts, s.w * (s.t === 'pen' ? 0.8 : 0.55) + 1) };
+  const g = { bbox: bboxOf(s.pts, s.w * (s.t === 'pen' || s.t === 'pencil' ? 0.8 : 0.55) + 1) };
+  if (s.t === 'pencil') { g.pencil = pencilGeom(s); return g; }
   if (s.t === 'pen' || s.t === 'rainbow') {
     const rad = s.t === 'pen' ? penRadii(s) : new Float32Array(s.pts.length / 3).fill(s.w / 2);
     const sp = sampleSpine(s.pts, rad, Math.max(1.2, s.w * 0.45), s.sh);
@@ -441,6 +474,18 @@ export function drawStroke(ctx, s) {
     case 'pen':
       ctx.strokeStyle = s.c;
       for (const r of g.runs) { ctx.lineWidth = r.w; ctx.stroke(r.path); }
+      break;
+    case 'pencil':
+      // weicher Graphit-Kern, darüber die Körnung
+      ctx.strokeStyle = s.c;
+      ctx.fillStyle = s.c;
+      // stumpfe Enden: sonst überlagern sich runde Kappen an den Übergängen zu dunklen Punkten
+      ctx.lineCap = 'butt';
+      for (const r of g.pencil.runs) { ctx.globalAlpha = r.a; ctx.lineWidth = r.w; ctx.stroke(r.path); }
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = 0.55;
+      ctx.fill(g.pencil.grain);
+      ctx.globalAlpha = 1;
       break;
     case 'rainbow':
       for (const r of g.runs) { ctx.strokeStyle = r.c || s.c; ctx.lineWidth = r.w; ctx.stroke(r.path); }
