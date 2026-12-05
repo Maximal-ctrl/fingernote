@@ -291,3 +291,10 @@ body {
 .issue { background: var(--glass-soft); box-shadow: var(--edge); }
 .issue.err .issue-dot { background: var(--danger); }
 .issue.info .issue-dot { background: var(--accent); }
+
+/* ---------- Tastaturbedienung: deutlicher Fokusring (nur bei Tastatur, nicht beim Tippen) ---------- */
+:where(button, a, [role="button"], [tabindex], select, summary):focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; border-radius: 12px; }
+.card:focus-visible .cover, .card:focus-visible .folder-tile { box-shadow: 0 0 0 3px var(--accent), var(--lift-2); }
+.wnode:focus-visible, .tr-row:focus-visible { outline: none; }
+.skip-link { position: fixed; left: 12px; top: -60px; z-index: 100; padding: 10px 16px; border-radius: 12px; background: var(--text); color: var(--bg); font-weight: 650; transition: top .15s; }
+.skip-link:focus { top: calc(var(--sat) + 10px); }

@@ -83,6 +83,13 @@ export class Library {
         <div class="lib-scroll"><div class="lib-content"></div></div>
       </main>`;
     this.content = this.root.querySelector('.lib-content');
+    // Tastatur: Enter/Leertaste öffnet die fokussierte Karte, Kontextmenü-Taste/Umschalt+F10 zeigt ihr Menü
+    this.content.addEventListener('keydown', (e) => {
+      const card = e.target.classList && e.target.classList.contains('card') ? e.target : null;
+      if (!card) return;
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); card.click(); }
+      else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const m = card.querySelector('.card-more'); if (m) m.click(); }
+    });
     this.scroller = this.root.querySelector('.lib-scroll');
     this.h1 = this.root.querySelector('.lib-h1');
     this.crumb = this.root.querySelector('.lib-crumb');
@@ -594,7 +601,7 @@ export class Library {
     const nB = kids.filter((k) => k.kind === 'notebook').length, nF = kids.length - nB;
     const sub = this.tab === 'trash' ? `gelöscht ${relTime(f.deleted)}` :
       [nB ? `${nB} ${nB === 1 ? 'Buch' : 'Bücher'}` : '', nF ? `${nF} Ordner` : ''].filter(Boolean).join(' · ') || 'leer';
-    const card = el('div', { class: 'card folder', tabindex: '0', style: { '--c': f.color || '#64748b' }, dataset: { id: f.id } },
+    const card = el('div', { class: 'card folder', tabindex: '0', role: 'button', 'aria-label': `Ordner ${f.name}`, style: { '--c': f.color || '#64748b' }, dataset: { id: f.id } },
       el('div', { class: 'folder-tile' }, el('span', { class: 'folder-ic', html: icon('folder') }),
         el('div', { class: 'card-meta' },
           el('div', { class: 'card-name' }, f.fav ? el('span', { class: 'fav', html: icon('star2') }) : null, f.name),
@@ -618,7 +625,7 @@ export class Library {
     const ns = (nb.sections || []).length;
     const sub = this.tab === 'trash' ? `gelöscht ${relTime(nb.deleted)}` :
       `${relTime(nb.updated)} · ${nb.mode === 'canvas' ? (ns > 1 ? `${ns} Leinwände` : 'Leinwand') : ['schematic', 'install', 'cabinet', 'plant'].includes(nb.mode) ? `${n} Blatt` : `${n} ${n === 1 ? 'Seite' : 'Seiten'}`}`;
-    const card = el('div', { class: 'card nb', tabindex: '0', dataset: { id: nb.id } }, cover,
+    const card = el('div', { class: 'card nb', tabindex: '0', role: 'button', 'aria-label': `Buch ${nb.name}`, dataset: { id: nb.id } }, cover,
       el('div', { class: 'card-meta' },
         el('div', { class: 'card-name' }, nb.fav ? el('span', { class: 'fav', html: icon('star2') }) : null, nb.name),
         el('div', { class: 'card-sub' }, sub)),
