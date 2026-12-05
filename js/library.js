@@ -1166,6 +1166,7 @@ export class Library {
     const row = (label, ctrl, hint) => el('div', { class: 'set-row' }, el('div', { class: 'set-l' }, el('span', null, label), hint ? el('small', null, hint) : null), ctrl);
     let close;
     const run = (fn) => async () => { close && close(null); try { await fn(); } catch (e) { toast(e.message || 'Fehler', { ms: 6000 }); } this.render(); };
+    let unsub = () => {};
     if (!gd.available()) {
       const idInp = el('input', { class: 'inp', type: 'text', placeholder: '1234567890-xxxx.apps.googleusercontent.com', autocomplete: 'off', spellcheck: 'false' });
       rows.push(el('p', { class: 'muted' }, 'Für „Mit Google anmelden“ und die Sicherung in Google Drive braucht FingerNote einmalig eine kostenlose OAuth-Client-ID aus der Google Cloud Console (Anleitung in der README). Trage sie hier ein – sie gilt für alle Konten auf diesem Gerät:'),
@@ -1183,13 +1184,30 @@ export class Library {
           el('small', { class: 'muted' }, 'Freiwillig – FingerNote funktioniert auch ohne. FingerNote sieht in Drive nur seine eigenen Dateien.'))),
       el('button', { class: 'btn wide g-btn', html: accounts.GOOGLE_G + '<span>Mit Google-Konto verknüpfen</span>', onclick: run(() => gd.connect('link')) }));
     } else {
-      const remote = el('small', null, s.lastUpload ? `Zuletzt ${relTime(s.lastUpload)}${s.size ? ' · ' + fmtBytes(s.size) : ''}` : 'Noch nicht gesichert');
+      const stateBox = el('div', { class: 'g-state' });
+      const paint = () => {
+        const s = gd.status();
+        const ok = s.lastUpload && !s.pending && !s.error;
+        const txt = s.busy ? 'Sichert gerade …' : s.error && s.pending ? 'Letzte Sicherung fehlgeschlagen' : s.pending ? 'Änderungen warten auf Sicherung' : s.lastUpload ? `Gesichert ${relTime(s.lastUpload)}` : 'Noch nicht gesichert';
+        stateBox.className = 'g-state' + (s.busy ? ' busy' : ok ? ' ok' : s.error ? ' warn' : '');
+        stateBox.replaceChildren(el('span', { class: 'g-state-ic', html: icon(ok ? 'check' : 'cloudUp') }),
+          el('div', null, el('b', null, txt), el('small', null, `Google Drive › FingerNote${s.size ? ' · ' + fmtBytes(s.size) : ''}${navigator.onLine ? '' : ' · offline'}`)));
+      };
+      paint();
+      window.addEventListener('fingernote:sync', paint);
+      unsub = () => window.removeEventListener('fingernote:sync', paint);
+      const backupNow = () => this.withDrive('upload', async () => { const p = progress('Wird gesichert'); try { await gd.upload(); p.close(); toast('In Google Drive gesichert'); } catch (e) { p.close(); if (e.needLogin) this.googleConnect('refresh', 'upload'); else throw e; } });
       rows.push(
-        el('div', { class: 'g-linked big' }, el('span', { html: accounts.GOOGLE_G }), el('div', null, el('b', null, g.name || 'Google-Konto'), el('small', null, g.email || '')),
-          el('span', { class: 'g-ok' }, gd.tokenValid() ? 'verbunden' : 'verknüpft')),
+        el('div', { class: 'g-card' },
+          el('div', { class: 'g-card-top' },
+            accounts.avatar(accounts.currentAccount(), 54),
+            el('div', { class: 'g-card-who' }, el('b', null, g.name || 'Google-Konto'), el('small', null, g.email || '')),
+            el('span', { class: 'g-ok' + (gd.tokenValid() ? '' : ' idle') }, gd.tokenValid() ? 'Verbunden' : 'Verknüpft')),
+          stateBox,
+          el('div', { class: 'g-actions' },
+            el('button', { class: 'btn primary', html: icon('cloudUp') + '<span>Jetzt sichern</span>', onclick: run(backupNow) }),
+            el('button', { class: 'btn', html: icon('download') + '<span>Aus Drive laden</span>', onclick: run(() => this.withDrive('restore', () => this.driveRestore())) }))),
         row('Automatisch sichern', toggle(gd.autoOn(), (v) => gd.setAuto(v)), 'Nach Änderungen und sobald du wieder online bist.'),
-        row('Jetzt sichern', el('button', { class: 'btn sm primary', onclick: run(() => this.withDrive('upload', async () => { const p = progress('Wird gesichert'); try { await gd.upload(); p.close(); toast('In Google Drive gesichert'); } catch (e) { p.close(); if (e.needLogin) this.googleConnect('refresh', 'upload'); else throw e; } })) }, 'Sichern'), remote),
-        row('Aus Google Drive laden', el('button', { class: 'btn sm', onclick: run(() => this.withDrive('restore', () => this.driveRestore())) }, 'Laden'), 'Holt die Sicherung zurück – nichts wird gelöscht.'),
         row('Sicherung als Datei', el('button', { class: 'btn sm', onclick: run(() => this.withDrive('dialog', async () => {
           const p = progress('Wird geladen'); try { const b = await gd.downloadBlob(); p.close(); await offerFile(b, `FingerNote-GoogleDrive-${dateStamp()}.json`, 'Sicherung aus Google Drive'); } catch (e) { p.close(); throw e; }
         })) }, 'Exportieren'), 'Die Drive-Sicherung als Datei teilen oder ablegen.'),
@@ -1201,6 +1219,7 @@ export class Library {
       if (s.error) rows.push(el('p', { class: 'warn-text' }, `Letzter Fehler: ${s.error}`));
     }
     await dialog({ title: 'Google-Konto', wide: true, body: el('div', { class: 'settings' }, ...rows), buttons: [{ label: 'Fertig', value: true, primary: true }], onOpen: (box, c) => { close = c; } });
+    unsub();
   }
 
   // ------------------------------------------------------------ Einstellungen & Backup

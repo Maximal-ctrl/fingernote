@@ -128,7 +128,12 @@ export function logout() {
 // ---------------------------------------------------------------- Anmeldebildschirm
 const initials = (n) => (n || '?').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 export function avatar(acc, size = 64) {
-  return el('span', { class: 'avatar', style: { '--c': acc.color, width: size + 'px', height: size + 'px', fontSize: Math.round(size * 0.38) + 'px' } }, initials(acc.name));
+  const av = el('span', { class: 'avatar', style: { '--c': acc.color, width: size + 'px', height: size + 'px', fontSize: Math.round(size * 0.38) + 'px' } }, initials(acc.name));
+  if (!acc.google || size < 26) return av;
+  // Kleines Google-Zeichen am Rand: Konto ist mit Google verknüpft
+  const b = Math.max(13, Math.round(size * 0.36));
+  return el('span', { class: 'avatar-wrap', title: 'Mit Google verknüpft' }, av,
+    el('span', { class: 'av-g', style: { width: b + 'px', height: b + 'px' }, html: GOOGLE_G }));
 }
 
 function pwField(placeholder, autocomplete) {

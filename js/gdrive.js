@@ -39,8 +39,11 @@ export function tokenValid(acc = currentAccount()) {
 
 // ---------------------------------------------------------------- Status der Sicherung
 const stKey = () => `fingernote.gstate.${currentAccount() ? currentAccount().id : 'main'}`;
-export function status() { try { return JSON.parse(localStorage.getItem(stKey()) || '{}'); } catch (e) { return {}; } }
+// „busy“ gilt nur für diese Sitzung – wird die App mitten im Hochladen geschlossen, darf es nicht hängen bleiben.
+let busyNow = false;
+export function status() { let s = {}; try { s = JSON.parse(localStorage.getItem(stKey()) || '{}'); } catch (e) { /* */ } s.busy = busyNow; return s; }
 function setStatus(patch) {
+  if ('busy' in patch) busyNow = !!patch.busy;
   const s = { ...status(), ...patch };
   localStorage.setItem(stKey(), JSON.stringify(s));
   window.dispatchEvent(new CustomEvent('fingernote:sync', { detail: s }));

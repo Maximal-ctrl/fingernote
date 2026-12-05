@@ -196,3 +196,28 @@ body {
 .world-svg.enter .link { animation: wfade .6s ease both; animation-delay: calc(var(--i, 1) * 90ms); }
 @keyframes wpop { from { opacity: 0; transform: scale(.4); } }
 @keyframes wfade { from { opacity: 0; } }
+
+/* ---------- Google-Konto ---------- */
+.avatar-wrap { position: relative; display: inline-flex; flex: none; }
+.av-g { position: absolute; right: -3px; bottom: -3px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); padding: 2.5px; }
+.av-g svg { width: 100%; height: 100%; }
+.g-card { display: flex; flex-direction: column; gap: 14px; padding: 18px; margin-bottom: 10px; border-radius: 24px; background: linear-gradient(150deg, color-mix(in srgb, #4285f4 10%, var(--glass-2)), color-mix(in srgb, #34a853 7%, var(--glass-2))); box-shadow: var(--edge), 0 6px 20px var(--glass-shade); }
+.g-card-top { display: flex; align-items: center; gap: 14px; }
+.g-card-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.g-card-who b { font-size: 17px; }
+.g-card-who small { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-ok.idle { color: var(--text-2); background: var(--glass-shade); }
+.g-state { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--glass-soft); box-shadow: var(--edge); }
+.g-state > div { display: flex; flex-direction: column; min-width: 0; }
+.g-state small { color: var(--text-2); font-size: 12.5px; }
+.g-state-ic { width: 34px; height: 34px; flex: none; border-radius: 11px; display: flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent); }
+.g-state-ic .ic { width: 19px; height: 19px; }
+.g-state.ok .g-state-ic { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+.g-state.warn .g-state-ic { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.g-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.g-actions .btn { justify-content: center; gap: 8px; }
+@media (max-width: 480px) { .g-actions { grid-template-columns: 1fr; } }
+.g-hero-ic { background: var(--glass-2); box-shadow: var(--edge), 0 4px 12px var(--glass-shade); }
+.g-btn { background: var(--glass-2) !important; box-shadow: var(--edge), 0 2px 10px var(--glass-shade), inset 0 0 0 1px var(--line) !important; }
+.sync-pill.ok { color: var(--text-2); }
+.g-state.busy .g-state-ic { animation: pulse 1.2s ease-in-out infinite; }

@@ -103,7 +103,7 @@ export class World {
       sv('g', { class: 'wn-in' },
         sv('circle', { r: 64, class: 'root-pulse' }),
         sv('circle', { r: 50, fill: 'url(#wroot)', class: 'root-ball' }),
-        sv('ellipse', { cx: 0, cy: -24, rx: 30, ry: 16, fill: 'url(#wshine)', 'pointer-events': 'none' }),
+        sv('ellipse', { cx: 0, cy: -29, rx: 26, ry: 12, fill: 'url(#wshine)', 'pointer-events': 'none' }),
         sv('text', { class: 'root-initial', y: 2, 'text-anchor': 'middle', 'dominant-baseline': 'middle' }, document.createTextNode(initials(me.name))),
         pill('Meine Welt', 80, true)));
     layer.append(root);
@@ -148,7 +148,7 @@ export class World {
     const r = this.el.getBoundingClientRect();
     if (!r.width) return;
     const b = this.box || { x0: -200, x1: 200, y0: -200, y1: 200 };
-    const k = clamp(Math.min((r.width - 40) / (b.x1 - b.x0), (r.height - 110) / (b.y1 - b.y0)), 0.3, 1.25);
+    const k = clamp(Math.min((r.width - 40) / (b.x1 - b.x0), (r.height - 110) / (b.y1 - b.y0)), 0.3, 1);
     this.view = { x: r.width / 2 - ((b.x0 + b.x1) / 2) * k, y: (r.height - 70) / 2 - ((b.y0 + b.y1) / 2) * k + 6, k };
     this.apply();
   }
