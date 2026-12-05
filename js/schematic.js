@@ -2814,7 +2814,7 @@ export class SchematicEditor {
       for (let i = 0; i < devs.length; i++) for (let j = i + 1; j < devs.length; j++) {
         const a = devs[i].b, c = devs[j].b;
         const ox = Math.min(a.x1, c.x1) - Math.max(a.x0, c.x0), oy = Math.min(a.y1, c.y1) - Math.max(a.y0, c.y0);
-        if (ox > 0.6 && oy > 0.6) out.push({ s, part: devs[j].p, level: 'err', text: `${devs[i].p.ref || devs[i].sym.name} und ${devs[j].p.ref || devs[j].sym.name} überlappen sich` });
+        if (ox > 0.6 && oy > 0.6) out.push({ s, part: devs[j].p, level: 'err', fix: devs[j].sym.din && rails.length ? 'rail' : null, text: `${devs[i].p.ref || devs[i].sym.name} und ${devs[j].p.ref || devs[j].sym.name} überlappen sich` });
       }
       for (const d of devs) {
         // 2) außerhalb der Montageplatte
@@ -2825,7 +2825,7 @@ export class SchematicEditor {
         // 3) Reiheneinbaugerät ohne Hutschiene
         if (d.sym.din && rails.length && !/^cab_(gland|fan|cee|socket|door)/.test(d.p.type)) {
           const on = rails.some((r) => { const y = (r.pts[1] + r.pts[3]) / 2; const x0 = Math.min(r.pts[0], r.pts[2]), x1 = Math.max(r.pts[0], r.pts[2]); return Math.abs(r.pts[1] - r.pts[3]) < 1 && d.p.y >= y - 4 && d.p.y <= y + 4 && d.p.x >= x0 && d.p.x <= x1; });
-          if (!on) out.push({ s, part: d.p, level: 'warn', text: `${d.p.ref || d.sym.name} sitzt nicht auf einer Hutschiene` });
+          if (!on) out.push({ s, part: d.p, level: 'warn', fix: 'rail', text: `${d.p.ref || d.sym.name} sitzt nicht auf einer Hutschiene` });
         }
         // 4) fehlendes BMK
         if (!(d.p.ref || '').trim() && !/^cab_(term|gland)/.test(d.p.type)) out.push({ s, part: d.p, level: 'info', text: `${d.sym.name}: kein Betriebsmittelkennzeichen (BMK)` });
@@ -2848,6 +2848,28 @@ export class SchematicEditor {
     return out;
   }
 
+  /** Gerät auf die nächstgelegene waagrechte Hutschiene setzen (für „Beheben“ in der Prüfung). */
+  fixToRail(s, part) {
+    const prev = this.idx;
+    this.idx = s;
+    try {
+      let best = null, bd = Infinity;
+      for (const r of this.sh.walls || []) {
+        if (r.kind !== 'rail' || Math.abs(r.pts[1] - r.pts[3]) > 0.01) continue;
+        const x0 = Math.min(r.pts[0], r.pts[2]), x1 = Math.max(r.pts[0], r.pts[2]);
+        const cx = Math.max(x0, Math.min(x1, part.x));
+        const d = Math.hypot(cx - part.x, r.pts[1] - part.y);
+        if (d < bd) { bd = d; best = { y: r.pts[1], x: cx, x0, x1 }; }
+      }
+      if (!best) return false;
+      const w = partBox(part).x1 - partBox(part).x0;
+      part.y = best.y;
+      part.x = Math.max(best.x0 + w / 2, Math.min(best.x1 - w / 2, best.x));
+      this.dock(part);
+      return true;
+    } finally { this.idx = prev; }
+  }
+
   checkDialog() {
     const A0 = analyze(this.sheets());
     const A = this.kind === 'cabinet' ? { ...A0, issues: [...this.cabIssues(), ...A0.issues] } : A0;
@@ -2868,6 +2890,19 @@ export class SchematicEditor {
       list.append(b);
     });
     let closeDlg;
+    const fixable = A.issues.filter((it) => it.fix === 'rail');
+    if (fixable.length) {
+      list.prepend(el('button', { class: 'btn sm primary issue-fix', onclick: () => {
+        const before = this.snapAll();
+        let n = 0;
+        for (const it of fixable) if (this.fixToRail(it.s, it.part)) n++;
+        this.A = null; this.cabWFor = null;
+        this.commit(before);
+        closeDlg && closeDlg(null);
+        toast(`${n} Gerät${n === 1 ? '' : 'e'} eingerastet und ausgerichtet – Rückgängig mit ↶`);
+        setTimeout(() => this.checkDialog(), 250);
+      } }, `Beheben: ${fixable.length} Gerät${fixable.length === 1 ? '' : 'e'} auf Hutschiene einrasten & ausrichten`));
+    }
     dialog({
       title: A.issues.length ? `Prüfung: ${A.issues.length} Hinweis${A.issues.length === 1 ? '' : 'e'}` : 'Prüfung bestanden',
       wide: true,
