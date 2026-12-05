@@ -267,7 +267,7 @@ export function analyze(sheets) {
     let mainN = 0, auxN = 0;
     // Funktionsziffern nach DIN EN 50005: Zeitrelais 5-6 / 7-8, thermisches Überlastrelais 95-96 / 97-98
     const coilT = coils.get(ref) ? (getSym(coils.get(ref).part.type)?.sim || coils.get(ref).part.type) : '';
-    const timed = ['coil_on', 'coil_off', 'staircase'].includes(coilT);
+    const timed = ['coil_on', 'coil_off', 'staircase', 'flasher'].includes(coilT);
     const ovl = sheets.some((sh2) => sh2.parts.some((q) => (q.ref || '').trim() === ref && q.type === 'overload'));
     let ovlNo = 0, ovlNc = 0;
     list.forEach((c) => {
@@ -1385,6 +1385,7 @@ export class SchematicEditor {
       if (T(e, 'main', 'main3')) return ['cab_main', 'plate', 'Q'];
       if (T(e, 'impulse')) return ['cab_impulse', 'plate', 'K'];
       if (T(e, 'staircase')) return ['cab_stair', 'plate', 'K'];
+      if (T(e, 'flasher')) return ['cab_timer', 'plate', 'K'];
       if (T(e, 'rcd')) return ['cab_rcd4', 'plate', 'F'];
       if (T(e, 'breaker')) return ['cab_mcb1', 'plate', 'F'];
       if (T(e, 'overload')) return ['cab_ovl', 'plate', 'F'];

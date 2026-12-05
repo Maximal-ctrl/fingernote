@@ -118,6 +118,22 @@ export const SYMBOLS = {
 };
 
 // ---------------------------------------------------------------- Erweiterung (Fachkunde-Elektrotechnik-Umfang)
+// Weitere Schaltglieder/Relais für die Hausinstallation (Simulation: Bewegung, Dämmerung, Schlüssel, Blinken)
+Object.assign(SYMBOLS, {
+  motion: { name: 'Bewegungsmelder (Kontakt)', cat: 'Kontakte & Schalter', prefix: 'B', val: '10 s', kind: 'no', own: true, pins: pinsV,
+    // Schließer, betätigt durch Bewegungssensor (Kästchen mit Wellen = berührungslose Erfassung)
+    ops: [...NO, ['d', -2.3, 0, -8.5, 0], ['r', -15.5, -3.5, 7, 7], ['a', -13.2, 0, 1.6, -60, 60], ['a', -13.2, 0, 3, -50, 50]] },
+  twilight: { name: 'Dämmerungsschalter (Kontakt)', cat: 'Kontakte & Schalter', prefix: 'B', val: 'lx', kind: 'no', own: true, pins: pinsV,
+    // Schließer, betätigt durch Helligkeit (Lichtpfeile auf das Kästchen)
+    ops: [...NO, ['d', -2.3, 0, -8.5, 0], ['r', -15.5, -3.5, 7, 7], ['t', -12, 0.2, 'lx', 2.6], ['l', -19, -7, -16, -4.2], ['p', [-17.4, -4.4, -16, -4.2, -16.2, -5.6]], ['l', -17, -8, -14, -5.2], ['p', [-15.4, -5.4, -14, -5.2, -14.2, -6.6]]] },
+  keysw: { name: 'Schlüsselschalter', cat: 'Kontakte & Schalter', prefix: 'S', val: '', kind: 'no', own: true, pins: pinsV,
+    // Schließer, Betätigung durch Schlüssel (EN 60617-02-13)
+    ops: [...NO, ['d', -2.3, 0, -8.5, 0], ['c', -12.5, 0, 2.2], ['l', -10.3, 0, -8.5, 0], ['l', -9.6, 0, -9.6, 1.8], ['l', -8.8, 0, -8.8, 1.2]] },
+  flasher: { name: 'Blinkrelais / Taktgeber', cat: 'Relais & Schutz', prefix: 'K', val: '1 s', kind: 'coil', pins: [[0, -10, 'A1'], [0, 10, 'A2']],
+    // Spule mit Taktsymbol (Rechteckschwingung)
+    ops: [['l', 0, -10, 0, -3.5], ['r', -6, -3.5, 12, 7], ['p', [-4.5, 1.5, -2.5, 1.5, -2.5, -1.5, 0, -1.5, 0, 1.5, 2.5, 1.5, 2.5, -1.5, 4.5, -1.5]], ['l', 0, 3.5, 0, 10]] },
+});
+
 const pinsV15 = [[0, -15, '1'], [0, 15, '2']];
 Object.assign(SYMBOLS, {
   estop: { name: 'Not-Halt (Pilztaster)', cat: 'Kontakte & Schalter', prefix: 'S', val: '', kind: 'nc', own: true, pins: pinsV,

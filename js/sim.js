@@ -22,12 +22,13 @@ const COLORS = { L1: '#8b4513', L2: '#1d1d1f', L3: '#7d7f86', N: '#1f5eff', '+':
 export const potColor = (p) => (p ? COLORS[p.ph] || '#e5383b' : null);
 
 const MOMENTARY = new Set(['pb_no', 'pb_nc']);
-const TOGGLE = new Set(['switch', 'switch_co', 'switch_cross', 'limit', 'pressure', 'thermo', 'float', 'sensor', 'estop', 'sensor3', 'sensor3_opt']);
+const TOGGLE = new Set(['switch', 'switch_co', 'switch_cross', 'limit', 'pressure', 'thermo', 'float', 'sensor', 'estop', 'sensor3', 'sensor3_opt', 'twilight', 'keysw']);
+const MOTION = new Set(['motion']);
 const PROTECT = new Set(['fuse', 'breaker', 'mpcb', 'rcd', 'overload']);
 const EARTHABLE = new Set(['lamp', 'motor', 'motor3', 'motor6', 'heater', 'fluor', 'pump', 'fan', 'motor_brake']);
 const LOADS = new Set(['lamp', 'motor', 'motor3', 'buzzer', 'heater', 'bell', 'gong', 'speaker', 'fluor', 'led', 'voltmeter', 'block', 'valve', 'brake', 'pump', 'fan', 'motor_brake']);
 const THREE_PH = new Set(['motor3', 'motor_brake']);
-const COILS = new Set(['coil', 'coil_on', 'coil_off', 'impulse', 'staircase']);
+const COILS = new Set(['coil', 'coil_on', 'coil_off', 'impulse', 'staircase', 'flasher']);
 
 /** Simulationsrolle: eingebaute Typen direkt, Bauteile der erweiterten Bibliothek über ihr Feld „sim“ (z. B. 'pb_no', 'lamp'). */
 export const simType = (part) => { const s = getSym(part.type); return (s && s.sim) || part.type; };
@@ -77,6 +78,7 @@ export class Simulator {
   /** Ist das Bauteil (über Benutzer, Spule oder gleiches BMK) betätigt? */
   actuated(part) {
     if (this.user.get(part.id)) return true;
+    if (this.motion && this.t < (this.motion.get(part.id) || 0)) return true;
     const ref = (part.ref || '').trim();
     return !!(ref && (this.refOn.get(ref) || this.ext.get(ref)));
   }
@@ -302,6 +304,7 @@ export class Simulator {
       else if (t === 'coil_off') st.on = power || (st.on && this.t - st.since < d);
       else if (t === 'impulse') st.on = st.latched;
       else if (t === 'staircase') st.on = power || this.t < st.until;
+      else if (t === 'flasher') st.on = power && Math.floor((this.t - st.since) / Math.max(0.2, d) + 1e-6) % 2 === 0;
       this.coilState.set(x.part.id, st);
       if (ref && st.on) refOn.set(ref, true);
     }
@@ -443,13 +446,18 @@ export class Simulator {
   /** Bauteil, das man in der Simulation bedienen kann? */
   operable(part) {
     const t = simType(part);
-    return MOMENTARY.has(t) || TOGGLE.has(t) || PROTECT.has(t);
+    return MOMENTARY.has(t) || TOGGLE.has(t) || PROTECT.has(t) || MOTION.has(t);
   }
 
   press(part) {
     const t = simType(part);
     if (MOMENTARY.has(t)) this.user.set(part.id, true);
-    else if (PROTECT.has(t)) {
+    else if (MOTION.has(t)) {
+      // Bewegung erkannt: Kontakt schließt für die eingestellte Nachlaufzeit (erneute Bewegung verlängert)
+      if (!this.motion) this.motion = new Map();
+      this.motion.set(part.id, this.t + delayOf(part, 10));
+      this.events.push(`${part.ref || 'Bewegungsmelder'}: Bewegung erkannt – ${delayOf(part, 10)} s Nachlauf`);
+    } else if (PROTECT.has(t)) {
       if (this.tripped.has(part.id)) { this.tripped.delete(part.id); this.events.push(`${part.ref || 'Schutzorgan'} wieder eingeschaltet`); }
       else if (t === 'overload') { this.tripped.add(part.id); this.events.push(`${part.ref || 'Überlastrelais'} ausgelöst (Test)`); }
       else if (t === 'rcd') { this.tripped.add(part.id); this.events.push(`${part.ref || 'FI'}: Prüftaste „T“ gedrückt – FI hat ausgelöst (erneut antippen = einschalten)`); }
@@ -570,7 +578,7 @@ export class Simulator {
         c.fillStyle = '#139a52'; c.font = '700 2.8px sans-serif'; c.textAlign = 'left'; c.fillText('RUN', cx + 11, cy - 10);
       } else if (['buzzer', 'bell', 'gong', 'speaker'].includes(simType(part))) {
         if (st === 'on') { c.strokeStyle = '#f08c00'; c.lineWidth = lw * 0.8; for (let r = 6; r <= 10; r += 2) { c.beginPath(); c.arc(cx, cy, r + ((this.t * 8) % 2), -0.6, 0.6); c.stroke(); } }
-      } else if (['coil', 'coil_on', 'coil_off', 'impulse', 'staircase'].includes(simType(part))) {
+      } else if (['coil', 'coil_on', 'coil_off', 'impulse', 'staircase', 'flasher'].includes(simType(part))) {
         if (st !== 'off') { c.fillStyle = st === 'on' ? 'rgba(19,154,82,.35)' : 'rgba(240,140,0,.35)'; c.fillRect(cx - 6, cy - 4, 12, 8); }
         // Restzeit bei Zeitrelais (anzugverzögert: bis EIN; abfallverzögert/Treppenlicht: bis AUS)
         const t = simType(part), cs = this.coilState.get(part.id);
@@ -588,6 +596,7 @@ export class Simulator {
         const closed = x ? this.links(x) : [];
         c.lineWidth = lw * 1.4;
         for (const [a, b] of closed) { const A = pins[a], B = pins[b]; if (!A || !B) continue; c.strokeStyle = 'rgba(19,154,82,.85)'; c.beginPath(); c.moveTo(A.x, A.y); c.lineTo(B.x, B.y); c.stroke(); }
+        if (this.motion && this.t < (this.motion.get(part.id) || 0)) { c.fillStyle = '#f08c00'; c.font = '700 2.8px sans-serif'; c.textAlign = 'left'; c.fillText(`⏱ ${(this.motion.get(part.id) - this.t).toFixed(1).replace('.', ',')} s`, cx + 4, cy - 7); }
         if (st === 'pressed') { c.fillStyle = 'rgba(31,94,255,.9)'; c.beginPath(); c.arc(cx - 6, cy, 1.4, 0, 7); c.fill(); }
         if (st === 'tripped' || st === 'off' && PROTECT.has(simType(part))) { c.strokeStyle = '#e5383b'; c.lineWidth = lw; c.beginPath(); c.moveTo(cx - 4, cy - 4); c.lineTo(cx + 4, cy + 4); c.moveTo(cx + 4, cy - 4); c.lineTo(cx - 4, cy + 4); c.stroke(); }
       }
