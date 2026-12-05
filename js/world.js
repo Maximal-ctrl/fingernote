@@ -140,8 +140,11 @@ export class World {
     let x0 = -90, x1 = 90, y0 = -80, y1 = 110;
     for (const n of nodes) { x0 = Math.min(x0, n.x - 80); x1 = Math.max(x1, n.x + 80); y0 = Math.min(y0, n.y - 50); y1 = Math.max(y1, n.y + 85); }
     this.box = { x0, x1, y0, y1 };
-    if (!this.view) requestAnimationFrame(() => this.fit());
+    // Neu einpassen beim ersten Mal und wenn Bücher/Ordner dazukommen oder wegfallen
+    const n = nodes.length;
+    if (!this.view || n !== this.count) requestAnimationFrame(() => this.fit());
     else this.apply();
+    this.count = n;
   }
 
   fit() {
