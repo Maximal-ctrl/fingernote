@@ -1,7 +1,7 @@
 {
   "name": "FingerNote",
   "short_name": "FingerNote",
-  "description": "Handschriftliche Notizen mit Finger und Apple Pencil – schlicht, offline, ohne Konto und ohne Abo.",
+  "description": "Handschriftliche Notizen, Pläne und Skizzen mit Finger oder Stift – schlicht, offline, ohne Abo.",
   "lang": "de",
   "id": "./",
   "start_url": "./",

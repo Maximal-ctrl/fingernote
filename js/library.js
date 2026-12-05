@@ -10,6 +10,7 @@ import { offerFile, showHelp } from './editor-ui.js';
 import { renderPageToCanvas, ensureImages, pageRegion } from './ink.js';
 import { World } from './world.js';
 import * as accounts from './accounts.js';
+import { showLegal } from './legal.js';
 import * as ms from './msnotes.js';
 import * as gd from './gdrive.js';
 import { importFiles, oneNoteTree, importOneNote } from './importers.js';
@@ -1258,7 +1259,8 @@ export class Library {
         st.lastBackup ? `Zuletzt ${relTime(st.lastBackup)}` : 'z. B. in iCloud Drive ablegen'),
       row('Sicherung wiederherstellen', el('button', { class: 'btn sm', onclick: later(() => this.importFile()) }, 'Datei wählen'), 'Fehlende oder ältere Bücher werden ergänzt, nichts wird gelöscht.'),
       row('Speicher', persistBtn, storageTxt),
-      el('h3', { class: 'set-h' }, 'Hilfe'),
+      el('h3', { class: 'set-h' }, 'Hilfe & Rechtliches'),
+      row('Impressum, Datenschutz, Lizenzen', el('button', { class: 'btn sm', onclick: later(() => showLegal()) }, 'Anzeigen')),
       row('Gesten & Tipps', el('button', { class: 'btn sm', onclick: () => showHelp() }, 'Anzeigen')),
       el('p', { class: 'about' }, el('span', { html: logoSvg(28) }), el('br'),
         el('b', null, `FingerNote ${APP_VERSION}`), el('br'),

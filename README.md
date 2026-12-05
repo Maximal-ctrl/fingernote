@@ -205,6 +205,16 @@ nächsten Start still im Hintergrund (kurzer Sprung zu Google und zurück), oder
 Plattform „Single-Page-Anwendung“, Umleitungs-URI `https://maximal-ctrl.github.io/fingernote/`). Sie wird
 beim ersten „Aus OneNote importieren“ abgefragt. Die frühere OneDrive-Sicherung gibt es nicht mehr.
 
+## Vor einer Veröffentlichung (Rechtliches)
+- In `js/config.js` bei `LEGAL` Name, Anschrift und E-Mail eintragen → erscheinen in der App unter
+  **Einstellungen → Hilfe & Rechtliches** und auf dem Anmeldebildschirm (Impressum nach § 5 DDG,
+  Datenschutzerklärung nach Art. 13 DSGVO).
+- Fremdbestandteile und Lizenzen: PDF.js (Apache 2.0), three.js (MIT), QElectroTech-Elementsammlung
+  (CC BY 3.0, Namensnennung in der App). Keine fremden Schriftarten, Bilder, Töne oder Musik –
+  daher keine GEMA-pflichtigen Inhalte.
+- Markennamen (GoodNotes, OneNote, Google, Apple …) werden nur beschreibend genannt; Hinweis in der App.
+- Den Namen „FingerNote“ vor einer kommerziellen Nutzung im DPMA-/EUIPO-Register prüfen.
+
 ## Datenschutz
 Alle Notizen liegen im App-Speicher des Geräts (pro Konto getrennt) und – wenn verbunden – in deiner
 eigenen Google Drive. Passwörter werden nur als Hash gespeichert (PBKDF2). Passwort und Anmeldecode schützen den Zugang in der App;

@@ -1053,3 +1053,17 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .quiz-row .qet-prev { width: 46px; height: 46px; }
 @media (max-width: 560px) { .quiz-opts { grid-template-columns: 1fr; } }
 .thumb-n:has(+ .thumb-t) { flex: none; }
+
+/* ---------- Rechtliches ---------- */
+.legal-dlg .dlg { max-width: 760px; }
+.legal-wrap { margin-top: 14px; max-height: min(62vh, 640px); overflow-y: auto; -webkit-overflow-scrolling: touch; padding-right: 4px; }
+.legal { font-size: 14.5px; line-height: 1.55; -webkit-user-select: text; user-select: text; }
+.legal p { margin: 0 0 10px; color: var(--text); }
+.legal-h { font-size: 15px; margin: 18px 0 6px; }
+.legal-h:first-child { margin-top: 4px; }
+.legal a { color: var(--accent); word-break: break-word; }
+.legal-addr { font-style: normal; line-height: 1.6; }
+.legal-warn { padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--text); font-size: 14px; }
+.login-legal { display: flex; gap: 6px; justify-content: center; align-items: center; margin-top: 6px; font-size: 12.5px; color: var(--text-2); }
+.login-legal button { color: var(--text-2); font-size: 12.5px; padding: 4px 2px; }
+.login-legal button:hover { color: var(--accent); }

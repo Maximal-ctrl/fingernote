@@ -8,6 +8,7 @@ import { el, uid, useSettingsKey, pickFile } from './util.js';
 import { useDatabase, deleteDatabase } from './db.js';
 import { logoSvg } from './icons.js';
 import { REGISTER_CODE } from './config.js';
+import { showLegal } from './legal.js';
 
 const AKEY = 'fingernote.accounts';
 const SESSION = 'fingernote.unlocked';
@@ -162,7 +163,11 @@ export function showLogin({ notice = '', google = false, googleNew = null } = {}
         el('button', { type: 'button', class: mode === 'login' ? 'on' : '', onclick: () => login('', true) }, 'Anmelden'),
         el('button', { type: 'button', class: mode === 'create' ? 'on' : '', onclick: () => create() }, 'Konto erstellen'));
       root.append(el('div', { class: 'login-bg' }), el('form', { class: 'login-card', novalidate: true, onsubmit: (e) => e.preventDefault() },
-        el('div', { class: 'login-logo', html: logoSvg(60) }), tabs, ...content));
+        el('div', { class: 'login-logo', html: logoSvg(60) }), tabs, ...content,
+        el('div', { class: 'login-legal' },
+          el('button', { type: 'button', onclick: () => showLegal('privacy') }, 'Datenschutz'), el('span', null, '·'),
+          el('button', { type: 'button', onclick: () => showLegal('imprint') }, 'Impressum'), el('span', null, '·'),
+          el('button', { type: 'button', onclick: () => showLegal('licenses') }, 'Lizenzen'))));
     };
     const msgEl = () => el('div', { class: 'pin-msg', role: 'alert' }, '');
     const googleBtn = (label) => (google ? el('div', { class: 'g-wrap' },
