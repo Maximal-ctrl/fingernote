@@ -66,6 +66,14 @@ export const PLANTS = [
     ],
   },
   {
+    id: 'color', name: 'Farbsortierung mit Farbsensor',
+    desc: 'Der Farbsensor erkennt die Farbe jedes Teils; die Weiche schleust alle roten Teile auf das Abzweigband, die übrigen laufen geradeaus. Gesuchte Farbe im Plan unter „Wert“ des Sensors ändern.',
+    parts: [
+      L('pl_source', '', 2000, 2500), L('pl_conv_roll3', '-M1', 3900, 2500), L('pl_colorsens', '-B4', 3500, 2500, 0, 'rot'), L('pl_diverter', '-M4', 4600, 2500),
+      L('pl_conv_roll', '-M3', 4900, 3800, 1), L('pl_bin', '', 4900, 5400), L('pl_conv_roll', '-M2', 6400, 2500), L('pl_bin', '', 7900, 2500),
+    ],
+  },
+  {
     id: 'buffer', name: 'Pufferstrecke (Schwerkraft-Rollenbahn)',
     desc: 'Angetriebenes Band übergibt auf eine geneigte Rollenbahn ohne Antrieb: Teile rollen durch die Hangabtriebskraft (minus Rollwiderstand) und stauen sich am Endanschlag.',
     parts: [

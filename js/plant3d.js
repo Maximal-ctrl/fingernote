@@ -436,6 +436,18 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       g.userData.arm = arm;
       return g;
     },
+    colorsens(p, w, h) {
+      // Farbsensor: Haltewinkel am Bandrand, Sensorkopf über der Bandmitte, weißes Messlicht auf dem Teil
+      const g = new THREE.Group(); const pz = -h / 2 + 40, top = H_CONV + 420;
+      g.add(box(50, top, 50, steelD, 0, top / 2, pz));
+      g.add(box(40, 40, -pz + 20, steel, 0, top - 20, pz / 2));
+      g.add(box(90, 120, 70, mat(0x3d424d, { r: 0.5 }), 0, top - 90, 0));
+      const led = cyl(16, 10, mat(0xffffff, { em: 0xffffff, ei: 0.3, unique: true }), 14); led.position.set(0, top - 155, 0); g.add(led);
+      const spot = new THREE.Mesh(new THREE.ConeGeometry(55, top - 160 - H_CONV - 160, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }));
+      spot.position.set(0, (top - 160 + H_CONV + 160) / 2, 0); spot.visible = false; g.add(spot);
+      g.userData.led = led; g.userData.spot = spot;
+      return g;
+    },
     painter(p, w, h) {
       // Lackierkabine: Tunnel aus Profilrahmen mit Sichtscheiben, oben Absaugung, innen zwei Sprühdüsen
       const g = new THREE.Group(); const top = H_CONV + 760, glass = mat(0xbcd4ee, { op: 0.28, r: 0.1 });
@@ -614,6 +626,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   })();
   const wpCyl = new THREE.CylinderGeometry(105, 105, 160, 32);
   const wpMats = [mat(0x4a90e2), mat(0xe57373), mat(0x81c784), mat(0xffb74d)];
+  const WP_COLS = ['blau', 'rot', 'grün', 'orange'];
   const nokMat = mat(0x6b2b2b, { r: 0.8 }), okMat = mat(0x4caf50, { em: 0x2e7d32, ei: 0.4 });
   let sch = null; // verknüpfter Stromlaufplan
   const robots = items.filter((it) => it.fam === 'robot').map((it) => ({ it, rig: it.inner.userData.rig, state: 'idle', t: 0, from: null, to: null, carry: null, pose: null, wait: 0 }));
@@ -651,6 +664,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const labelers = items.filter((it) => it.fam === 'labeler').map((it) => ({ it, pos: 0, cur: null, n: 0 }));
   const labelMat = mat(0xffffff, { r: 0.85 }), codeMat = mat(0x1d1d1f);
   const diverters = items.filter((it) => it.fam === 'diverter').map((it) => ({ it, pos: 0, k: 0, n: 0, cur: null }));
+  const coatName = (v) => { const c = coatColor(v); return { 0x1e63d6: 'blau', 0x2e9d4a: 'grün', 0xf2c200: 'gelb', 0x24262b: 'schwarz', 0xf4f5f7: 'weiß' }[c] || 'rot'; };
+  const colSens = items.filter((it) => it.fam === 'colorsens').map((it) => ({ it, cur: null, n: 0, hit: 0, last: null }));
   const painters = items.filter((it) => it.fam === 'painter').map((it) => ({ it, cur: null, on: 0, n: 0, coat: mat(coatColor(it.p.val), { r: 0.25, m: 0.1 }) }));
   const scales = items.filter((it) => it.fam === 'scale').map((it) => ({ it, cur: null, shown: 0, n: 0 }));
   let nokCount = 0;
@@ -750,7 +765,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     m.position.set(wx, H_CONV + 80, wz);
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
-    wps.push({ m, conv, s: 110, state: 'conv', id: produced, t0: simT, cyl: cylShape });
+    wps.push({ m, conv, s: 110, state: 'conv', id: produced, t0: simT, cyl: cylShape, col: WP_COLS[produced % WP_COLS.length] });
     produced++;
   };
   const startConvs = () => {
@@ -784,6 +799,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const ga of gantries) { const id = ga.it.p.id; sigVals.set(`${id}:part`, !!ga.avail); sigVals.set(`${id}:busy`, ga.ph !== 'idle'); sigVals.set(`${id}:home`, ga.ph === 'idle' && ga.zd < 0.02); }
     for (const dv of diverters) { sigVals.set(`${dv.it.p.id}:part`, !!dv.cur); sigVals.set(`${dv.it.p.id}:out`, dv.pos > 0.95); }
     for (const lb of labelers) { sigVals.set(`${lb.it.p.id}:part`, !!lb.cur); sigVals.set(`${lb.it.p.id}:done`, !!(lb.cur && lb.cur.labeled)); }
+    for (const cs of colSens) { sigVals.set(`${cs.it.p.id}:part`, !!cs.cur); sigVals.set(`${cs.it.p.id}:match`, !!(cs.cur && cs.cur.colOut)); }
     for (const pt of painters) { sigVals.set(`${pt.it.p.id}:part`, !!pt.cur); sigVals.set(`${pt.it.p.id}:done`, !!(pt.cur && pt.cur.painted)); }
     for (const sc of scales) { const id = sc.it.p.id, w = sc.cur; sigVals.set(`${id}:part`, !!w); sigVals.set(`${id}:ok`, !!(w && w.wInsp && !w.overW)); sigVals.set(`${id}:nok`, !!(w && w.overW)); }
     for (const tt of turns) { sigVals.set(`${tt.it.p.id}:part`, !!tt.wp); sigVals.set(`${tt.it.p.id}:turned`, Math.abs(Math.round(tt.ang / (Math.PI / 2))) % 2 === 1 && tt.ph !== 'rot'); }
@@ -948,7 +964,10 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       const near = (w, a, b) => w.state === 'conv' && (() => { const [lx, lz] = local(it, w.m.position.x, w.m.position.z); return lx > a && lx < b && Math.abs(lz) < 320; })();
       dv.cur = wps.find((w) => near(w, -it.w / 2 - 40, it.w / 2)) || null;
       const next = wps.filter((w) => near(w, -it.w / 2 - 900, it.w / 2)).sort((a, b) => local(it, b.m.position.x, b.m.position.z)[0] - local(it, a.m.position.x, a.m.position.z)[0])[0];
-      if (next && next.dvFor !== it.p.id) { next.dvFor = it.p.id; next.dvOut = (cams.length || scales.length) ? !!next.nok : (dv.k++ % 2 === 1); }
+      if (next && next.dvFor !== it.p.id) { next.dvFor = it.p.id; next.dvOut = dv.k++ % 2 === 1; }
+      // mit Farbsensor: gesuchte Farbe (und Ausschuss) ausschleusen; mit Kamera/Waage: Ausschuss; sonst abwechselnd
+      if (next && colSens.length) next.dvOut = !!(next.colOut || next.nok);
+      else if (next && (cams.length || scales.length)) next.dvOut = !!next.nok;
       const f = estopActive() ? null : actOn(it, 'swing');
       const want = f !== null ? f : !!(next && next.dvOut && running);
       dv.pos += Math.sign((want ? 1 : 0) - dv.pos) * Math.min(Math.abs((want ? 1 : 0) - dv.pos), dt * 2.5);
@@ -978,6 +997,15 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         for (let i = 0; i < 7; i++) lb.cur.m.add(box(i % 3 ? 5 : 9, 3.5, 50, codeMat, -45 + i * 13, 83, 10));
       }
     }
+    // Farbsensor: erkennt die Farbe des Teils darunter; gesuchte Farbe (Wert, z. B. „rot“) → Teil wird markiert (für Weiche/FUP)
+    for (const cs of colSens) {
+      const it = cs.it, ud = it.inner.userData, want = String(it.p.val || 'rot').toLowerCase().trim();
+      cs.cur = wps.find((w) => w.state === 'conv' && (() => { const [lx, lz] = local(it, w.m.position.x, w.m.position.z); return Math.abs(lx) < 110 && Math.abs(lz) < 300; })()) || null;
+      const w = cs.cur;
+      if (w && w.colSeen !== it.p.id) { w.colSeen = it.p.id; cs.n++; cs.last = w.col; w.colOut = w.col === want; if (w.colOut) cs.hit++; }
+      ud.led.material.emissiveIntensity = w ? 1.6 : 0.3;
+      ud.spot.visible = !!w;
+    }
     // Lackierkabine: Teil im Tunnel → Düsen sprühen, nach ausreichender Sprühdauer ist das Teil beschichtet
     for (const pt of painters) {
       const it = pt.it, ud = it.inner.userData;
@@ -990,7 +1018,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       ud.lamp.material.emissiveIntensity = spray ? 1.4 : 0.05;
       if (spray) for (const w of inside) if (!w.painted) {
         w.coatT = (w.coatT || 0) + dt;
-        if (w.coatT > 1.1) { w.painted = true; pt.n++; if (!w.nok) w.m.material = pt.coat; }
+        if (w.coatT > 1.1) { w.painted = true; pt.n++; w.col = coatName(it.p.val); if (!w.nok) w.m.material = pt.coat; }
       }
     }
     // Kontrollwaage: Teil liegt auf → Anzeige schwingt auf das Gewicht ein (gedämpft); außerhalb 470–530 g = Ausschuss
@@ -1478,7 +1506,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   let follow = null;
   const showWp = (w) => {
     const where = { conv: `auf ${w.conv && w.conv.p.ref ? w.conv.p.ref + ' ' : ''}${w.conv ? w.conv.sym.name.replace(/\s*\(.*\)$/, '') : 'Förderer'}`, fall: 'fällt / rutscht', held: 'im Greifer', turn: 'auf dem Drehtisch', chute: 'auf der Rutsche', stacked: 'abgelegt im Behälter / auf der Palette', floor: 'auf dem Hallenboden (heruntergefallen)', station: 'in der Bearbeitungsstation', done: 'fertig' }[w.state] || w.state;
-    const checks = [w.nok ? '✗ n. i. O. (Ausschuss)' : w.insp || w.wInsp ? '✓ geprüft i. O.' : null, w.grams != null ? `${w.grams} g` : null, w.labeled ? 'etikettiert' : null, w.painted ? 'lackiert' : null, w.drilled ? 'gebohrt' : null].filter(Boolean);
+    const checks = [w.nok ? '✗ n. i. O. (Ausschuss)' : w.insp || w.wInsp ? '✓ geprüft i. O.' : null, w.grams != null ? `${w.grams} g` : null, w.labeled ? 'etikettiert' : null, w.painted ? 'lackiert' : null, w.col ? `Farbe ${w.col}` : null, w.drilled ? 'gebohrt' : null].filter(Boolean);
     card.replaceChildren();
     card.innerHTML = `<b>Werkstück Nr. ${w.id + 1}</b><span>${w.cyl ? 'Zylinder Ø 210 × 160 mm' : 'Quader 210 × 210 × 160 mm'}</span><span>Zustand: ${where}${w.jam ? ' – verklemmt!' : ''}</span>${checks.length ? `<span>${checks.join(' · ')}</span>` : ''}<span>unterwegs seit ${Math.max(0, simT - (w.t0 || 0)).toFixed(0)} s</span>`;
     const fb = el('button', { class: 'ctx-btn primary', type: 'button' }, follow === w ? 'Nicht mehr verfolgen' : 'Kamera folgt dem Teil');
@@ -1503,6 +1531,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (it.fam === 'cabinet') { const d = convs.filter((c) => !c.grav && c.p.ref).map((c) => c.p.ref).sort((a, b) => a.localeCompare(b, 'de', { numeric: true })).slice(0, 6); state = `Leuchtmelder an der Tür: weiß = Betrieb, rot blinkend = Störung${d.length ? `, grün = ${d.join(', ')} läuft` : ''}`; }
     if (it.fam === 'labeler') { const lb = labelers.find((q) => q.it === it); state = `${lb.n} Etiketten aufgebracht`; }
     if (it.fam === 'drill') { const d = drills.find((q) => q.it === it); state = `${d.n} Teile gebohrt · ${d.auto ? 'Automatik: Teil hält unter dem Bohrer, Spindel fährt ab' : d.conv ? 'gesteuert über FUP/Stromlaufplan' : 'steht über keinem Förderer'}`; }
+    if (it.fam === 'colorsens') { const cs = colSens.find((q) => q.it === it); state = `sucht „${it.p.val || 'rot'}“ · ${cs.n} erkannt, davon ${cs.hit} Treffer · zuletzt ${cs.last || '–'} · Farbe im Plan unter „Wert“ (blau, rot, grün, orange, gelb …)`; }
     if (it.fam === 'painter') { const pt = painters.find((q) => q.it === it); state = `${pt.n} Teile lackiert · Farbe im Plan unter „Wert“ (rot, blau, grün, gelb, schwarz, weiß) · Düsen ${pt.on > 0.5 ? 'sprühen' : 'aus'}`; }
     if (it.fam === 'scale') { const sc = scales.find((q) => q.it === it); state = `${sc.n} Teile gewogen · Anzeige ${Math.round(sc.shown)} g · Toleranz 470–530 g`; }
     if (it.fam === 'source') state = `Werkstücke: ${/zyl|rund/i.test(it.p.val || '') ? 'Zylinder' : /misch/i.test(it.p.val || '') ? 'gemischt (Quader + Zylinder)' : 'Quader'} – im Plan unter „Wert“: Zylinder, gemischt`;
