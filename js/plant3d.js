@@ -62,6 +62,21 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   });
   const tempoBtn = el('button', { class: 'c3d-btn', type: 'button', title: 'Simulationstempo' }, 'Tempo 1×');
   tempoBtn.addEventListener('click', () => { tempo = TEMPOS[(TEMPOS.indexOf(tempo) + 1) % TEMPOS.length]; tempoBtn.textContent = `Tempo ${tempo === 0.5 ? '½' : tempo}×`; tempoBtn.classList.toggle('on', tempo !== 1); });
+  // „Ansicht“-Menü: Darstellungsschalter gebündelt, damit die Leiste schlicht bleibt
+  const viewMenu = el('div', { class: 'c3d-menu glass', hidden: true, role: 'menu' },
+      toggleBtn('Beschriftung', true, (v) => { labels.visible = v; }),
+      toggleBtn('Liste', true, (v) => { side.hidden = !v; }),
+      (orbitBtn = toggleBtn('Rundflug', false, (v) => { controls.autoRotate = v; controls.autoRotateSpeed = 0.9; })),
+      toggleBtn('Materialfluss', false, (v) => { trailGrp.visible = v; if (!v) trailGrp.clear(); }),
+      toggleBtn('Halle', true, (v) => { hall.visible = v; }),
+      toggleBtn('🌙 Nacht', false, (v) => setNight(v)),
+      toggleBtn('Schatten', true, (v) => { renderer.shadowMap.enabled = v; scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } }); }));
+  const viewBtn = btn('Ansicht ▾', () => {
+    viewMenu.hidden = !viewMenu.hidden; viewBtn.classList.toggle('on', !viewMenu.hidden);
+    if (!viewMenu.hidden) { const r = viewBtn.getBoundingClientRect(); viewMenu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 240))}px`; viewMenu.style.top = `${r.bottom + 6}px`; }
+  });
+  const onDocDown = (e) => { if (!viewMenu.hidden && !viewMenu.contains(e.target) && !viewBtn.contains(e.target)) { viewMenu.hidden = true; viewBtn.classList.remove('on'); } };
+  document.addEventListener('pointerdown', onDocDown, true);
   root.append(el('div', { class: 'c3d-bar glass' },
     el('div', { class: 'c3d-row' },
       closeBtn,
@@ -69,23 +84,17 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       el('span', { class: 'c3d-sp' }),
       viewSeg, simBtn, btn('↺ Zurücksetzen', () => resetSim()), placeBtn),
     el('div', { class: 'c3d-row sub' },
-      toggleBtn('Beschriftung', true, (v) => { labels.visible = v; }),
-      toggleBtn('Liste', true, (v) => { side.hidden = !v; }),
+      viewBtn,
       toggleBtn('Signale', false, (v) => { sigPanel.hidden = !v; renderSignals(); }),
       (logBtn = toggleBtn('Meldungen', false, (v) => { logPanel.hidden = !v; renderLog(); })),
       toggleBtn('Kennzahlen', false, (v) => { kpiPanel.hidden = !v; renderKpi(); }),
-      (orbitBtn = toggleBtn('Rundflug', false, (v) => { controls.autoRotate = v; controls.autoRotateSpeed = 0.9; })),
-      toggleBtn('Materialfluss', false, (v) => { trailGrp.visible = v; if (!v) trailGrp.clear(); }),
-      toggleBtn('Halle', true, (v) => { hall.visible = v; }),
-      toggleBtn('🌙 Nacht', false, (v) => setNight(v)),
-      toggleBtn('Schatten', true, (v) => { renderer.shadowMap.enabled = v; scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } }); }),
       el('span', { class: 'c3d-sep' }),
       tempoBtn,
       modeBtn,
       faultBtn,
       btn('📷 Foto', () => photo()),
       btn('FUP-Logik', () => editFup()),
-      nb.linkCab ? btn('Schrank öffnen', () => openCabinet()) : null)), stage, side, ctrl, dock, palette, card,
+      nb.linkCab ? btn('Schrank öffnen', () => openCabinet()) : null)), stage, side, ctrl, dock, palette, card, viewMenu,
   el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · Bauteil antippen = Infos · Schutztür antippen = öffnen/schließen'));
   document.body.append(root);
   requestAnimationFrame(() => root.classList.add('show'));
@@ -1895,7 +1904,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   function close() {
     anim = false;
     window.removeEventListener('resize', resize);
-    document.removeEventListener('keydown', onKey);
+    document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDocDown, true);
     controls.dispose();
     scene.traverse((o) => {
       if (o.geometry) o.geometry.dispose();

@@ -414,3 +414,7 @@ body {
 .p3d-lg.err i { background: #e53935; box-shadow: 0 0 0 3px color-mix(in srgb, #e53935 22%, transparent); }
 .p3d-lg.err span { font-weight: 600; }
 .c3d-btn[data-badge]::after { content: attr(data-badge); margin-left: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e53935; color: #fff; font-size: 11px; line-height: 18px; display: inline-block; text-align: center; }
+/* Ansicht-Menü der 3D-Ansichten */
+.c3d-menu { position: fixed; z-index: 30; display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 200px; padding: 6px; border-radius: 16px; box-shadow: var(--edge), var(--lift); }
+.c3d-menu .c3d-btn { display: flex; justify-content: flex-start; text-align: left; width: 100%; }
+.c3d-menu .c3d-btn.on::after { content: '✓'; margin-left: auto; padding-left: 12px; color: var(--accent); }
