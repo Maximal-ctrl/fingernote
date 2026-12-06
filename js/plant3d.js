@@ -928,7 +928,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const G = 9810; // Erdbeschleunigung in mm/s²
   let scrap = 0;   // Teile, die auf dem Boden gelandet sind
   /** Teil in Behälter / auf Palette ablegen (gestapelt) */
-  const kpi = { tDown: 0, E: 0, P: 0, good: 0, air: 0 };
+  const kpi = { tDown: 0, E: 0, P: 0, good: 0, air: 0, lead: [] };
   // Ausbringung über die Zeit: alle 5 s Simulationszeit die Zahl fertiger Teile (max. 10 min)
   const kpiHist = []; let kpiHistT = 0;
   // Meldungen (Alarm-/Ereignisliste wie an einem Bedienpanel): neueste oben, max. 80 Einträge
@@ -948,6 +948,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   }
   const stackInto = (sinkAt, w) => {
     thunk(sinkAt.it.fam === 'bin' ? 0.5 : 0.35);
+    if (w.t0 != null && !w.lt) { w.lt = true; kpi.lead.push(simT - w.t0); if (kpi.lead.length > 2000) kpi.lead.shift(); } // Durchlaufzeit Zuführung → Ablage
     if (sinkAt.rk) { const [px, pz] = world(sinkAt.it, sinkAt.rk.L.xIn, 0); w.m.position.set(px, 190, pz); w.state = 'rackq'; sinkAt.n++; if (w.nok) sinkAt.bad++; else kpi.good++; badgeDraw(sinkAt); w.m.rotation.set(0, 0, 0); sinkAt.rk.q.push(w); return; }
     // voll (Behälter 3 Lagen, Palette 4 Lagen) → gegen einen leeren getauscht, Zählung läuft weiter
     const cap = sinkAt.it.fam === 'bin' ? 18 : 24;
@@ -1894,6 +1895,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       bar('Leistung', L, `${done} von ${Math.round(ideal)} möglichen Teilen (Takt ${takt.toFixed(1).replace('.', ',')} s)`),
       bar('Qualität', Q, `${kpi.good} gut · ${nokCount} Ausschuss · ${scrap} heruntergefallen`),
       el('div', { class: 'p3d-kline' }, `Leistungsaufnahme ≈ ${(kpi.P / 1000).toFixed(2).replace('.', ',')} kW · Energie ${(kwh * 1000).toFixed(1).replace('.', ',')} Wh${kpi.good ? ` · ${(kwh * 1000 / kpi.good).toFixed(2).replace('.', ',')} Wh je Gutteil` : ''}`),
+      kpi.lead.length ? (() => { const a = kpi.lead, avg = a.reduce((x, y) => x + y, 0) / a.length, f = (v) => v.toFixed(1).replace('.', ','); return el('div', { class: 'p3d-kline' }, `Durchlaufzeit je Teil Ø ${f(avg)} s (kürzeste ${f(Math.min(...a))} s · längste ${f(Math.max(...a))} s)`); })() : null,
       (() => { const b = convs.filter((c) => (c.qT || 0) > 0).sort((a, b2) => b2.qT - a.qT)[0]; if (!b || simT < 10 || b.qT / simT < 0.05) return el('div', { class: 'p3d-kline' }, 'Engpass: keiner – alle Förderer laufen frei'); return el('div', { class: 'p3d-kline warn' }, `Engpass: ${b.p.ref ? b.p.ref + ' ' : ''}${b.sym.name.replace(/\s*\(.*\)$/, '')} – Teile stauen sich ${Math.round(b.qT / simT * 100)} % der Zeit${b.grav ? ' (Pufferbahn: gewollt)' : ''}`); })(),
       kpi.air > 0 ? el('div', { class: 'p3d-kline' }, `Druckluft ≈ ${kpi.air.toFixed(1).replace('.', ',')} NL · ${(kpi.air / Math.max(1, simT) * 60).toFixed(1).replace('.', ',')} NL/min · Kosten ≈ ${(kpi.air / 1000 * 2.5).toFixed(3).replace('.', ',')} € (2,5 ct/m³)`) : '');
   }
@@ -1911,7 +1913,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       ['Kennzahl', 'Wert'],
       ['OEE (%)', n(A * L * Q * 100)], ['Verfügbarkeit (%)', n(A * 100)], ['Leistung (%)', n(L * 100)], ['Qualität (%)', n(Q * 100)],
       ['Stillstand (s)', n(kpi.tDown, 0)], ['Fertige Teile', done], ['Gutteile', kpi.good], ['Ausschuss', nokCount], ['Heruntergefallen', scrap],
-      ['Energie (Wh)', n(kpi.E / 3600)], ['Druckluft (NL)', n(kpi.air)], [],
+      ['Energie (Wh)', n(kpi.E / 3600)], ['Druckluft (NL)', n(kpi.air)], ['Durchlaufzeit Ø (s)', kpi.lead.length ? n(kpi.lead.reduce((x, y) => x + y, 0) / kpi.lead.length) : '–'], [],
       ['Ablage', 'Teile', 'davon n. i. O.', 'Wechsel (voll)'], ...sinks.map((sk) => [`${sk.it.p.ref || ''} ${sk.it.sym.name}`.trim(), sk.n, sk.bad || 0, sk.swaps || 0]), [],
       ['Förderer', 'Stauzeit (s)'], ...convs.map((c) => [`${c.p.ref || ''} ${c.sym.name}`.trim(), n(c.qT || 0, 0)]), [],
       ['Zeit (mm:ss)', 'Fertige Teile gesamt'], ...kpiHist.map((v, i) => [mmss((i + 1) * 5), v]), [],
@@ -1934,7 +1936,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   function resetSim() {
     kpiHist.length = 0; kpiHistT = 0;
     logBuf.length = 0; logUnread = 0; if (logBtn) delete logBtn.dataset.badge; renderLog();
-    Object.assign(kpi, { tDown: 0, E: 0, P: 0, good: 0, air: 0 }); for (const c of convs) c.qT = 0; follow = null;
+    Object.assign(kpi, { tDown: 0, E: 0, P: 0, good: 0, air: 0, lead: [] }); for (const c of convs) c.qT = 0; follow = null;
     sigHist.clear(); sigLast = 0; if (fault) fixFault(true);
     for (const w of wps) scene.remove(w.m);
     trailGrp.clear(); trailT = 0;
