@@ -1098,6 +1098,14 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const rb of robots) P += rb.state === 'idle' ? 250 : 1400;
     for (const ga of gantries) P += ga.ph === 'idle' ? 60 : 450;
     for (const tt of turns) P += tt.ph === 'idle' ? 0 : 180;
+    // Bearbeitungsstationen und Logistik (grobe Richtwerte: Lichtbogen, Heizregister, Fahrantriebe)
+    for (const ov of ovens) P += ov.T < OVEN_SET - 10 ? 6000 : 1800;
+    for (const wd of welders) P += wd.cur && !wd.cur.welded ? 3500 : 40;
+    for (const pk of packers) P += pk.cur ? 350 : 30;
+    for (const pt of painters) P += pt.on > 0.1 ? 250 : 20;
+    for (const d of drills) P += d.pos > 0.05 ? 750 : 0;
+    for (const a2 of agvs) P += a2.ph === 'wait' ? 80 : 450;
+    for (const q of racks) P += q.rk.ph === 'idle' ? 100 : 2200;
     kpi.P = P; kpi.E += P * dt;
     for (const c of convs) { if (c.qNow) c.qT = (c.qT || 0) + dt; c.qNow = false; } // Stauzeit je Förderer (Engpass-Analyse)
     // Druckluft: je voller Hub (aus/ein) das Zylindervolumen × absoluter Druck (6 bar Überdruck → 7 bar abs.) in Normlitern
