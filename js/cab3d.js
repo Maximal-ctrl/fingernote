@@ -961,13 +961,36 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     if (moved < 6 && performance.now() - downAt[2] < 500) { if (placeType) placeAt(e.clientX, e.clientY); else pick(e.clientX, e.clientY); }
     downAt = null;
   });
+  // Vorschau beim Setzen: Umriss des Geräts liegt auf Platte, Tür oder Wand unter dem Zeiger
+  const ghost = new THREE.Group();
+  ghost.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.35, depthWrite: false, depthTest: false, side: THREE.DoubleSide })),
+    new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1)), new THREE.LineBasicMaterial({ color: 0x2563eb, depthTest: false })));
+  ghost.visible = false; ghost.renderOrder = 5;
+  scene.add(ghost);
+  const gN = new THREE.Vector3();
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    if (!placeType) { ghost.visible = false; return; }
+    const r = renderer.domElement.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    const targets = [...plateMeshes, ...surfaces.filter((sf) => { let o = sf; while (o) { if (!o.visible) return false; o = o.parent; } return true; })];
+    const hit = ray.intersectObjects(targets, false)[0];
+    if (!hit || !hit.face) { ghost.visible = false; return; }
+    const sym = getSym(placeType) || {};
+    ghost.scale.set(Math.max(12, sym.cw || 40), Math.max(12, sym.ch || 40), 1);
+    gN.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
+    if (gN.dot(ray.ray.direction) > 0) gN.negate();
+    ghost.position.copy(hit.point).addScaledVector(gN, 1.5);
+    ghost.lookAt(ghost.position.clone().add(gN));
+    ghost.visible = true;
+  });
+  renderer.domElement.addEventListener('pointerleave', () => { ghost.visible = false; });
 
   // ------------------------------------------------ Geräte direkt in 3D setzen
   let placeType = null;
   function togglePalette(show = palette.hidden) {
     palette.hidden = !show;
     placeBtn.classList.toggle('on', show);
-    if (!show) { placeType = null; return; }
+    if (!show) { placeType = null; ghost.visible = false; return; }
     const all = allSymbols();
     palette.replaceChildren(el('div', { class: 'p3d-h' }, 'Gerät wählen, dann auf Montageplatte, Tür oder Wand tippen'),
       ...CABINET_CATEGORIES.map((cat) => {
