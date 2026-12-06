@@ -950,6 +950,10 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .p3d-spdrow { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--muted, #888); }
 .p3d-spd { flex: 1; min-width: 80px; accent-color: var(--accent, #3b82f6); }
 .p3d-spdval { font-variant-numeric: tabular-nums; min-width: 58px; text-align: right; color: var(--text, inherit); font-weight: 600; }
+.p3d-sparkbox { margin: 8px 0 4px; padding: 8px 10px; border-radius: 12px; background: rgba(59,130,246,.07); }
+.p3d-sparkh { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+.p3d-spark { display: block; width: 100%; height: 46px; }
+.p3d-sparkbox small { font-size: 11px; opacity: .7; }
 .p3d-cb.yellow { box-shadow: inset 3px 0 0 #f2c500; }
 .p3d-fupinfo { margin-top: 10px; font-size: 12px; color: var(--text-2); }
 .fup-root .sx-tools { display: none; }

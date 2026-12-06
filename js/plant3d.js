@@ -809,6 +809,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   let scrap = 0;   // Teile, die auf dem Boden gelandet sind
   /** Teil in Behälter / auf Palette ablegen (gestapelt) */
   const kpi = { tDown: 0, E: 0, P: 0, good: 0, air: 0 };
+  // Ausbringung über die Zeit: alle 5 s Simulationszeit die Zahl fertiger Teile (max. 10 min)
+  const kpiHist = []; let kpiHistT = 0;
   // Meldungen (Alarm-/Ereignisliste wie an einem Bedienpanel): neueste oben, max. 80 Einträge
   const logBuf = [];
   let logUnread = 0;
@@ -972,6 +974,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
 
   function stepSim(dt) {
     simT += dt;
+    if (simT - kpiHistT >= 5) { kpiHistT = simT; kpiHist.push(sinks.reduce((a2, q) => a2 + q.n, 0)); if (kpiHist.length > 120) kpiHist.shift(); }
     // Kennzahlen: Stillstand durch Störung/Not-Halt/Schutztür, Energie der Antriebe (Leistung grob nach Last)
     if (fault || estopActive() || gates.some((g) => g.open) || (sch && sch.sim.tripped.size)) kpi.tDown += dt;
     let P = 0;
@@ -1634,6 +1637,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     kpiPanel.replaceChildren(
       el('div', { class: 'p3d-h' }, 'Kennzahlen', el('small', null, ` · ${simT.toFixed(0)} s Laufzeit`)),
       el('div', { class: 'p3d-oee' }, el('b', null, simT > 5 ? pct(A * L * Q) : '–'), el('span', null, 'OEE (Gesamtanlageneffektivität)')),
+      sparkKpi(),
       bar('Verfügbarkeit', A, `${kpi.tDown.toFixed(0)} s Stillstand`),
       bar('Leistung', L, `${done} von ${Math.round(ideal)} möglichen Teilen (Takt 4,5 s)`),
       bar('Qualität', Q, `${kpi.good} gut · ${nokCount} Ausschuss · ${scrap} heruntergefallen`),
@@ -1641,7 +1645,18 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       (() => { const b = convs.filter((c) => (c.qT || 0) > 0).sort((a, b2) => b2.qT - a.qT)[0]; if (!b || simT < 10 || b.qT / simT < 0.05) return el('div', { class: 'p3d-kline' }, 'Engpass: keiner – alle Förderer laufen frei'); return el('div', { class: 'p3d-kline warn' }, `Engpass: ${b.p.ref ? b.p.ref + ' ' : ''}${b.sym.name.replace(/\s*\(.*\)$/, '')} – Teile stauen sich ${Math.round(b.qT / simT * 100)} % der Zeit${b.grav ? ' (Pufferbahn: gewollt)' : ''}`); })(),
       kpi.air > 0 ? el('div', { class: 'p3d-kline' }, `Druckluft ≈ ${kpi.air.toFixed(1).replace('.', ',')} NL · ${(kpi.air / Math.max(1, simT) * 60).toFixed(1).replace('.', ',')} NL/min · Kosten ≈ ${(kpi.air / 1000 * 2.5).toFixed(3).replace('.', ',')} € (2,5 ct/m³)`) : '');
   }
+  /** Kleines Diagramm: fertige Teile pro Minute (gleitend über 30 s) */
+  function sparkKpi() {
+    if (kpiHist.length < 3) return el('div', { class: 'p3d-kline' }, 'Ausbringung: Verlauf erscheint nach ~15 s Laufzeit');
+    const rate = kpiHist.map((v, i) => { const j = Math.max(0, i - 6); return i === j ? 0 : (v - kpiHist[j]) / ((i - j) * 5) * 60; });
+    const max = Math.max(1, ...rate), W = 240, H = 46, n = rate.length;
+    const pts = rate.map((v, i) => `${(i / (n - 1) * W).toFixed(1)},${(H - 3 - v / max * (H - 8)).toFixed(1)}`).join(' ');
+    const svg = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="p3d-spark"><polygon points="0,${H} ${pts} ${W},${H}" fill="rgba(59,130,246,.18)"/><polyline points="${pts}" fill="none" stroke="#3b82f6" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+    const now = rate[n - 1];
+    return el('div', { class: 'p3d-sparkbox' }, el('div', { class: 'p3d-sparkh' }, el('span', null, 'Ausbringung'), el('b', null, `${now.toFixed(1).replace('.', ',')} Teile/min`)), el('div', { html: svg }), el('small', null, `letzte ${Math.round((n - 1) * 5 / 60 * 10) / 10} min · Spitze ${max.toFixed(1).replace('.', ',')}/min`.replace('.', ',')));
+  }
   function resetSim() {
+    kpiHist.length = 0; kpiHistT = 0;
     logBuf.length = 0; logUnread = 0; if (logBtn) delete logBtn.dataset.badge; renderLog();
     Object.assign(kpi, { tDown: 0, E: 0, P: 0, good: 0, air: 0 }); for (const c of convs) c.qT = 0; follow = null;
     sigHist.clear(); sigLast = 0; if (fault) fixFault(true);
