@@ -879,6 +879,9 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const gates = items.filter((it) => it.fam === 'gate').map((it) => ({ it, open: false, ang: 0 }));
   const towers = items.filter((it) => it.fam === 'tower');
   const sources = items.filter((it) => it.fam === 'source');
+  // gespeicherter Takt der Zuführung („Wert“, z. B. „Zylinder · Takt 3 s“)
+  { const m = sources.map((q) => String(q.p.val || '').match(/takt\s*([\d.,]+)/i)).find(Boolean); if (m) takt = Math.max(1.5, Math.min(12, parseFloat(m[1].replace(',', '.')) || 4.5)); }
+  const srcVal = (form, t) => [form === 'Quader' ? '' : form, Math.abs(t - 4.5) > 0.01 ? `Takt ${String(t).replace('.', ',')} s` : ''].filter(Boolean).join(' · ');
   const sinks = items.filter((it) => ['pallet', 'bin', 'rack'].includes(it.fam)).map((it) => ({ it, n: 0, bad: 0 }));
   // Fahrerlose Transportfahrzeuge: x = Position längs des Fahrwegs, v = Geschwindigkeit (Trapezprofil)
   const agvs = items.filter((it) => it.fam === 'agv').map((it) => ({ it, x: -it.w / 2 + 430, v: 0, ph: 'wait', load: null, n: 0, t: 0, ux: 0 }));
@@ -2027,15 +2030,16 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (flt) card.append(el('div', { class: 'p3d-cardbtns' }, el('button', { class: 'ctx-btn primary', onclick: () => { fixFault(); card.hidden = true; } }, flt.fix)));
     if (it.fam === 'source') {
       // Taktzeit der Zuführung live verstellen: alle x Sekunden ein neues Teil
+      const cur = () => (/zyl|rund/i.test(it.p.val || '') ? 'Zylinder' : /misch/i.test(it.p.val || '') ? 'gemischt' : 'Quader');
       const fmt = () => `${takt.toFixed(1).replace('.', ',')} s`;
       const lab = el('span', { class: 'p3d-spdval' }, fmt());
       const rg = el('input', { type: 'range', min: '1.5', max: '12', step: '0.5', value: String(takt), class: 'p3d-spd', 'aria-label': 'Taktzeit der Zuführung' });
       rg.addEventListener('input', () => { takt = +rg.value; spawnT = Math.min(spawnT, takt); lab.textContent = fmt(); });
+      rg.addEventListener('change', () => { const nv = srcVal(cur(), takt); if (meta.onEdit) meta.onEdit(it.p.id, 'val', nv); it.p.val = nv; });
       card.append(el('label', { class: 'p3d-spdrow' }, el('span', {}, 'Takt'), rg, lab));
       // Werkstückform live umschalten (wird als „Wert“ im Plan gespeichert)
-      const cur = () => (/zyl|rund/i.test(it.p.val || '') ? 'Zylinder' : /misch/i.test(it.p.val || '') ? 'gemischt' : 'Quader');
       const seg = el('div', { class: 'p3d-formseg' }, el('span', {}, 'Form'), ...['Quader', 'Zylinder', 'gemischt'].map((v) => el('button', { class: `ctx-btn ${cur() === v ? 'primary' : ''}`, type: 'button', onclick: () => {
-        const nv = v === 'Quader' ? '' : v;
+        const nv = srcVal(v, takt);
         if (meta.onEdit) meta.onEdit(it.p.id, 'val', nv); // erst speichern (Rückgängig kennt den alten Wert), dann live übernehmen
         it.p.val = nv;
         seg.querySelectorAll('button').forEach((b) => b.classList.toggle('primary', b.textContent === v));

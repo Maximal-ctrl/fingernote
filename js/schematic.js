@@ -1684,15 +1684,16 @@ export class SchematicEditor {
     stBox.addEventListener('change', (e) => { const v = e.target.value; order = order.filter((q) => q !== v); if (e.target.checked) order.push(v); renum(); });
     renum();
     const endBox = el('div', { class: 'wiz-grid' }, ENDS.map(([v, t], i) => el('label', { class: 'wiz-opt' }, el('input', { type: 'radio', name: 'wizend', value: v, checked: i === 0 }), el('span', null, t))));
+    const formBox = el('div', { class: 'wiz-grid' }, ['Quader', 'Zylinder', 'gemischt'].map((v, i) => el('label', { class: 'wiz-opt' }, el('input', { type: 'radio', name: 'wizform', value: v, checked: i === 0 }), el('span', null, v))));
     const safe = chk('safe', 'Not-Halt und Signalsäule', true), rej = chk('rej', 'Ausschuss über Weiche ausschleusen (bei Kamera/Waage)', true);
     const body = el('div', null, el('p', { class: 'field-hint' }, 'Stationen in der gewünschten Reihenfolge ankreuzen (Nummer = Position in der Linie) – jede bekommt ein eigenes Förderband. Die Linie kommt als neues Blatt und ist sofort simulierbar.'),
-      el('b', { class: 'wiz-h' }, 'Stationen'), stBox, el('b', { class: 'wiz-h' }, 'Linienende'), endBox, el('div', { class: 'wiz-grid' }, safe, rej));
+      el('b', { class: 'wiz-h' }, 'Stationen'), stBox, el('b', { class: 'wiz-h' }, 'Linienende'), endBox, el('b', { class: 'wiz-h' }, 'Werkstücke'), formBox, el('b', { class: 'wiz-h' }, 'Optionen'), el('div', { class: 'wiz-grid' }, safe, rej));
     const res = await dialog({ title: 'Linien-Assistent', body, buttons: [{ label: 'Abbrechen', value: null }, { label: 'Linie erzeugen', primary: true,
-      value: () => ({ st: order.filter((v) => stBox.querySelector(`input[value="${v}"]`).checked), end: endBox.querySelector('input:checked').value, safe: safe.querySelector('input').checked, rej: rej.querySelector('input').checked }) }] });
+      value: () => ({ st: order.filter((v) => stBox.querySelector(`input[value="${v}"]`).checked), end: endBox.querySelector('input:checked').value, safe: safe.querySelector('input').checked, rej: rej.querySelector('input').checked, form: formBox.querySelector('input:checked').value }) }] });
     if (!res) return;
     const Y = 2500, parts = [], L = (type, ref, x, y, rot = 0, val = '') => parts.push({ type, ref, x, y, rot, val });
     const cnt = { M: 10, B: 1, E: 1 };
-    L('pl_source', '', 2000, Y);
+    L('pl_source', '', 2000, Y, 0, res.form === 'Quader' ? '' : res.form);
     const n = Math.max(1, res.st.length);
     for (let i = 0; i < n; i++) L('pl_conv_roll3', `-M${i + 1}`, 3900 + 3000 * i, Y);
     // letzte Prüfstation (Kamera/Waage) bekommt bei Bedarf eine Weiche mit Abzweigband und Ausschussbehälter dahinter
