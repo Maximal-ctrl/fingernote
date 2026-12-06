@@ -125,6 +125,11 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   floor.rotation.x = -Math.PI / 2; scene.add(floor);
   const grid = new THREE.GridHelper(Math.max(SW, SD), Math.round(Math.max(SW, SD) / 1000), DARK ? 0x50545e : 0xb8bcc3, DARK ? 0x464a53 : 0xc6c9cf);
   grid.position.y = 1; scene.add(grid);
+  // gelbe Bodenmarkierung (Verkehrsweg-Begrenzung) mit Abstand um die Anlage
+  if (parts.length) {
+    const tape = mat(0xf2c500, { r: 0.7 }), pad = 700, ax = X(x0) - pad, bx = X(x1) + pad, az = Z(y0) - pad, bz = Z(y1) + pad, T = 70;
+    for (const [w2, d2, x2, z2] of [[bx - ax, T, (ax + bx) / 2, az], [bx - ax, T, (ax + bx) / 2, bz], [T, bz - az, ax, (az + bz) / 2], [T, bz - az, bx, (az + bz) / 2]]) { const m = box(w2, 3, d2, tape, x2, 3, z2); m.receiveShadow = true; scene.add(m); }
+  }
 
   // Hallenwände/Linien aus dem Plan
   for (const w of sheet.walls || []) {
