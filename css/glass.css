@@ -332,3 +332,10 @@ body {
     linear-gradient(color-mix(in srgb, var(--c) 22%, transparent) 1px, transparent 1px) 0 0 / 16px 16px,
     linear-gradient(90deg, color-mix(in srgb, var(--c) 22%, transparent) 1px, transparent 1px) 0 0 / 16px 16px,
     radial-gradient(120% 90% at 30% 10%, color-mix(in srgb, var(--c) 22%, #1c1c22), #141418); }
+
+/* ---------- Anmeldung am Handy: Farbpunkte in einer Zeile, Platzhalter lesbar ---------- */
+@media (max-width: 420px) {
+  .acc-colors { gap: 6px; flex-wrap: nowrap; }
+  .acc-colors > * { width: 30px !important; height: 30px !important; flex: none; }
+  .login-card .inp::placeholder { font-size: 15px; }
+}

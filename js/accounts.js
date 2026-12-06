@@ -240,7 +240,7 @@ export function showLogin({ notice = '', google = false, googleNew = null } = {}
       if (g && !prefill) prefill = g.name || '';
       let color = ACCOUNT_COLORS[listAccounts().length % ACCOUNT_COLORS.length];
       const name = el('input', { class: 'inp', type: 'text', placeholder: 'Dein Name', autocomplete: 'username', autocapitalize: 'words', maxlength: '30', value: prefill });
-      const pw = pwField(`Passwort (mind. ${MIN_PW} Zeichen)`, 'new-password');
+      const pw = pwField(`Passwort (ab ${MIN_PW} Zeichen)`, 'new-password');
       const pw2 = pwField('Passwort wiederholen', 'new-password');
       const code = el('input', { class: 'inp code', type: 'password', inputmode: 'numeric', placeholder: '4 Ziffern', autocomplete: 'off', maxlength: '12' });
       const msg = msgEl();
@@ -291,7 +291,7 @@ export function askPassword(acc, title) {
 
 /** Neues Passwort festlegen. */
 export function askNewPassword() {
-  return passwordDialog('Neues Passwort', [{ ph: `Neues Passwort (mind. ${MIN_PW} Zeichen)`, ac: 'new-password' }, { ph: 'Wiederholen', ac: 'new-password' }],
+  return passwordDialog('Neues Passwort', [{ ph: `Neues Passwort (ab ${MIN_PW} Zeichen)`, ac: 'new-password' }, { ph: 'Wiederholen', ac: 'new-password' }],
     async ([a, b]) => (a.length < MIN_PW ? `Mindestens ${MIN_PW} Zeichen.` : a !== b ? 'Stimmt nicht überein.' : a));
 }
 
