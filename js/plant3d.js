@@ -3,7 +3,7 @@
 // Lichtschranken, Abschieber, Paletten, Behälter, Signalsäulen. Teile laufen über die Bänder, der Roboter greift sie,
 // Stationen bearbeiten sie. Mit verknüpftem Stromlaufplan: Motoren laufen, wenn ihr Schütz anzieht; Lichtschranken
 // melden sich im Stromlaufplan; Taster werden im Bedienfeld gedrückt.
-import { el } from './util.js';
+import { el, isDarkUI } from './util.js';
 import { getSym, partBox, allSymbols, PLANT_CATEGORIES } from './schem-symbols.js';
 import { FupRuntime, plantIO, openFupEditor } from './fup.js';
 import * as store from './store.js';
@@ -71,7 +71,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   renderer.toneMappingExposure = 1.05;
   stage.append(renderer.domElement);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xf3f4f7);
+  const DARK = isDarkUI(); // dunkles Design: dunkle Halle statt heller Fläche
+  scene.background = new THREE.Color(DARK ? 0x15161b : 0xf3f4f7);
   const camera = new THREE.PerspectiveCamera(38, 1, 50, 200000);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.45));
   const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(6000, 12000, 8000); scene.add(sun);
@@ -114,9 +115,9 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   { const S2 = Math.max(SW, SD) * 0.6, sc = sun.shadow.camera; sc.left = -S2; sc.right = S2; sc.top = S2; sc.bottom = -S2; sc.near = 100; sc.far = 60000; sun.position.set(S2 * 0.5, Math.max(9000, S2 * 1.6), S2 * 0.7); sc.updateProjectionMatrix(); }
 
   // Boden mit Raster und Sicherheitsmarkierung
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(SW, SD), mat(0xd5d8dd, { r: 0.95 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(SW, SD), mat(DARK ? 0x3a3d45 : 0xd5d8dd, { r: 0.95 }));
   floor.rotation.x = -Math.PI / 2; scene.add(floor);
-  const grid = new THREE.GridHelper(Math.max(SW, SD), Math.round(Math.max(SW, SD) / 1000), 0xb8bcc3, 0xc6c9cf);
+  const grid = new THREE.GridHelper(Math.max(SW, SD), Math.round(Math.max(SW, SD) / 1000), DARK ? 0x50545e : 0xb8bcc3, DARK ? 0x464a53 : 0xc6c9cf);
   grid.position.y = 1; scene.add(grid);
 
   // Hallenwände/Linien aus dem Plan
