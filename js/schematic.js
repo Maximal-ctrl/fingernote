@@ -2509,9 +2509,16 @@ export class SchematicEditor {
             if (FLOW.has(om) && om !== 'chute') { const g = ends(o); return Math.hypot(g.inP[0] - e.outP[0], g.inP[1] - e.outP[1]) < mm(350); }
             if (['chute', 'bin', 'pallet', 'turntable', 'machine', 'station'].includes(om)) return inside(partBox(o), tx, ty, mm(500));
             if (om === 'robot') return Math.hypot(o.x - e.outP[0], o.y - e.outP[1]) < mm(2000);
+            if (om === 'gantry') { const a = xf({ ...o, k: o.k || this.cabK }, -getSym(o.type).cw / 2 + 300, 0); return Math.hypot(a[0] - e.outP[0], a[1] - e.outP[1]) < mm(450); }
             return false;
           });
           if (!ok) out.push({ s: si, part: p, text: `Bandende von ${who} ohne Anschluss – Teile fallen dort herunter (Förderer, Rutsche, Behälter oder Roboter anschließen)`, level: 'warn' });
+        }
+        if (m === 'gantry') {
+          const cw = getSym(p.type).cw, q = { ...p, k: p.k || this.cabK }, [ax, ay] = xf(q, -cw / 2 + 300, 0), [bx, by] = xf(q, cw / 2 - 300, 0);
+          const over = (x, y) => parts.some((o) => ['conv', 'belt', 'curve'].includes(model(o)) && inside(partBox(o), x, y, mm(60)));
+          if (!over(ax, ay)) out.push({ s: si, part: p, text: `${who}: Abholplatz A liegt über keinem Förderer – der Greifer findet keine Teile`, level: 'warn' });
+          if (!over(bx, by) && !parts.some((o) => ['bin', 'pallet', 'station', 'machine', 'chute'].includes(model(o)) && inside(partBox(o), bx, by, mm(100)))) out.push({ s: si, part: p, text: `${who}: Ablage B liegt über keinem Förderer/Behälter – Teile fallen auf den Boden`, level: 'warn' });
         }
         if (['camera', 'stopper', 'barrier', 'drill'].includes(m)) {
           const over = parts.some((o) => ['conv', 'belt', 'curve'].includes(model(o)) && inside(partBox(o), p.x, p.y, mm(m === 'drill' ? 300 : 60)));

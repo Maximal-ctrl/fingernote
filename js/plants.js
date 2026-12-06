@@ -23,6 +23,14 @@ export const PLANTS = [
     ],
   },
   {
+    id: 'gantry', name: 'Portal-Umsetzer zwischen zwei Bändern',
+    desc: 'Band 1 staut am Ende → der Portal-Umsetzer greift das Teil, hebt es an, fährt quer hinüber und setzt es auf Band 2 ab → Behälter.',
+    parts: [
+      L('pl_source', '', 2000, 2500), L('pl_conv_roll3', '-M1', 3900, 2500), L('pl_gantry', '-M3', 5100, 3400, 1),
+      L('pl_conv_roll3', '-M2', 6400, 4300), L('pl_bin', '', 8400, 4300), L('pl_tower', '-P1', 5700, 1900),
+    ],
+  },
+  {
     id: 'chute', name: 'Gurtband mit Rutsche',
     desc: 'Teile laufen über ein Gurtband, gleiten die Rutsche hinunter (Hangabtrieb, Reibung) und landen im Behälter.',
     parts: [

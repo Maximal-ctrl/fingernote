@@ -331,6 +331,24 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       g.userData.top = top; g.userData.rollers = rollers;
       return g;
     },
+    gantry(p, w, h) {
+      // Portal-Umsetzer: zwei Stützen, Querträger mit Linearachse, Schlitten mit Hubzylinder und Parallelgreifer
+      const g = new THREE.Group(); const top = H_CONV + 1300;
+      for (const x of [-w / 2 + 60, w / 2 - 60]) for (const z of [-h / 2 + 40, h / 2 - 40]) g.add(box(80, top, 80, steelD, x, top / 2, z));
+      for (const x of [-w / 2 + 60, w / 2 - 60]) g.add(box(80, 100, h, steelD, x, top - 50, 0));
+      g.add(box(w, 140, 160, steel, 0, top + 70, 0));
+      g.add(box(w - 200, 30, 40, mat(0x2b2f36, { m: 0.5 }), 0, top + 10, 90));
+      const car = new THREE.Group(); car.position.set(-w / 2 + 300, top, 0); g.add(car);
+      car.add(box(260, 200, 240, mat(0xf08c00, { r: 0.45 }), 0, 60, 0));
+      car.add(box(120, 120, 120, dark, 0, 220, 0));
+      const z = new THREE.Group(); car.add(z);
+      const rod = cyl(30, 700, mat(0xdfe3e8, { m: 0.9, r: 0.2 }), 12); rod.position.y = -350; z.add(rod);
+      const hand = new THREE.Group(); hand.position.y = -720; z.add(hand);
+      hand.add(box(220, 70, 120, dark, 0, 0, 0));
+      const fa = box(30, 140, 100, steelD, -120, -90, 0), fb = box(30, 140, 100, steelD, 120, -90, 0); hand.add(fa, fb);
+      g.userData.car = car; g.userData.zax = z; g.userData.fingers = [fa, fb]; g.userData.top = top;
+      return g;
+    },
     camera(p, w, h) {
       // Kamera-Prüfstation: Portal über dem Förderer, Kamera mit Ringlicht blickt senkrecht nach unten
       const g = new THREE.Group(); const top = H_CONV + 900;
@@ -510,6 +528,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const turnAt = (x, z, pad = 0) => turns.find((q) => { const [lx, lz] = local(q.it, x, z); return Math.abs(lx) < q.it.w / 2 + pad && Math.abs(lz) < q.it.h / 2 + pad; });
   const cams = items.filter((it) => it.fam === 'camera').map((it) => ({ it, flash: 0, last: null, n: 0 }));
   const stoppers = items.filter((it) => it.fam === 'stopper').map((it) => ({ it, open: 0, wait: 0, pos: 0, conv: null, s: 0 }));
+  const gantries = items.filter((it) => it.fam === 'gantry').map((it) => ({ it, ph: 'idle', x: -it.w / 2 + 300, zd: 0, t: 0, wp: null, grip: 0 }));
   let nokCount = 0;
   const G = 9810; // Erdbeschleunigung in mm/s²
   let scrap = 0;   // Teile, die auf dem Boden gelandet sind
@@ -626,6 +645,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const st of stations) sigVals.set(`${st.it.p.id}:busy`, !!(st.wp && st.t > 0));
     for (const cm of cams) { const id = cm.it.p.id; sigVals.set(`${id}:part`, !!cm.cur); sigVals.set(`${id}:ok`, !!(cm.cur && cm.cur.insp && !cm.cur.nok)); sigVals.set(`${id}:nok`, !!(cm.cur && cm.cur.nok)); }
     for (const sp of stoppers) sigVals.set(`${sp.it.p.id}:part`, !!sp.waiting);
+    for (const ga of gantries) { const id = ga.it.p.id; sigVals.set(`${id}:part`, !!ga.avail); sigVals.set(`${id}:busy`, ga.ph !== 'idle'); sigVals.set(`${id}:home`, ga.ph === 'idle' && ga.zd < 0.02); }
     for (const tt of turns) { sigVals.set(`${tt.it.p.id}:part`, !!tt.wp); sigVals.set(`${tt.it.p.id}:turned`, Math.abs(Math.round(tt.ang / (Math.PI / 2))) % 2 === 1 && tt.ph !== 'rot'); }
     for (const lm of limits) {
       // Endlagenschalter: Teil in der Nähe oder ein Schieber/Bohrer in der Nähe steht in seiner Endlage
@@ -688,7 +708,9 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         const chute = !next && chutes.find((q) => { const [lx, lz] = local(q, nx, nz); return lx > -q.w / 2 - 350 && lx < q.w / 2 && Math.abs(lz) < q.h / 2 + 150; });
         if (chute) { w.state = 'chute'; w.ch = chute; w.s = 0; w.v = v; continue; }
         // kein Anschluss und kein Roboter zum Greifen → Teil kippt über die Bandkante und fällt
-        if (!next && !robots.some((rb) => inReach(rb, ex, ez))) {  const [px, pz] = posOn(c, len - 110); w.m.position.set(px, H_CONV + 80, pz); release(w, ux * v, 0, uz * v); continue; }
+        // Portal-Umsetzer holt am Bandende ab → Teil staut dort statt herunterzufallen
+        const gEnd = !next && gantries.some((ga) => { const [gx, gz] = world(ga.it, -ga.it.w / 2 + 300, 0); return Math.hypot(gx - ex, gz - ez) < 450; });
+        if (!next && !gEnd && !robots.some((rb) => inReach(rb, ex, ez))) {  const [px, pz] = posOn(c, len - 110); w.m.position.set(px, H_CONV + 80, pz); release(w, ux * v, 0, uz * v); continue; }
         if (next) {
           const q = onConv(next, nx, nz, 60);
           if (!wps.some((o) => o.conv === next && o.state === 'conv' && Math.abs(o.s - q.s) < 250)) { w.conv = next; w.s = Math.max(0, q.s); w.blocked = false; }
@@ -799,6 +821,33 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       ps.ext = Math.max(0, ps.ext - dt * 0.8);
       ps.pos = Math.sin(Math.min(1, ps.ext) * Math.PI);
       it.inner.userData.rod.position.x = it.w * 0.25 + ps.pos * 450;
+    }
+    // Portal-Umsetzer: Teil am Abholplatz A greifen, anheben, zur Ablage B fahren, absenken, loslassen
+    // (das Teil fällt dann physikalisch auf das, was darunter steht: Förderer, Behälter oder Boden)
+    for (const ga of gantries) {
+      const it = ga.it, ud = it.inner.userData, xA = -it.w / 2 + 300, xB = it.w / 2 - 300, Z = 410, V = 1400;
+      const stop = estopActive() || fupOn(it, 'hold') === true;
+      const [ax, az] = world(it, xA, 0);
+      ga.avail = wps.find((w) => w.state === 'conv' && Math.hypot(w.m.position.x - ax, w.m.position.z - az) < 300) || null;
+      const toward = (tx, sp) => { const d = tx - ga.x; ga.x += Math.sign(d) * Math.min(Math.abs(d), sp * dt); return Math.abs(tx - ga.x) < 1; };
+      const zTo = (t, sp) => { const d = t - ga.zd; ga.zd += Math.sign(d) * Math.min(Math.abs(d), sp * dt); return Math.abs(t - ga.zd) < 0.001; };
+      if (!stop) {
+        if (ga.ph === 'idle') { if (toward(xA, V) && zTo(0, 2.5) && ga.avail && running) { ga.wp = ga.avail; ga.wp.state = 'held'; ga.wp.conv = null; ga.ph = 'down'; } }
+        else if (ga.ph === 'down') { if (zTo(1, 2.2)) { ga.grip += dt * 4; if (ga.grip >= 1) { ga.grip = 1; ga.ph = 'up'; } } }
+        else if (ga.ph === 'up') { if (zTo(0, 2.2)) ga.ph = 'move'; }
+        else if (ga.ph === 'move') { if (toward(xB, V)) ga.ph = 'drop'; }
+        else if (ga.ph === 'drop') { if (zTo(0.75, 2.2)) { ga.grip -= dt * 4; if (ga.grip <= 0) { ga.grip = 0; if (ga.wp) { ga.wp.conv = null; release(ga.wp, 0, 0, 0, 0); ga.wp.spin = 0; } ga.wp = null; ga.ph = 'back'; } } }
+        else if (ga.ph === 'back') { if (zTo(0, 2.2) && toward(xA, V)) ga.ph = 'idle'; }
+      }
+      ud.car.position.x = ga.x;
+      ud.zax.position.y = -ga.zd * Z;
+      const f = 150 - ga.grip * 25; ud.fingers[0].position.x = -f; ud.fingers[1].position.x = f;
+      if (ga.wp && ga.ph !== 'down') {
+        const [wx, wz] = world(it, ga.x, 0);
+        ga.wp.m.position.set(wx, ud.top - 810 - ga.zd * Z, wz);
+      } else if (ga.wp && ga.ph === 'down') {
+        const [wx, wz] = world(it, ga.x, 0); ga.wp.m.position.x += (wx - ga.wp.m.position.x) * Math.min(1, dt * 8); ga.wp.m.position.z += (wz - ga.wp.m.position.z) * Math.min(1, dt * 8);
+      }
     }
     // Bohrer: per FUP „Bohren“ → Spindel dreht, Kopf fährt ab; Teil darunter wird gebohrt
     for (const d of drills) {
