@@ -586,6 +586,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const wireMats = new Map();
   const wmat = (hex) => { if (!wireMats.has(hex)) wireMats.set(hex, mat(new THREE.Color(hex).getHex(), { r: 0.42 })); return wireMats.get(hex); };
   const DIA = 3; // Außendurchmesser der Ader in mm
+  const markerGeo = new THREE.CylinderGeometry(2.4, 2.4, 7, 12), markerMat = mat(0xf7f7f5, { r: 0.5 });
   const W = meta.wiring;
   let wireCount = 0;
   /** Polylinie mit gerundeten Ecken (Biegeradius) als Rohr. */
@@ -614,7 +615,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     return m;
   }
   function buildWires() {
-    for (const c of [...wireGroup.children]) { wireGroup.remove(c); c.geometry.dispose(); }
+    for (const c of [...wireGroup.children]) { wireGroup.remove(c); if (!c.userData.marker) c.geometry.dispose(); }
     const rf = +bend.value;
     wireCount = 0;
     if (W && W.wires.length) {
@@ -645,6 +646,12 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
         }
         const m = tube(v, rf, wmat(w.color), { kind: 'wire', w });
         wireGroup.add(m);
+        // Aderkennzeichnung: weiße Markierungshülse an beiden Enden (wie Aufsteckmarkierer)
+        if (W.wires.length < 400 && v.length >= 2) for (const [a, b] of [[v[0], v[1]], [v[v.length - 1], v[v.length - 2]]]) {
+          const d = b.clone().sub(a); const L = d.length(); if (L < 0.5) continue; d.normalize();
+          const mk = new THREE.Mesh(markerGeo, markerMat); mk.position.copy(a).addScaledVector(d, Math.min(7, L * 0.6));
+          mk.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); mk.userData = { kind: 'wire', w, marker: true }; wireGroup.add(mk);
+        }
         wireCount++;
       });
     } else {
@@ -697,7 +704,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     // stromführende Leitungen leuchten (Stromfluss aus der Simulation des verknüpften Stromlaufplans)
     const flow = sim && sim.flowNets ? sim.flowNets() : null;
     for (const m of wireGroup.children) {
-      const w = m.userData && m.userData.w; if (!w) continue;
+      const w = m.userData && m.userData.w; if (!w || m.userData.marker) continue;
       if (!m.userData.mat0) m.userData.mat0 = m.material;
       const live = !!(flow && w.net && flow.has(w.net));
       if (live) {
