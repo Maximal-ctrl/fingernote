@@ -7,6 +7,7 @@ import { el, isDarkUI } from './util.js';
 import { getSym, partBox, allSymbols, PLANT_CATEGORIES } from './schem-symbols.js';
 import { FupRuntime, plantIO, openFupEditor, plantAutoFup } from './fup.js';
 import * as store from './store.js';
+import { toast } from './ui.js';
 
 let THREE = null, OrbitControls = null;
 async function load() {
@@ -47,6 +48,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   // Simulationstempo: ½× zum genauen Hinsehen, 2×/4× für lange Abläufe
   const TEMPOS = [1, 2, 4, 0.5];
   let tempo = 1;
+  const faultBtn = el('button', { class: 'c3d-btn', type: 'button', title: 'Störung auslösen und Fehler suchen (Training)' }, '⚠ Störung');
+  faultBtn.addEventListener('click', () => faultClick());
   const tempoBtn = el('button', { class: 'c3d-btn', type: 'button', title: 'Simulationstempo' }, 'Tempo 1×');
   tempoBtn.addEventListener('click', () => { tempo = TEMPOS[(TEMPOS.indexOf(tempo) + 1) % TEMPOS.length]; tempoBtn.textContent = `Tempo ${tempo === 0.5 ? '½' : tempo}×`; tempoBtn.classList.toggle('on', tempo !== 1); });
   root.append(el('div', { class: 'c3d-bar glass' },
@@ -62,6 +65,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       toggleBtn('Schatten', true, (v) => { renderer.shadowMap.enabled = v; scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } }); }),
       el('span', { class: 'c3d-sep' }),
       tempoBtn,
+      faultBtn,
       btn('FUP-Logik', () => editFup()),
       nb.linkCab ? btn('Schrank öffnen', () => openCabinet()) : null)), stage, side, ctrl, sigPanel, palette, card,
   el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · Bauteil antippen = Infos · Schutztür antippen = öffnen/schließen'));
@@ -673,6 +677,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
 
   const convRunning = (it) => {
     if (it.grav) return true; // ohne Antrieb: Schwerkraft wirkt immer
+    if (it.fault) return false; // Störung: Motorschutz hat ausgelöst
     if (gates.some((g) => g.open) || estopActive()) return false; // Schutztür offen / Not-Halt → Stillstand
     const f = fupOn(it, 'run'); if (f !== null) return f;
     if (sch && it.p.ref) { const on = sch.sim.loadOn(it.p.ref); if (on !== null) return on; }
@@ -764,7 +769,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const w of wps) {
       if (w.state !== 'conv') continue;
       const c = w.conv;
-      if (!convRunning(c)) continue;
+      if (!convRunning(c) || w.jam) continue;
       let v = c.speed;
       const len = convLen(c);
       // Schwerkraftbahn: a = g · (sin θ − μ_R · cos θ), Rollwiderstand μ_R ≈ 0,02
@@ -1091,7 +1096,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     }
     // Sensoren (Lichtschranke / Lichtgitter)
     for (const sn of sensors) {
-      const hit = wps.some((w) => w.state !== 'done' && (() => { const [lx, lz] = local(sn, w.m.position.x, w.m.position.z); return Math.abs(lx) < sn.w / 2 && Math.abs(lz) < 200; })());
+      let hit = wps.some((w) => w.state !== 'done' && (() => { const [lx, lz] = local(sn, w.m.position.x, w.m.position.z); return Math.abs(lx) < sn.w / 2 && Math.abs(lz) < 200; })());
+      if (sn.dirty) hit = true; // verschmutzte Optik: Strahl dauerhaft unterbrochen
       const ud = sn.inner.userData;
       if (ud.beam) { ud.beam.material.color.setHex(hit ? 0xff5252 : 0x4caf50); ud.beam.material.emissive.setHex(hit ? 0xff0000 : 0x2e7d32); }
       if (ud.beams) ud.beams.children.forEach((b) => b.material.emissiveIntensity = hit ? 1.4 : 0.6);
@@ -1246,7 +1252,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   function updateStatus() {
     const nowT = performance.now(); if (nowT - sigT >= 200) { sigT = nowT; renderSignals(); }
     const done = sinks.reduce((s, q) => s + q.n, 0);
-    info.textContent = `${running ? '● läuft' : '■ gestoppt'} · ${simT.toFixed(0)} s · ${wps.filter((w) => w.state !== 'stacked' && w.state !== 'floor').length} Teile unterwegs · ${done} fertig abgelegt${simT > 10 && done ? ` (${(done / simT * 60).toFixed(1).replace('.', ',')} Teile/min)` : ''}${nokCount ? ` · ${nokCount} Ausschuss` : ''}${scrap ? ` · ${scrap} heruntergefallen` : ''}${gates.some((g) => g.open) ? ' · Schutztür offen!' : ''}`;
+    info.textContent = `${running ? '● läuft' : '■ gestoppt'} · ${simT.toFixed(0)} s · ${wps.filter((w) => w.state !== 'stacked' && w.state !== 'floor').length} Teile unterwegs · ${done} fertig abgelegt${simT > 10 && done ? ` (${(done / simT * 60).toFixed(1).replace('.', ',')} Teile/min)` : ''}${nokCount ? ` · ${nokCount} Ausschuss` : ''}${scrap ? ` · ${scrap} heruntergefallen` : ''}${gates.some((g) => g.open) ? ' · Schutztür offen!' : ''}${fault ? ' · ⚠ Störung' : ''}`;
     const me = motorsEl();
     if (me && sch) {
       const ms = items.filter((it) => it.p.ref && sch.sim.loadOn(it.p.ref) !== null);
@@ -1260,8 +1266,41 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (!feeders.length && convs.length) feeders = [convs[0]];
   }
   function stopSim() { running = false; simBtn.textContent = '▶ Simulation'; simBtn.classList.remove('on'); updateTowers(); updateStatus(); }
+  // ------------------------------------------------ Störungen (Fehlersuche üben)
+  const FAULTS = {
+    motor: { name: 'Motorschutz ausgelöst (Überlast)', why: 'Der Antrieb war überlastet; der Motorschutzschalter hat abgeschaltet. Das Band steht, Teile davor stauen sich.', fix: 'Motorschutz zurücksetzen' },
+    sensor: { name: 'Optik verschmutzt', why: 'Der Lichtstrahl ist dauerhaft unterbrochen – der Sensor meldet immer „Teil da“ (im Signal-Verlauf als Dauer-1 zu sehen).', fix: 'Optik reinigen' },
+    jam: { name: 'Teil verklemmt', why: 'Ein Werkstück hat sich zwischen Rollen und Seitenführung verkantet; nachfolgende Teile stauen sich dahinter.', fix: 'Teil lösen' },
+  };
+  let fault = null;
+  function faultClick() {
+    if (!running) { toast('Erst die Simulation starten – dann eine Störung auslösen.'); return; }
+    if (fault) {
+      // Auflösung: Kamera auf die Ursache, Infokarte zeigen
+      focusOn(fault.it); showCard(fault.it); return;
+    }
+    const cand = [];
+    for (const c of convs) if (!c.grav && convRunning(c) && wps.some((w) => w.conv === c)) cand.push(() => { c.fault = true; return { kind: 'motor', it: c }; });
+    for (const sn of sensors) if (sn.fam === 'barrier') cand.push(() => { sn.dirty = true; return { kind: 'sensor', it: sn }; });
+    for (const w of wps) if (w.state === 'conv' && !w.conv.grav && w.s > 300 && w.s < convLen(w.conv) - 400) cand.push(() => { w.jam = true; w.m.rotation.y = 0.32; return { kind: 'jam', it: w.conv, w }; });
+    if (!cand.length) { toast('Noch keine passende Stelle – kurz warten, bis Teile unterwegs sind.'); return; }
+    fault = cand[Math.floor(Math.random() * cand.length)]();
+    fault.t0 = simT;
+    faultBtn.textContent = '⚠ Lösung zeigen'; faultBtn.classList.add('on');
+    toast('Störung ausgelöst! Finde die Ursache: Anlage beobachten, Signale ansehen, verdächtige Bauteile antippen.', { ms: 5000 });
+  }
+  function fixFault(silent = false) {
+    if (!fault) return;
+    const { kind, it, w } = fault;
+    if (kind === 'motor') it.fault = false;
+    if (kind === 'sensor') it.dirty = false;
+    if (kind === 'jam' && w) { w.jam = false; w.m.rotation.y = 0; }
+    if (!silent) toast(`Störung behoben nach ${Math.round(simT - fault.t0)} s – die Anlage läuft weiter.`);
+    fault = null;
+    faultBtn.textContent = '⚠ Störung'; faultBtn.classList.remove('on');
+  }
   function resetSim() {
-    sigHist.clear(); sigLast = 0;
+    sigHist.clear(); sigLast = 0; if (fault) fixFault(true);
     for (const w of wps) scene.remove(w.m);
     wps.length = 0; produced = 0; simT = 0; spawnT = 0;
     for (const s of stations) { s.wp = null; s.t = 0; }
@@ -1304,7 +1343,9 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     let o = hits[0].object;
     while (o && !o.userData.part) o = o.parent;
     if (!o) return;
-    const it = items.find((i) => i.g === o);
+    showCard(items.find((i) => i.g === o));
+  };
+  const showCard = (it) => {
     const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
     if (it.fam === 'gate') { const g = gates.find((q) => q.it === it); g.open = !g.open; }
     if (it.fam === 'cabinet' && nb.linkCab) { openCabinet(); return; }
@@ -1320,8 +1361,10 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (it.fam === 'source') state = `Werkstücke: ${/zyl|rund/i.test(it.p.val || '') ? 'Zylinder' : /misch/i.test(it.p.val || '') ? 'gemischt (Quader + Zylinder)' : 'Quader'} – im Plan unter „Wert“: Zylinder, gemischt`;
     if (it.speed) state = `${state ? state + ' · ' : ''}${(it.speed / 1000).toFixed(2).replace('.', ',')} m/s (im Plan unter „Wert“ änderbar, z. B. 0,5 m/s)`;
     if (it.fam === 'stopper') { const sp = stoppers.find((q) => q.it === it); state = sp.pos > 0.5 ? 'gesenkt (frei)' : sp.waiting ? 'oben – Teil wartet' : 'oben'; }
+    const flt = fault && fault.it === it ? FAULTS[fault.kind] : null;
     card.replaceChildren();
-    card.innerHTML = `<b>${esc(it.p.ref || '')} ${esc(it.sym.name)}</b>${it.p.val ? `<span>${esc(it.p.val)}</span>` : ''}<span>${Math.round(it.w)} × ${Math.round(it.h)} mm</span>${state ? `<span>Zustand: ${esc(state)}</span>` : ''}${it.fam === 'cabinet' ? '<small>Tipp: Im Anlagenplan „Mehr → Schaltschrank-Aufbauplan verknüpfen“ – dann öffnet ein Antippen das Innenleben.</small>' : ''}`;
+    card.innerHTML = `${flt ? `<div class="p3d-fault"><b>⚠ Gefunden: ${esc(flt.name)}</b><span>${esc(flt.why)}</span></div>` : ''}<b>${esc(it.p.ref || '')} ${esc(it.sym.name)}</b>${it.p.val ? `<span>${esc(it.p.val)}</span>` : ''}<span>${Math.round(it.w)} × ${Math.round(it.h)} mm</span>${state ? `<span>Zustand: ${esc(state)}</span>` : ''}${it.fam === 'cabinet' ? '<small>Tipp: Im Anlagenplan „Mehr → Schaltschrank-Aufbauplan verknüpfen“ – dann öffnet ein Antippen das Innenleben.</small>' : ''}`;
+    if (flt) card.append(el('div', { class: 'p3d-cardbtns' }, el('button', { class: 'ctx-btn primary', onclick: () => { fixFault(); card.hidden = true; } }, flt.fix)));
     if (meta.onEdit) {
       const row = el('div', { class: 'p3d-cardbtns' },
         el('button', { class: 'ctx-btn', onclick: () => reopen(() => meta.onEdit(it.p.id, 'rot')) }, 'Drehen'),
