@@ -89,6 +89,20 @@ export class World {
       links.append(sv('path', { d: `M${x0} ${y0}C${mx} ${y0} ${mx} ${y1} ${x1} ${y1}`, class: 'wlink', style: `--i:${e.b.depth}` }));
     }
     layer.append(links);
+    // Verknüpfte Pläne (Anlage ↔ Stromlaufplan ↔ Schaltschrank): gestrichelte Bögen rechts an den Karten
+    if (!narrow) {
+      const at = new Map(nodes.map((n) => [n.it.id, n]));
+      const xl = sv('g', { class: 'wxlinks' });
+      const seen = new Set();
+      for (const n of nodes) for (const k of ['linkSch', 'linkCab']) {
+        const m = n.it[k] && at.get(n.it[k]); if (!m || m === n) continue;
+        const key = [n.it.id, m.it.id].sort().join('|'); if (seen.has(key)) continue; seen.add(key);
+        const xa = n.x + CW, xb = m.x + CW, bulge = 46 + Math.min(80, Math.abs(m.y - n.y) * 0.25), xm = Math.max(xa, xb) + bulge;
+        xl.append(sv('path', { d: `M${xa} ${n.y}C${xm} ${n.y} ${xm} ${m.y} ${xb} ${m.y}`, class: 'wxlink' }));
+        for (const q of [n, m]) xl.append(sv('circle', { cx: q.x + CW, cy: q.y, r: 3.5, class: 'wxdot' }));
+      }
+      layer.append(xl);
+    }
     // Wurzel: du
     const books = items.filter((i) => i.kind === 'notebook').length;
     const root = sv('g', { class: 'wnode root', 'data-root': '1', transform: `translate(0 ${rootN.y})`, tabindex: '0', role: 'button', 'aria-label': 'Meine Welt – Neu' },
