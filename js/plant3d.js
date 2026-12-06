@@ -54,7 +54,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const closeBtn = el('button', { class: 'c3d-close', type: 'button', 'aria-label': 'Schließen', title: 'Schließen', html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>' });
   closeBtn.addEventListener('click', () => close());
   // Simulationstempo: ½× zum genauen Hinsehen, 2×/4× für lange Abläufe
-  let recBtn = null;
+  let recBtn = null, tourBtn = null;
   const TEMPOS = [1, 2, 4, 0.5];
   let tempo = 1;
   const faultBtn = el('button', { class: 'c3d-btn', type: 'button', title: 'Störung auslösen und Fehler suchen (Training)' }, '⚠ Störung');
@@ -73,6 +73,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       toggleBtn('Liste', true, (v) => { side.hidden = !v; }),
       (orbitBtn = toggleBtn('Rundflug', false, (v) => { controls.autoRotate = v; controls.autoRotateSpeed = 0.9; })),
       (walkBtn = toggleBtn('🚶 Rundgang', false, (v) => setWalk(v))),
+      (tourBtn = toggleBtn('🎥 Kamerafahrt', false, (v) => setTour(v))),
       toggleBtn('Materialfluss', false, (v) => { trailGrp.visible = v; if (!v) trailGrp.clear(); }),
       toggleBtn('Halle', true, (v) => { hall.visible = v; }),
       toggleBtn('🌙 Nacht', false, (v) => setNight(v)),
@@ -2202,7 +2203,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
 
   // ------------------------------------------------ Kamera
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.addEventListener('start', () => { if (controls.autoRotate) { controls.autoRotate = false; orbitBtn && orbitBtn.click(); } });
+  controls.addEventListener('start', () => { if (controls.autoRotate) { controls.autoRotate = false; orbitBtn && orbitBtn.click(); } if (tour && tourBtn) tourBtn.click(); });
   controls.enableDamping = true; controls.dampingFactor = 0.1; controls.screenSpacePanning = true;
   controls.maxPolarAngle = Math.PI * 0.495;
   controls.target.set(0, 600, 0);
@@ -2322,6 +2323,40 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
     src.connect(f).connect(g).connect(snd.master); src.start(t, Math.random()); src.stop(t + 0.18);
   }
+  // ------------------------------------------------ Kamerafahrt: gleitet dem Materialfluss nach (Förderer in Flussrichtung), kreist dabei langsam
+  let tour = null;
+  function tourPath() {
+    // Kette: Förderer an der Zuführung (sonst ohne Vorgänger) → jeweils der anschließende Förderer
+    const nextOf = (c) => { const len = convLen(c), [ex, ez] = posOn(c, len), [dx, dz] = posOn(c, len - 10), nx = ex + (ex - dx) * 12, nz = ez + (ez - dz) * 12; return convs.find((o) => o !== c && onConv(o, nx, nz, 60)); };
+    const hasPrev = new Set(convs.map(nextOf).filter(Boolean));
+    const starts = convs.filter((c) => !hasPrev.has(c));
+    const first = starts.find((c) => sources.some((q) => { const [x, z] = posOn(c, 0); return Math.hypot(q.g.position.x - x, q.g.position.z - z) < 1500; })) || starts[0] || convs[0];
+    const pts = [], seen = new Set();
+    for (let c = first; c && !seen.has(c); c = nextOf(c)) { seen.add(c); const len = convLen(c); for (let s2 = 0; s2 <= len; s2 += Math.max(250, len / 6)) { const [x, z] = posOn(c, s2); pts.push(new THREE.Vector3(x, 900, z)); } }
+    // Ende: Ablage/Roboter in der Nähe des letzten Punkts mitnehmen
+    const last = pts[pts.length - 1];
+    if (last) { const near = items.filter((it) => ['bin', 'pallet', 'rack', 'agv', 'robot'].includes(it.fam)).sort((a, b) => a.g.position.distanceTo(last) - b.g.position.distanceTo(last))[0]; if (near && near.g.position.distanceTo(last) < 4500) pts.push(new THREE.Vector3(near.g.position.x, 900, near.g.position.z)); }
+    return pts;
+  }
+  function setTour(on) {
+    if (!on) { tour = null; return; }
+    if (walking && walkBtn) walkBtn.click();
+    if (controls.autoRotate && orbitBtn) orbitBtn.click();
+    const pts = tourPath();
+    if (pts.length < 2) { toast('Für die Kamerafahrt fehlt eine Förderstrecke.'); tourBtn && tourBtn.click(); return; }
+    let L = 0; const acc = [0]; for (let i = 1; i < pts.length; i++) { L += pts[i].distanceTo(pts[i - 1]); acc.push(L); }
+    tour = { pts, acc, L, d: 0, t: 0 };
+    toast('Kamerafahrt – ziehen beendet sie. Tipp: dazu „🎬 Video“ aufnehmen.', { ms: 3500 });
+  }
+  function tourStep(dt) {
+    if (!tour) return;
+    tour.t += dt; tour.d = (tour.d + dt * 900) % (tour.L + 1);
+    const i = Math.max(1, tour.acc.findIndex((a) => a >= tour.d)), a = tour.acc[i - 1], b = tour.acc[i] ?? tour.L, u = b > a ? (tour.d - a) / (b - a) : 0;
+    const p = tour.pts[i - 1].clone().lerp(tour.pts[Math.min(i, tour.pts.length - 1)], u);
+    const ang = 0.9 + Math.sin(tour.t * 0.12) * 0.7, dist = 4200, h = 2300 + Math.sin(tour.t * 0.2) * 500;
+    const cam = new THREE.Vector3(p.x + Math.cos(ang) * dist, h, p.z + Math.sin(ang) * dist);
+    controls.target.lerp(p, Math.min(1, dt * 2.5)); camera.position.lerp(cam, Math.min(1, dt * 1.5));
+  }
   function focusOn(it) {
     // auf die tatsächliche Größe des Modells schauen (hohe Teile wie Schaltschrank, Roboter ganz im Bild)
     const bb = new THREE.Box3().setFromObject(it.g), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
@@ -2413,6 +2448,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       else { const d = tmpV.copy(follow.m.position).sub(controls.target).multiplyScalar(Math.min(1, dt * 4)); controls.target.add(d); camera.position.add(d); }
     }
     walkStep(dt);
+    tourStep(dt);
     soundStep();
     controls.update(); if (hall.visible) hallCull(); renderer.render(scene, camera);
     requestAnimationFrame(loop);
