@@ -635,7 +635,9 @@ export class Library {
 
   bookCard(nb) {
     const cover = el('div', { class: 'cover', style: { '--c': nb.color || '#6a5cff' } });
+    const MODE_IC = { canvas: 'canvas', schematic: 'circuit', install: 'layout', cabinet: 'cabinet', plant: 'cube' };
     if (nb.thumb) cover.append(el('img', { src: nb.thumb, alt: '', draggable: 'false' }));
+    else if (['schematic', 'install', 'cabinet', 'plant'].includes(nb.mode)) cover.append(el('div', { class: 'cover-art', html: icon(MODE_IC[nb.mode]) }));
     else cover.append(el('div', { class: 'cover-blank' }));
     cover.append(el('span', { class: 'spine' }),
       el('span', { class: 'mode-badge', html: icon({ canvas: 'canvas', schematic: 'circuit', install: 'layout', cabinet: 'cabinet', plant: 'cube' }[nb.mode] || 'pages') + `<span>${{ canvas: 'Leinwand', schematic: 'Stromlaufplan', install: 'Installationsplan', cabinet: 'Aufbauplan', plant: 'Anlage' }[nb.mode] || 'Seiten'}</span>` }));
