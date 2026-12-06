@@ -1280,7 +1280,13 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       focusOn(fault.it); showCard(fault.it); return;
     }
     const cand = [];
-    for (const c of convs) if (!c.grav && convRunning(c) && wps.some((w) => w.conv === c)) cand.push(() => { c.fault = true; return { kind: 'motor', it: c }; });
+    for (const c of convs) if (!c.grav && convRunning(c) && wps.some((w) => w.conv === c)) cand.push(() => {
+      c.fault = true;
+      // verknüpfter Stromlaufplan: Motor blockiert → Strom steigt → Motorschutzschalter löst dort nach einigen Sekunden aus
+      const blk = sch && c.p.ref ? sch.sim.parts.filter((x) => (x.part.ref || '').trim() === c.p.ref.trim() && /^motor/.test(x.part.type)).map((x) => x.part.id) : [];
+      for (const id of blk) sch.sim.blocked.set(id, 0);
+      return { kind: 'motor', it: c, blk, trBefore: sch ? new Set(sch.sim.tripped) : null };
+    });
     for (const sn of sensors) if (sn.fam === 'barrier') cand.push(() => { sn.dirty = true; return { kind: 'sensor', it: sn }; });
     for (const w of wps) if (w.state === 'conv' && !w.conv.grav && w.s > 300 && w.s < convLen(w.conv) - 400) cand.push(() => { w.jam = true; w.m.rotation.y = 0.32; return { kind: 'jam', it: w.conv, w }; });
     if (!cand.length) { toast('Noch keine passende Stelle – kurz warten, bis Teile unterwegs sind.'); return; }
@@ -1292,7 +1298,14 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   function fixFault(silent = false) {
     if (!fault) return;
     const { kind, it, w } = fault;
-    if (kind === 'motor') it.fault = false;
+    if (kind === 'motor') {
+      it.fault = false;
+      if (sch && fault.blk) {
+        for (const id of fault.blk) sch.sim.blocked.delete(id);
+        for (const id of [...sch.sim.tripped]) if (!fault.trBefore.has(id)) { sch.sim.tripped.delete(id); sch.sim.events.push('Motorschutz zurückgesetzt'); }
+        sch.sim.step(0); buildCtrl();
+      }
+    }
     if (kind === 'sensor') it.dirty = false;
     if (kind === 'jam' && w) { w.jam = false; w.m.rotation.y = 0; }
     if (!silent) toast(`Störung behoben nach ${Math.round(simT - fault.t0)} s – die Anlage läuft weiter.`);
@@ -1361,7 +1374,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (it.fam === 'source') state = `Werkstücke: ${/zyl|rund/i.test(it.p.val || '') ? 'Zylinder' : /misch/i.test(it.p.val || '') ? 'gemischt (Quader + Zylinder)' : 'Quader'} – im Plan unter „Wert“: Zylinder, gemischt`;
     if (it.speed) state = `${state ? state + ' · ' : ''}${(it.speed / 1000).toFixed(2).replace('.', ',')} m/s (im Plan unter „Wert“ änderbar, z. B. 0,5 m/s)`;
     if (it.fam === 'stopper') { const sp = stoppers.find((q) => q.it === it); state = sp.pos > 0.5 ? 'gesenkt (frei)' : sp.waiting ? 'oben – Teil wartet' : 'oben'; }
-    const flt = fault && fault.it === it ? FAULTS[fault.kind] : null;
+    const flt = fault && fault.it === it ? { ...FAULTS[fault.kind] } : null;
+    if (flt && fault.blk && fault.blk.length) flt.why += ' Im verknüpften Stromlaufplan hat der Motorschutzschalter ausgelöst.';
     card.replaceChildren();
     card.innerHTML = `${flt ? `<div class="p3d-fault"><b>⚠ Gefunden: ${esc(flt.name)}</b><span>${esc(flt.why)}</span></div>` : ''}<b>${esc(it.p.ref || '')} ${esc(it.sym.name)}</b>${it.p.val ? `<span>${esc(it.p.val)}</span>` : ''}<span>${Math.round(it.w)} × ${Math.round(it.h)} mm</span>${state ? `<span>Zustand: ${esc(state)}</span>` : ''}${it.fam === 'cabinet' ? '<small>Tipp: Im Anlagenplan „Mehr → Schaltschrank-Aufbauplan verknüpfen“ – dann öffnet ein Antippen das Innenleben.</small>' : ''}`;
     if (flt) card.append(el('div', { class: 'p3d-cardbtns' }, el('button', { class: 'ctx-btn primary', onclick: () => { fixFault(); card.hidden = true; } }, flt.fix)));
