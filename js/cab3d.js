@@ -780,7 +780,8 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const LOSS = { cab_contactor: 2.5, cab_aux: 1.2, cab_mpcb: 6, cab_ovl: 2.5, cab_mcb1: 2.2, cab_mcb3: 6.6, cab_rcd2: 3, cab_rcd4: 5, cab_rcbo: 3, cab_main: 4, cab_spd: 0.5,
     cab_timer: 1.5, cab_coupler: 0.8, cab_impulse: 1, cab_stair: 1, cab_psu: 12, cab_bell: 3, cab_meter: 2, cab_logo: 3, cab_logo_dm: 1.5, cab_1214: 12, cab_1212: 10, cab_sm1200: 2.5,
     cab_1511: 6, cab_sm1500: 2.5, cab_pm1500: 9, cab_et200: 3, cab_term: 0.3, cab_term_pe: 0, cab_term_n: 0.3, cab_term_fuse: 1, cab_term_2: 0.5, cab_smps: 30, cab_smps_s: 8,
-    cab_rpi: 6, cab_board: 8, cab_relay8: 4, cab_switch: 5, cab_safety: 3, cab_coupler_pi: 0.6, cab_io_rem: 3, cab_vfd: 30, cab_soft: 12, cab_thermo: 0.2, cab_neozed: 6, cab_hmi: 8, cab_heater: 0, cab_light: 0, cab_holder: 0, cab_term_end: 0 };
+    cab_rpi: 6, cab_board: 8, cab_relay8: 4, cab_switch: 5, cab_safety: 3, cab_coupler_pi: 0.6, cab_io_rem: 3, cab_vfd: 30, cab_soft: 12, cab_thermo: 0.2, cab_neozed: 6, cab_hmi: 8, cab_heater: 0, cab_light: 0, cab_holder: 0, cab_term_end: 0,
+    cab_phase: 1.2, cab_ct: 0.5, cab_rev: 3, cab_mccb: 18, cab_iolink: 4, cab_ups: 9, cab_dist: 0.4 };
   // Wärmebild: Geräte nach Verlustleistung einfärben (blau = kühl, gelb = warm, rot = heiß)
   const heatMats = new Map();
   function thermal(on) {
