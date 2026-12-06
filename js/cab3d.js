@@ -821,9 +821,12 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   controls.dampingFactor = 0.12;
   controls.screenSpacePanning = true;
   controls.target.set(0, 0, HD * 0.3);
-  const dist = Math.max(HW, HH) * 1.9;
+  const dist0 = Math.max(HW, HH) * 1.9;
   function view(kind) {
     const t = controls.target;
+    // Hochformat (Handy): Schrank breiter als das Bild → weiter zurück
+    const sr = renderer.domElement.getBoundingClientRect(), asp = sr.width / Math.max(1, sr.height);
+    const dist = dist0 * (asp > 0 && asp < 1 ? Math.min(1.8, Math.pow(1 / asp, 0.75)) : 1);
     if (kind === 'front') camera.position.set(t.x, t.y, t.z + dist * 1.05);
     else if (kind === 'top') camera.position.set(t.x, t.y + dist, t.z + 2);
     else if (kind === 'side') camera.position.set(t.x + dist, t.y + dist * 0.1, t.z + dist * 0.25);
