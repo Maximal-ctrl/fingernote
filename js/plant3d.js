@@ -85,6 +85,10 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (!o.unique) mats.set(key, m);
     return m;
   };
+  // Rollen mit Längsstreifen (Drehung sichtbar) und Gurt mit Querrillen (Laufrichtung sichtbar)
+  const texOf = (wd, ht, draw) => { const cv = document.createElement('canvas'); cv.width = wd; cv.height = ht; draw(cv.getContext('2d'), wd, ht); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const rollMat = new THREE.MeshStandardMaterial({ map: texOf(64, 8, (c, w2, h2) => { c.fillStyle = '#c9ced5'; c.fillRect(0, 0, w2, h2); c.fillStyle = '#8d939b'; c.fillRect(0, 0, 6, h2); c.fillRect(32, 0, 3, h2); }), metalness: 0.65, roughness: 0.28 });
+  const beltTexBase = texOf(64, 8, (c, w2, h2) => { c.fillStyle = '#26292f'; c.fillRect(0, 0, w2, h2); c.fillStyle = '#34383f'; for (let x = 0; x < w2; x += 16) c.fillRect(x, 0, 5, h2); });
   const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(Math.max(1, w), Math.max(1, h), Math.max(1, d)), m); o.position.set(x, y, z); return o; };
   const cyl = (r, len, m, seg = 20, r2) => new THREE.Mesh(new THREE.CylinderGeometry(r2 ?? r, r, len, seg), m);
 
@@ -129,14 +133,18 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     conv(p, w, h) {
       const g = new THREE.Group(); legs(g, w, h, H_CONV - 60);
       g.add(box(w, 120, 40, steel, 0, H_CONV - 20, -h / 2 + 20), box(w, 120, 40, steel, 0, H_CONV - 20, h / 2 - 20));
-      const rm = mat(0xc3c8cf, { m: 0.7, r: 0.25 });
-      for (let x = -w / 2 + 50; x < w / 2; x += 100) { const r = cyl(25, h - 80, rm, 14); r.rotation.x = Math.PI / 2; r.position.set(x, H_CONV - 25, 0); g.add(r); }
+      const rollers = [];
+      for (let x = -w / 2 + 50; x < w / 2; x += 100) { const r = cyl(25, h - 80, rollMat, 14); r.rotation.x = Math.PI / 2; r.position.set(x, H_CONV - 25, 0); g.add(r); rollers.push(r); }
+      g.add(box(200, 180, 140, mat(0x1f5eff, { r: 0.4 }), w / 2 - 160, H_CONV - 190, h / 2 + 80)); // Getriebemotor
+      g.userData.rollers = rollers;
       return g;
     },
     belt(p, w, h) {
       const g = new THREE.Group(); legs(g, w, h, H_CONV - 60);
       g.add(box(w, 120, 30, steel, 0, H_CONV - 30, -h / 2 + 15), box(w, 120, 30, steel, 0, H_CONV - 30, h / 2 - 15));
-      g.add(box(w - 40, 16, h - 70, mat(0x23262c, { r: 0.85 }), 0, H_CONV - 8, 0));
+      const bt = beltTexBase.clone(); bt.needsUpdate = true; bt.repeat.set((w - 40) / 120, 1);
+      g.add(box(w - 40, 16, h - 70, new THREE.MeshStandardMaterial({ map: bt, roughness: 0.85, metalness: 0.05 }), 0, H_CONV - 8, 0));
+      g.userData.beltTex = bt;
       for (const x of [-w / 2 + 30, w / 2 - 30]) { const d = cyl(60, h - 70, steel, 20); d.rotation.x = Math.PI / 2; d.position.set(x, H_CONV - 60, 0); g.add(d); }
       g.add(box(220, 160, 160, mat(0x1f5eff), w / 2 - 150, H_CONV - 200, h / 2 + 90)); // Antrieb
       return g;
@@ -144,19 +152,20 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     curve(p, w, h) {
       const g = new THREE.Group();
       const c = [-w / 2, h / 2], rI = w / 2, rO = w * 13 / 14;
-      const rm = mat(0xc3c8cf, { m: 0.7, r: 0.25 });
+      const rm = rollMat, rollers = [];
       for (let i = 0; i < 10; i++) {
         const a = (270 + (i + 0.5) * 9) * Math.PI / 180;
         const r = cyl(22, rO - rI - 60, rm, 12); r.rotation.z = Math.PI / 2; r.rotation.y = -a;
         const rm2 = (rI + rO) / 2;
         r.position.set(c[0] + Math.cos(a) * rm2, H_CONV - 25, c[1] + Math.sin(a) * rm2);
-        g.add(r);
+        g.add(r); rollers.push(r);
         if (i % 3 === 0) for (const rr of [rI + 30, rO - 30]) g.add(box(50, H_CONV - 60, 50, steelD, c[0] + Math.cos(a) * rr, (H_CONV - 60) / 2, c[1] + Math.sin(a) * rr));
       }
       for (const rr of [rI, rO]) {
         const pts = []; for (let i = 0; i <= 16; i++) { const a = (270 + i * 5.625) * Math.PI / 180; pts.push(new THREE.Vector3(c[0] + Math.cos(a) * rr, H_CONV - 15, c[1] + Math.sin(a) * rr)); }
         g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, 25, 6), steel));
       }
+      g.userData.rollers = rollers; g.userData.curveRoll = true;
       return g;
     },
     robot(p, w) {
@@ -648,6 +657,13 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       if (w.conv === c) w.s = Math.max(w.s, ns);
       const [px, pz] = posOn(w.conv, w.s);
       w.m.position.set(px, H_CONV + 80, pz);
+    }
+    // Rollen drehen sich / Gurt läuft, solange der Förderer läuft (ω = v / r)
+    for (const c of convs) {
+      if (!convRunning(c)) continue;
+      const ud = c.inner.userData;
+      if (ud.rollers) for (const r of ud.rollers) r.rotateY(-dt * v / (ud.curveRoll ? 22 : 25));
+      if (ud.beltTex) ud.beltTex.offset.x -= dt * v / 120;
     }
     // Stopper: hält Teile an; ohne FUP wird vereinzelt (Teil wartet 1,5 s, dann 0,8 s offen)
     for (const sp of stoppers) {
