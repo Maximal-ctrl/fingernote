@@ -1729,13 +1729,20 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (it.fam === 'painter') { const pt = painters.find((q) => q.it === it); state = `${pt.n} Teile lackiert · Farbe im Plan unter „Wert“ (rot, blau, grün, gelb, schwarz, weiß) · Düsen ${pt.on > 0.5 ? 'sprühen' : 'aus'}`; }
     if (it.fam === 'scale') { const sc = scales.find((q) => q.it === it); state = `${sc.n} Teile gewogen · Anzeige ${Math.round(sc.shown)} g · Toleranz 470–530 g`; }
     if (it.fam === 'source') state = `Werkstücke: ${/zyl|rund/i.test(it.p.val || '') ? 'Zylinder' : /misch/i.test(it.p.val || '') ? 'gemischt (Quader + Zylinder)' : 'Quader'} – im Plan unter „Wert“: Zylinder, gemischt`;
-    if (it.speed) state = `${state ? state + ' · ' : ''}${(it.speed / 1000).toFixed(2).replace('.', ',')} m/s (im Plan unter „Wert“ änderbar, z. B. 0,5 m/s)`;
+    if (it.speed) state = `${state ? state + ' · ' : ''}Band läuft mit dem Regler unten (live) – dauerhaft im Plan unter „Wert“, z. B. 0,5 m/s`;
     if (it.fam === 'stopper') { const sp = stoppers.find((q) => q.it === it); state = sp.pos > 0.5 ? 'gesenkt (frei)' : sp.waiting ? 'oben – Teil wartet' : 'oben'; }
     const flt = fault && fault.it === it ? { ...FAULTS[fault.kind] } : null;
     if (flt && fault.blk && fault.blk.length) flt.why += ' Im verknüpften Stromlaufplan hat der Motorschutzschalter ausgelöst.';
     card.replaceChildren();
     card.innerHTML = `${flt ? `<div class="p3d-fault"><b>⚠ Gefunden: ${esc(flt.name)}</b><span>${esc(flt.why)}</span></div>` : ''}<b>${esc(it.p.ref || '')} ${esc(it.sym.name)}</b>${it.p.val ? `<span>${esc(it.p.val)}</span>` : ''}<span>${Math.round(it.w)} × ${Math.round(it.h)} mm</span>${state ? `<span>Zustand: ${esc(state)}</span>` : ''}${it.fam === 'cabinet' ? '<small>Tipp: Im Anlagenplan „Mehr → Schaltschrank-Aufbauplan verknüpfen“ – dann öffnet ein Antippen das Innenleben.</small>' : ''}`;
     if (flt) card.append(el('div', { class: 'p3d-cardbtns' }, el('button', { class: 'ctx-btn primary', onclick: () => { fixFault(); card.hidden = true; } }, flt.fix)));
+    if (it.speed) {
+      // Fördergeschwindigkeit live verstellen (nur in dieser Ansicht, dauerhaft über „Wert“ im Plan)
+      const lab = el('span', { class: 'p3d-spdval' }, `${(it.speed / 1000).toFixed(2).replace('.', ',')} m/s`);
+      const rg = el('input', { type: 'range', min: '50', max: '2000', step: '50', value: String(it.speed), class: 'p3d-spd', 'aria-label': 'Fördergeschwindigkeit' });
+      rg.addEventListener('input', () => { it.speed = +rg.value; lab.textContent = `${(it.speed / 1000).toFixed(2).replace('.', ',')} m/s`; });
+      card.append(el('label', { class: 'p3d-spdrow' }, el('span', {}, 'Geschwindigkeit'), rg, lab));
+    }
     // Handbetrieb: Tipp-Tasten (halten = aktiv) bzw. Schalter für dieses Bauteil
     const JOG = { conv: [['run', '▶ Tippen (halten)']], belt: [['run', '▶ Tippen (halten)']], curve: [['run', '▶ Tippen (halten)']], pusher: [['ext', 'Ausfahren (halten)']], stopper: [['open', 'Senken (halten)']], labeler: [['stamp', 'Stempel ab (halten)']], painter: [['spray', 'Sprühen (halten)']], oven: [['heat', 'Heizen (halten)']], drill: [['on', 'Bohren (halten)']], diverter: [['swing', 'Klappe schwenken', true]], lift: [['up', 'Heben (halten)']] }[it.fam];
     if (manual && JOG && !it.grav) {
