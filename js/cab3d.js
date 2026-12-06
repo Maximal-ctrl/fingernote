@@ -1151,7 +1151,8 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     const order = devices.filter((d) => d.g && d.g.parent).sort((a, b) => (b.y0 + b.y1) - (a.y0 + a.y1) || a.x0 - b.x0);
     if (!order.length) { showCard('<b>Aufbau</b><span>Noch keine Geräte auf der Montageplatte.</span>'); return; }
     asm = { t: 0, order, wires: wireGroup.visible, last: performance.now() };
-    wireGroup.visible = false;
+    // Leitungen danach einzeln einblenden (in Verlegereihenfolge)
+    for (const c of wireGroup.children) c.visible = false;
     for (const d of order) d.g.visible = false;
     if (door.visible && +doorAng.value < 10) setDoorMode('open');
     showCard(`<b>Aufbau</b><span>${order.length} Geräte werden montiert …</span>`);
@@ -1166,8 +1167,9 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       const e = u >= 1 ? 1 : 1 - Math.pow(1 - u, 3);
       d.g.visible = true; d.g.position.z = d.base + (1 - e) * 420;
     });
-    const tEnd = (asm.order.length - 1) * per + 0.55;
-    if (asm.t > tEnd + 0.2) { wireGroup.visible = asm.wires; showCard(`<b>Aufbau fertig</b><span>${asm.order.length} Geräte montiert${asm.wires ? ', Verdrahtung eingeblendet' : ''}.</span>`); asm = null; }
+    const tEnd = (asm.order.length - 1) * per + 0.55, ws = wireGroup.children, tW = Math.min(4, Math.max(1, ws.length * 0.03));
+    if (asm.wires && asm.t > tEnd) { const n = Math.ceil(ws.length * Math.min(1, (asm.t - tEnd) / tW)); for (let i = 0; i < n; i++) ws[i].visible = true; }
+    if (asm.t > tEnd + (asm.wires ? tW : 0) + 0.2) { for (const c of ws) c.visible = true; showCard(`<b>Aufbau fertig</b><span>${asm.order.length} Geräte montiert${asm.wires ? `, ${ws.filter((c) => c.userData && c.userData.kind === 'wire' && !c.userData.marker).length} Leitungen verlegt` : ''}.</span>`); asm = null; }
   }
   const loop = () => { if (!anim) return; asmStep(); for (const r of fanRotors) r.rotation.z -= 0.35; controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); };
   window.addEventListener('resize', resize);
