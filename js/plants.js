@@ -41,3 +41,54 @@ export const PLANTS = [
     ],
   },
 ];
+
+/**
+ * Stromlaufplan aus einem Anlagenplan erzeugen: je Fördermotor Motorschutzschalter + Schütz,
+ * Steuerstromkreis mit Not-Halt, Schutztür, AUS/EIN (Selbsthaltung -K1) und je ein Schütz pro Motor,
+ * Sensoren als Positionsschalter mit Meldeleuchte. Gleiche BMK → in der 3D-Simulation automatisch gekoppelt.
+ */
+export async function plantToSchematic(parts, getSym) {
+  // Ergebnis: Blätter + die vergebenen Bedien-BMK (für den Hinweis)
+  const { builder } = await import('./circuits.js');
+  const fam = (p) => getSym(p.type)?.model;
+  const refs = (list) => [...new Set(list.map((p) => (p.ref || '').trim()).filter(Boolean))];
+  const motors = refs(parts.filter((p) => ['conv', 'belt', 'curve'].includes(fam(p))));
+  const estops = refs(parts.filter((p) => fam(p) === 'estop'));
+  const gates = refs(parts.filter((p) => fam(p) === 'gate'));
+  const sensors = parts.filter((p) => ['barrier', 'curtain', 'prox', 'limit'].includes(fam(p)) && (p.ref || '').trim());
+  const sheets = [];
+  const PER = 7;
+  // freie BMK vergeben (die Anlage nutzt z. B. -S1 schon für das Pult)
+  const used = new Set(parts.map((p) => (p.ref || '').trim()).filter(Boolean));
+  const free = (pre, from = 1) => { let n = from; while (used.has(`-${pre}${n}`)) n++; used.add(`-${pre}${n}`); return `-${pre}${n}`; };
+  const F1 = free('F'), S0 = estops.length ? null : free('S'), SA = free('S'), SE = free('S'), K1 = free('K'), P1 = free('P');
+  const qm = motors.map(() => [free('Q', 11), null]); qm.forEach((q) => { q[1] = free('Q', 21); });
+  // Hauptstromkreise
+  for (let s = 0; s * PER < Math.max(1, motors.length); s++) {
+    const b = builder(), chunk = motors.slice(s * PER, s * PER + PER);
+    b.T(15, 15, 'Hauptstromkreis – Fördermotoren 400 V');
+    chunk.forEach((m, i) => { const n = s * PER + i; b.main3(45 + i * 45, 30, qm[n][0], qm[n][1], m); });
+    if (!chunk.length) b.T(30, 40, 'Keine Förderer mit BMK (z. B. -M1) im Anlagenplan.', 3);
+    sheets.push({ title: `Hauptstromkreis${motors.length > PER ? ' ' + (s + 1) : ''}`, b });
+  }
+  // Steuerstromkreis
+  const b = builder();
+  b.T(15, 15, 'Steuerstromkreis 24 V DC – Anlage EIN/AUS');
+  const chain = [['fuse', F1, '2 A'], ...(estops.length ? estops : [S0]).map((r) => ['estop', r, 'NOT-HALT']), ...gates.map((r) => ['nc', r, 'Schutztür']),
+    ['pb_nc', SA, 'AUS'], { a: ['pb_no', SE, 'EIN'], par: ['no', K1] }, ['coil', K1, 'Anlage EIN']];
+  b.path(50, 30, '+24V', chain, '0V', chain.length > 6 ? 22 : 26);
+  b.path(100, 30, '+24V', [['no', K1], ['lamp', P1, 'grün']], '0V');
+  b.T(89, 100, `${P1}: Anlage läuft`, 2.4);
+  motors.slice(0, 8).forEach((m, i) => { b.path(130 + i * 30, 30, '+24V', [['no', K1], ['coil', qm[i][1], m]], '0V'); });
+  b.T(20, 205, `EIN mit ${SE}, AUS mit ${SA}.${gates.length ? ` Schutztür offen (${gates.join(', ')}) → ${K1} fällt ab, alle Förderer stehen.` : ''} Not-Halt trennt sofort.`, 2.4);
+  sheets.push({ title: 'Steuerstromkreis', b });
+  // Sensoren
+  if (sensors.length) {
+    const c = builder();
+    c.T(15, 15, 'Sensoren 24 V DC – Meldung je Sensor');
+    sensors.slice(0, 10).forEach((p, i) => { c.path(45 + i * 30, 30, '+24V', [['limit', p.ref.trim(), getSym(p.type).name.replace(/\s*\(.*\)$/, '')], ['lamp', free('P', 10 + i + 1), 'gelb']], '0V'); });
+    sheets.push({ title: 'Sensoren', b: c });
+  }
+  sheets.on = SE; sheets.off = SA;
+  return sheets;
+}

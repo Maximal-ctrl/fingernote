@@ -3,7 +3,7 @@
 import { uid } from './util.js';
 import { partPins } from './schem-symbols.js';
 
-function builder() {
+export function builder() {
   const parts = [], wires = [], texts = [];
   const P = (type, ref, x, y, val = '', o = {}) => { const p = { id: uid(), type, ref, x, y, rot: o.rot || 0, mir: false, val, note: '' }; if (o.fup) p.fup = o.fup; parts.push(p); return p; };
   const N = (name, x, y) => P('net', name, x, y);

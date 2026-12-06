@@ -549,7 +549,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       secs.push(el('div', { class: 'p3d-h', style: { marginTop: secs.length ? '12px' : '0' } }, `Stromlaufplan · ${sch.name}`), el('div', { class: 'p3d-btns' }, list.map((part) => {
         const sym = getSym(part.type);
         const momentary = ['pb_no', 'pb_nc'].includes(part.type);
-        const b = el('button', { class: `p3d-cb ${/nc|estop/.test(part.type) ? 'red' : 'green'}`, type: 'button' }, el('b', null, part.ref), el('small', null, sym.name.replace(/\s*\(.*\)$/, '')));
+        const b = el('button', { class: `p3d-cb ${/nc|estop/.test(part.type) ? 'red' : 'green'}`, type: 'button' }, el('b', null, part.ref), el('small', null, part.val && part.val.length <= 14 ? part.val : sym.name.replace(/\s*\(.*\)$/, '')));
         if (momentary) {
           b.addEventListener('pointerdown', (e) => { e.preventDefault(); sch.sim.press(part); b.classList.add('on'); });
           const up = () => { sch.sim.release(part); b.classList.remove('on'); };
@@ -887,6 +887,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       sn.hit = hit;
       if (sch && sn.p.ref) sch.sim.setExternal(sn.p.ref, hit);
     }
+    // Not-Halt-Säulen mit gleichem BMK im Stromlaufplan betätigen
+    if (sch) for (const e of estops) if (e.it.p.ref) sch.sim.setExternal(e.it.p.ref, e.on);
     // Schutztüren
     for (const g of gates) {
       g.ang += ((g.open ? 1.6 : 0) - g.ang) * Math.min(1, dt * 4);

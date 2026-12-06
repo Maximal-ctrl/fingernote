@@ -1608,6 +1608,30 @@ export class SchematicEditor {
     toast(`${c.name} eingefügt – „3D-Ansicht“ öffnen und ▶ Simulation starten`, { ms: 4500 });
   }
 
+  /** Anlage → Stromlaufplan: Motoren, Schütze, Not-Halt, Schutztür, Sensoren – als neues, verknüpftes Buch. */
+  async plantGenSchematic() {
+    this.saveSoon.flush && this.saveSoon.flush();
+    const all = this.pages.flatMap((pg) => pg.sch.parts);
+    const { plantToSchematic } = await import('./plants.js');
+    const sheets = await plantToSchematic(all, getSym);
+    const motors = all.filter((p) => ['conv', 'belt', 'curve'].includes(getSym(p.type)?.model) && (p.ref || '').trim()).length;
+    if (this.nb.linkSch) {
+      const ok = await dialog({ title: 'Stromlaufplan erzeugen', body: el('p', null, 'Diese Anlage ist schon mit einem Stromlaufplan verknüpft. Einen neuen erzeugen und stattdessen verknüpfen? Der alte bleibt erhalten.'), buttons: [{ label: 'Abbrechen', value: false }, { label: 'Neu erzeugen', primary: true, value: true }] });
+      if (!ok) return;
+    }
+    const date = new Date().toLocaleDateString('de-DE');
+    const pages = sheets.map((sh, i) => {
+      const pg = store.newPage('tmp', { template: 'blank' });
+      pg.sch = { size: 'A3', parts: sh.b.parts, wires: sh.b.wires, texts: sh.b.texts, ink: [], walls: [], meta: { title: sh.title, date, rev: '', scale: '' } };
+      return pg;
+    });
+    const nb = await store.createNotebook({ name: `${this.nb.name} – Stromlaufplan`, parent: this.nb.parent || null, color: '#1f2430', mode: 'schematic', format: 'A3', pages });
+    this.nb.linkSch = nb.id;
+    this.saveSoon();
+    if (window.fingernote?.library?.refresh) window.fingernote.library.refresh();
+    toast(`Stromlaufplan „${nb.name}“ erzeugt (${motors} Motor${motors === 1 ? '' : 'en'}, ${sheets.length} Blätter) und verknüpft – in 3D mit ${sheets.on} EIN starten`, { ms: 6000 });
+  }
+
   async plantLink(key, mode, title, hint) {
     const items = (await store.listItems()).filter((i) => i.kind === 'notebook' && !i.deleted && i.mode === mode);
     if (!items.length) { toast(mode === 'cabinet' ? 'Lege zuerst einen Schaltschrank-Aufbauplan an.' : 'Lege zuerst einen Stromlaufplan an.', { ms: 4000 }); return; }
@@ -1887,6 +1911,7 @@ export class SchematicEditor {
       { label: 'Neues Blatt', icon: 'plus', run: () => this.addSheet() },
       ...(this.kind === 'schematic' || this.kind === 'install' ? [{ label: 'Schaltungsvorlage einfügen …', icon: 'book', run: () => this.circuitDialog() }] : []),
       ...(this.kind === 'plant' ? [{ label: 'Beispielanlage einfügen …', icon: 'book', run: () => this.plantDialog() }] : []),
+      ...(this.kind === 'plant' ? [{ label: 'Stromlaufplan aus Anlage erzeugen', icon: 'circuit', run: () => this.plantGenSchematic() }] : []),
       { label: 'Blatt duplizieren', icon: 'duplicate', run: () => this.addSheet(true) },
       { label: 'Schriftfeld bearbeiten …', icon: 'pencil', run: () => this.titleDialog() },
       { label: 'Blatt nach vorne', icon: 'arrowUp', disabled: this.idx === 0, run: () => this.moveSheet(-1) },
@@ -3390,6 +3415,7 @@ export class SchematicEditor {
       { label: 'Neues Blatt', icon: 'plus', run: () => this.addSheet() },
       ...(this.kind === 'schematic' || this.kind === 'install' ? [{ label: 'Schaltungsvorlage einfügen …', icon: 'book', run: () => this.circuitDialog() }] : []),
       ...(this.kind === 'plant' ? [{ label: 'Beispielanlage einfügen …', icon: 'book', run: () => this.plantDialog() }] : []),
+      ...(this.kind === 'plant' ? [{ label: 'Stromlaufplan aus Anlage erzeugen', icon: 'circuit', run: () => this.plantGenSchematic() }] : []),
       ...(this.kind === 'schematic' ? [{ label: 'BMK neu nummerieren …', icon: 'sort', run: () => this.renumber() }] : []),
       ...(this.kind === 'schematic' ? [{ label: this.nb.netNums ? 'Verbindungsnummern ausblenden' : 'Verbindungsnummern anzeigen', icon: 'wire', run: () => { this.nb.netNums = !this.nb.netNums; this.saveSoon(); this.draw(); } }] : []),
       { label: 'Plan prüfen', icon: 'checkCircle', run: () => this.checkDialog() },
