@@ -111,6 +111,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       toggleBtn('Füllgrad', false, (v) => { fillGrp.visible = v; if (v) { const f = meta.wiring && meta.wiring.fill ? [...meta.wiring.fill.values()] : []; showCard(f.length ? `<b>Kanal-Füllgrad</b><span>${f.length} Kanäle · max. ${Math.max(...f.map((q) => q.pct))} % · grün ≤ 50 %, gelb ≤ 70 %, rot = zu voll (Reserve für Nachrüstung fehlt)</span>` : '<b>Kanal-Füllgrad</b><span>Erst einen Stromlaufplan verknüpfen – dann wird die Belegung jedes Kanals berechnet.</span>'); } }),
       btn('Wärme', () => heatCard()),
       toggleBtn('Wärmebild', false, (v) => thermal(v)),
+      meta.makeSim ? toggleBtn('Prüfer', false, (v) => probeMode(v)) : null,
       el('span', { class: 'c3d-sep' }),
       doorSeg, doorWrap,
       el('span', { class: 'c3d-sep' }),
@@ -737,7 +738,16 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       }
     }
   }
-  window.fingernoteCab = { sim: () => sim }; // für Tests/Fehlersuche
+  const testApi = { // für Tests/Fehlersuche
+    sim: () => sim,
+    nets: () => [...new Set(wireGroup.children.map((m) => m.userData.w && m.userData.w.net).filter(Boolean))],
+    wireAt: (net) => {
+      const m = wireGroup.children.find((q) => q.userData.w && q.userData.w.net === net && !q.userData.marker); if (!m) return null;
+      m.geometry.computeBoundingSphere(); const v = m.geometry.boundingSphere.center.clone(); m.localToWorld(v); v.project(camera);
+      const r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height];
+    },
+  };
+  window.fingernoteCab = testApi;
   async function toggleSim() {
     if (sim) {
       clearInterval(simTimer); sim = null; simVisuals();
@@ -806,6 +816,31 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       ${heat ? '<br>Heizung vorhanden: verhindert Kondenswasser bei Kälte (mit Thermostat regeln).' : ''}</div>`);
   }
   const showCard = (html) => { card.innerHTML = html; card.hidden = false; };
+  // ------------------------------------------------ Zweipoliger Spannungsprüfer: zwei Leitungen antippen → Spannung zwischen ihren Potentialen
+  let probing = false, probeA = null;
+  const tips = [0xe53935, 0x111318].map((c) => { const m = new THREE.Mesh(new THREE.SphereGeometry(5, 14, 10), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.3 })); m.visible = false; scene.add(m); return m; });
+  async function probeMode(on) {
+    probing = on; probeA = null; tips.forEach((t) => { t.visible = false; });
+    if (!on) { card.hidden = true; return; }
+    if (!sim) await toggleSim();
+    wireGroup.visible = true;
+    showCard('<b>Spannungsprüfer</b><span>Erste Leitung antippen (rote Messspitze), dann die zweite (schwarze). Gemessen wird wie mit einem zweipoligen Prüfer zwischen den beiden Potentialen.</span><small>Taster an der Tür betätigen und erneut messen – z. B. vor und hinter einem Kontakt.</small>');
+  }
+  function probeAt(w, pt) {
+    const esc = (s2) => String(s2 ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    if (!w || !w.net || w.demo) { showCard('<b>Hier nicht messbar</b><span>Nur echte Leitungen aus dem verknüpften Stromlaufplan haben ein Potential.</span>'); return; }
+    if (!probeA || probeA.done) {
+      probeA = { net: w.net, name: w.id || w.net };
+      tips[0].position.copy(pt); tips[0].visible = true; tips[1].visible = false;
+      showCard(`<b>Rote Messspitze: ${esc(probeA.name)}</b><span>Potential ${esc(w.net)} – jetzt die zweite Leitung antippen.</span>`);
+      return;
+    }
+    tips[1].position.copy(pt); tips[1].visible = true;
+    const m = sim ? sim.measure(probeA.net, w.net) : { v: null, text: 'Simulation läuft nicht' };
+    const big = m.v === null ? '–' : `${m.v} V`;
+    showCard(`<div class="c3d-meter ${m.v ? 'live' : ''}"><b>${big}</b><span>${esc(m.text)}</span></div><span>${esc(probeA.name)} ↔ ${esc(w.id || w.net)}</span><small>Nächste Leitung antippen = neue Messung.</small>`);
+    probeA.done = true;
+  }
   const pick = (cx2, cy2) => {
     const r = renderer.domElement.getBoundingClientRect();
     const v = new THREE.Vector2(((cx2 - r.left) / r.width) * 2 - 1, -((cy2 - r.top) / r.height) * 2 + 1);
@@ -817,6 +852,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     let o = hits[0].object;
     while (o && !o.userData.kind) o = o.parent;
     if (!o) { card.hidden = true; return; }
+    if (probing) { if (o.userData.kind === 'wire') probeAt(o.userData.w, hits[0].point); else showCard('<b>Spannungsprüfer</b><span>Eine Leitung antippen – Geräte bedienen geht, wenn der Prüfer aus ist.</span>'); return; }
     if (sim && o.userData.kind === 'device' && o.userData.part && o.userData.part.ref) {
       const ctl = simParts(o.userData.part.ref).filter((x) => sim.operable(x.part));
       if (ctl.length) {
@@ -955,5 +991,5 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     root.classList.remove('show');
     setTimeout(() => root.remove(), 180);
   }
-  return { close, scene, toggleSim, sim: () => sim, pressRef: (ref) => { for (const x of simParts(ref).filter((q) => sim.operable(q.part))) { sim.press(x.part); setTimeout(() => sim && sim.release(x.part), 400); } }, stats: () => ({ devices: devices.length, wires: wireCount, ducts: ducts.length, outside: outside.children.length, door: door.children.length }) };
+  return { ...testApi, close, scene, toggleSim, sim: () => sim, pressRef: (ref) => { for (const x of simParts(ref).filter((q) => sim.operable(q.part))) { sim.press(x.part); setTimeout(() => sim && sim.release(x.part), 400); } }, stats: () => ({ devices: devices.length, wires: wireCount, ducts: ducts.length, outside: outside.children.length, door: door.children.length }) };
 }
