@@ -1540,7 +1540,10 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     const bar = root.querySelector('.c3d-bar'), off = bar ? Math.max(0, Math.min(r.height * 0.3, bar.getBoundingClientRect().bottom - r.top)) : 0;
     if (off > 4) camera.setViewOffset(r.width, r.height, 0, -off / 2, r.width, r.height); else camera.clearViewOffset();
     camera.updateProjectionMatrix();
+    // Seitenleiste und Bedienfeld unter der (auf dem Handy höheren) Werkzeugleiste beginnen lassen
+    if (bar) root.style.setProperty('--barb', `${Math.round(bar.getBoundingClientRect().bottom - root.getBoundingClientRect().top + 10)}px`);
   };
+  if (window.ResizeObserver) { const bar0 = root.querySelector('.c3d-bar'); if (bar0) new ResizeObserver(() => resize()).observe(bar0); }
   const tmpV = new THREE.Vector3();
   let anim = true, last = performance.now();
   const loop = (now) => {
