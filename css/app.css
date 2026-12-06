@@ -1110,3 +1110,9 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .p3d-walkbtn { border: 0; border-radius: 14px; background: rgba(255,255,255,.72); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); box-shadow: 0 4px 16px rgba(0,0,0,.14), inset 0 0 0 1px rgba(255,255,255,.6); font-size: 20px; color: #1f2937; touch-action: none; user-select: none; -webkit-user-select: none; }
 .p3d-walkbtn.on { background: rgba(59,130,246,.85); color: #fff; }
 @media (prefers-color-scheme: dark) { .p3d-walkbtn { background: rgba(40,44,52,.75); color: #e5e7eb; box-shadow: 0 4px 16px rgba(0,0,0,.4), inset 0 0 0 1px rgba(255,255,255,.08); } }
+/* Linien-Assistent */
+.wiz-h { display: block; margin: 12px 0 6px; font-size: 13px; }
+.wiz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.wiz-opt { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line, rgba(0,0,0,.12)); border-radius: 10px; cursor: pointer; font-size: 14px; }
+.wiz-opt:has(input:checked) { border-color: var(--accent, #3b6fd6); background: color-mix(in srgb, var(--accent, #3b6fd6) 10%, transparent); }
+.wiz-opt input { margin: 0; accent-color: var(--accent, #3b6fd6); }

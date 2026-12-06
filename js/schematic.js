@@ -784,7 +784,7 @@ export class SchematicEditor {
     const r = this.root;
     r.innerHTML = `
       <canvas class="sch-canvas"></canvas>
-      <div class="sch-empty glass" hidden><b>Leerer Anlagenplan</b><span>Bauteile aus der Bibliothek setzen – Förderer, Kurven, Drehtische und Behälter docken automatisch in Flussrichtung an.</span><button class="btn primary sm" data-a="plantex">Beispielanlage einfügen</button></div>
+      <div class="sch-empty glass" hidden><b>Leerer Anlagenplan</b><span>Bauteile aus der Bibliothek setzen – Förderer, Kurven, Drehtische und Behälter docken automatisch in Flussrichtung an.</span><button class="btn primary sm" data-a="plantex">Beispielanlage einfügen</button><button class="btn sm" data-a="plantwiz">Linien-Assistent</button></div>
       <aside class="sch-lib glass" hidden>
         <div class="side-head"><span class="side-title">Bauteile</span><button class="ib sm" data-a="closelib" aria-label="Schließen">${icon('x')}</button></div>
         <label class="search sch-search">${icon('search')}<input type="search" placeholder="Suchen, z. B. Schütz" autocomplete="off"></label>
@@ -1672,6 +1672,40 @@ export class SchematicEditor {
     toast(`${c.name} eingefügt – „3D-Ansicht“ öffnen und ▶ Simulation starten`, { ms: 4500 });
   }
 
+  /** Linien-Assistent: Stationen ankreuzen → verbundene Linie (Zuführung, Förderer, Stationen, Ende) als neues Blatt */
+  async plantWizard() {
+    const ST = [['pl_drill', 'Bohren', 'M'], ['pl_painter', 'Lackieren', 'M'], ['pl_oven', 'Härten (Ofen)', 'E'], ['pl_welder', 'Schweißen', 'M'], ['pl_camera', 'Kamera prüfen', 'B'], ['pl_scale', 'Wiegen', 'B'], ['pl_labeler', 'Etikettieren', 'M'], ['pl_packer', 'Verpacken', 'M']];
+    const ENDS = [['bin', 'Behälter'], ['rack', 'Hochregallager'], ['agv', 'FTS → Behälter']];
+    const chk = (v, t, on) => el('label', { class: 'wiz-opt' }, el('input', { type: 'checkbox', value: v, checked: !!on }), el('span', null, t));
+    const stBox = el('div', { class: 'wiz-grid' }, ST.map(([v, t], i) => chk(v, t, i === 0 || i === 4)));
+    const endBox = el('div', { class: 'wiz-grid' }, ENDS.map(([v, t], i) => el('label', { class: 'wiz-opt' }, el('input', { type: 'radio', name: 'wizend', value: v, checked: i === 0 }), el('span', null, t))));
+    const safe = chk('safe', 'Not-Halt und Signalsäule', true);
+    const body = el('div', null, el('p', { class: 'field-hint' }, 'Stationen in Flussrichtung ankreuzen – jede bekommt ein eigenes Förderband. Die Linie kommt als neues Blatt und ist sofort simulierbar.'),
+      el('b', { class: 'wiz-h' }, 'Stationen'), stBox, el('b', { class: 'wiz-h' }, 'Linienende'), endBox, el('div', { class: 'wiz-grid' }, safe));
+    const res = await dialog({ title: 'Linien-Assistent', body, buttons: [{ label: 'Abbrechen', value: null }, { label: 'Linie erzeugen', primary: true,
+      value: () => ({ st: [...stBox.querySelectorAll('input:checked')].map((i) => i.value), end: endBox.querySelector('input:checked').value, safe: safe.querySelector('input').checked }) }] });
+    if (!res) return;
+    const Y = 2500, parts = [], L = (type, ref, x, y, rot = 0, val = '') => parts.push({ type, ref, x, y, rot, val });
+    const cnt = { M: 10, B: 1, E: 1 };
+    L('pl_source', '', 2000, Y);
+    const n = Math.max(1, res.st.length);
+    for (let i = 0; i < n; i++) L('pl_conv_roll3', `-M${i + 1}`, 3900 + 3000 * i, Y);
+    res.st.forEach((t, i) => { const pf = ST.find((q) => q[0] === t)[2]; L(t, `-${pf}${cnt[pf]++}`, 3900 + 3000 * i, Y, 0, t === 'pl_painter' ? 'blau' : ''); });
+    let end = 2400 + 3000 * n, mi = n + 1;
+    if (res.end === 'agv') { L('pl_agv', '-T1', end + 2080, Y); L('pl_conv_roll', `-M${mi++}`, end + 5080, Y); L('pl_bin', '', end + 6560, Y); }
+    else { L('pl_conv_roll', `-M${mi++}`, end + 1000, Y); end += 2000; if (res.end === 'rack') L('pl_rack', '-U1', end + 1280, Y); else L('pl_bin', '', end + 500, Y); }
+    if (res.safe) { L('pl_estop', '-S2', 2400, Y + 1300); L('pl_tower', '-P1', 3900, Y - 900); }
+    const k = this.cabK;
+    if (this.sh.parts.length || this.sh.wires.length || this.sh.texts.length) this.addSheet();
+    const before = this.snap();
+    for (const q of parts) this.sh.parts.push({ id: uid(), type: q.type, ref: q.ref, x: q.x * k, y: q.y * k, rot: q.rot, mir: false, k, val: q.val, note: '' });
+    this.sh.meta.title = 'Linie: ' + (res.st.map((t) => ST.find((q) => q[0] === t)[1]).join(' → ') || 'Förderstrecke');
+    this.commit(before);
+    this.refreshSheet();
+    this.fitContent();
+    toast('Linie erzeugt – „3D-Ansicht“ öffnen und ▶ Simulation starten', { ms: 4500 });
+  }
+
   /** Anlage → Stromlaufplan: Motoren, Schütze, Not-Halt, Schutztür, Sensoren – als neues, verknüpftes Buch. */
   async plantGenSchematic() {
     this.saveSoon.flush && this.saveSoon.flush();
@@ -2015,6 +2049,7 @@ export class SchematicEditor {
       case 'fup': this.fupDialog(); break;
       case 'simulate': if (this.sim) this.stopSim(); else this.startSim(); break;
       case 'plantex': this.plantDialog(); break;
+      case 'plantwiz': this.plantWizard(); break;
       case 'view3d': {
         this.saveSoon && this.saveSoon();
         if (this.kind === 'plant') {
@@ -2056,7 +2091,7 @@ export class SchematicEditor {
     items.push({ sep: true },
       { label: 'Neues Blatt', icon: 'plus', run: () => this.addSheet() },
       ...(this.kind === 'schematic' || this.kind === 'install' ? [{ label: 'Schaltungsvorlage einfügen …', icon: 'book', run: () => this.circuitDialog() }] : []),
-      ...(this.kind === 'plant' ? [{ label: 'Beispielanlage einfügen …', icon: 'book', run: () => this.plantDialog() }] : []),
+      ...(this.kind === 'plant' ? [{ label: 'Beispielanlage einfügen …', icon: 'book', run: () => this.plantDialog() }, { label: 'Linien-Assistent …', icon: 'plus', run: () => this.plantWizard() }] : []),
       ...(this.kind === 'plant' ? [{ label: 'Stromlaufplan aus Anlage erzeugen', icon: 'circuit', run: () => this.plantGenSchematic() }] : []),
       { label: 'Blatt duplizieren', icon: 'duplicate', run: () => this.addSheet(true) },
       { label: 'Schriftfeld bearbeiten …', icon: 'pencil', run: () => this.titleDialog() },
@@ -3693,7 +3728,7 @@ export class SchematicEditor {
       { label: 'Schriftfeld bearbeiten …', icon: 'pencil', run: () => this.titleDialog() },
       { label: 'Neues Blatt', icon: 'plus', run: () => this.addSheet() },
       ...(this.kind === 'schematic' || this.kind === 'install' ? [{ label: 'Schaltungsvorlage einfügen …', icon: 'book', run: () => this.circuitDialog() }] : []),
-      ...(this.kind === 'plant' ? [{ label: 'Beispielanlage einfügen …', icon: 'book', run: () => this.plantDialog() }] : []),
+      ...(this.kind === 'plant' ? [{ label: 'Beispielanlage einfügen …', icon: 'book', run: () => this.plantDialog() }, { label: 'Linien-Assistent …', icon: 'plus', run: () => this.plantWizard() }] : []),
       ...(this.kind === 'plant' ? [{ label: 'Stromlaufplan aus Anlage erzeugen', icon: 'circuit', run: () => this.plantGenSchematic() }] : []),
       ...(this.kind === 'schematic' ? [{ label: 'BMK neu nummerieren …', icon: 'sort', run: () => this.renumber() }] : []),
       ...(this.kind === 'schematic' ? [{ label: this.nb.netNums ? 'Verbindungsnummern ausblenden' : 'Verbindungsnummern anzeigen', icon: 'wire', run: () => { this.nb.netNums = !this.nb.netNums; this.saveSoon(); this.draw(); } }] : []),
