@@ -77,6 +77,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const info = el('span', { class: 'c3d-info' });
   const card = el('div', { class: 'c3d-card glass', hidden: true });
   const btn = (t, fn, on) => { const b = el('button', { class: `c3d-btn ${on ? 'on' : ''}`, type: 'button' }, t); b.addEventListener('click', () => fn(b)); return b; };
+  let orbitBtn = null; // Rundflug: Kamera kreist langsam um die Szene, bis man selbst dreht
   const toggleBtn = (t, init, fn) => { let v = init; const b = btn(t, () => { v = !v; b.classList.toggle('on', v); fn(v); }, init); return b; };
   const bend = el('input', { type: 'range', min: '4', max: '15', step: '1', value: '10', class: 'c3d-range' });
   const bendLab = el('span', { class: 'c3d-lab' }, '10 × d');
@@ -111,6 +112,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       toggleBtn('Füllgrad', false, (v) => { fillGrp.visible = v; if (v) { const f = meta.wiring && meta.wiring.fill ? [...meta.wiring.fill.values()] : []; showCard(f.length ? `<b>Kanal-Füllgrad</b><span>${f.length} Kanäle · max. ${Math.max(...f.map((q) => q.pct))} % · grün ≤ 50 %, gelb ≤ 70 %, rot = zu voll (Reserve für Nachrüstung fehlt)</span>` : '<b>Kanal-Füllgrad</b><span>Erst einen Stromlaufplan verknüpfen – dann wird die Belegung jedes Kanals berechnet.</span>'); } }),
       btn('Wärme', () => heatCard()),
       btn('Material', () => materialCard()),
+      (orbitBtn = toggleBtn('Rundflug', false, (v) => { controls.autoRotate = v; controls.autoRotateSpeed = 0.9; })),
       toggleBtn('Wärmebild', false, (v) => thermal(v)),
       meta.makeSim ? toggleBtn('Prüfer', false, (v) => probeMode(v)) : null,
       btn('📷 Foto', () => photo()),
@@ -992,6 +994,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
 
   // ------------------------------------------------ Kamera
   const controls = new OrbitControls(camera, renderer.domElement);
+  controls.addEventListener('start', () => { if (controls.autoRotate) { controls.autoRotate = false; orbitBtn && orbitBtn.click(); } });
   controls.enableDamping = true;
   controls.dampingFactor = 0.12;
   controls.screenSpacePanning = true;

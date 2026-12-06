@@ -36,6 +36,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const dock = el('div', { class: 'p3d-dock' }, kpiPanel, sigPanel);
   const ctrl = el('div', { class: 'p3d-ctrl glass', hidden: true });
   const btn = (t, fn, on, cls = '') => { const b = el('button', { class: `c3d-btn ${on ? 'on' : ''} ${cls}`, type: 'button' }, t); b.addEventListener('click', () => fn(b)); return b; };
+  let orbitBtn = null; // Rundflug: Kamera kreist langsam um die Szene, bis man selbst dreht
   const toggleBtn = (t, init, fn) => { let v = init; const b = btn(t, () => { v = !v; b.classList.toggle('on', v); fn(v); }, init); return b; };
   const simBtn = btn('▶ Simulation', () => (running ? stopSim() : startSim()), false, 'primary');
   const placeBtn = btn('＋ Bauteil setzen', () => togglePalette());
@@ -71,6 +72,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       toggleBtn('Liste', true, (v) => { side.hidden = !v; }),
       toggleBtn('Signale', false, (v) => { sigPanel.hidden = !v; renderSignals(); }),
       toggleBtn('Kennzahlen', false, (v) => { kpiPanel.hidden = !v; renderKpi(); }),
+      (orbitBtn = toggleBtn('Rundflug', false, (v) => { controls.autoRotate = v; controls.autoRotateSpeed = 0.9; })),
       toggleBtn('Halle', true, (v) => { hall.visible = v; }),
       toggleBtn('Schatten', true, (v) => { renderer.shadowMap.enabled = v; scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } }); }),
       el('span', { class: 'c3d-sep' }),
@@ -1739,6 +1741,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
 
   // ------------------------------------------------ Kamera
   const controls = new OrbitControls(camera, renderer.domElement);
+  controls.addEventListener('start', () => { if (controls.autoRotate) { controls.autoRotate = false; orbitBtn && orbitBtn.click(); } });
   controls.enableDamping = true; controls.dampingFactor = 0.1; controls.screenSpacePanning = true;
   controls.maxPolarAngle = Math.PI * 0.495;
   controls.target.set(0, 600, 0);
