@@ -1086,6 +1086,23 @@ export class SchematicEditor {
     this.draw();
   }
 
+  /** Auf den Inhalt des Blatts zoomen (z. B. nach dem Einfügen einer Vorlage) – lesbar statt ganzes Blatt winzig. */
+  fitContent() {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const add = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+    for (const p of this.sh.parts) { const bb = partBox(p); add(bb.x0, bb.y0); add(bb.x1, bb.y1); }
+    for (const w of this.sh.wires) for (let i = 0; i < w.pts.length; i += 2) add(w.pts[i], w.pts[i + 1]);
+    for (const t of this.sh.texts) add(t.x, t.y);
+    if (!isFinite(x0)) { this.fit(); return; }
+    this.fit();
+    const pad = 12, top = this.topInset(), bottom = 70, left = 20;
+    const bw = x1 - x0 + pad * 2, bh = y1 - y0 + pad * 2;
+    const s = Math.min((this.W - left - 20) / bw, (this.H - top - bottom) / bh, this.view.s * 4);
+    if (s <= this.view.s * 1.15) return; // Inhalt füllt das Blatt ohnehin
+    this.view = { s, x: left + (this.W - left - 20 - bw * s) / 2 - (x0 - pad) * s, y: top + (this.H - top - bottom - bh * s) / 2 - (y0 - pad) * s };
+    this.draw();
+  }
+
   topInset() {
     const b = this.root.querySelector('.ed-ctx').getBoundingClientRect();
     return Math.max(20, b.bottom - this.root.getBoundingClientRect().top + 10);
@@ -1569,7 +1586,7 @@ export class SchematicEditor {
     this.sh.meta.title = c.name;
     this.commit(before);
     this.refreshSheet();
-    this.action('fit');
+    this.fitContent();
     toast(`${c.name} eingefügt – ▶ oben startet die Simulation`, { ms: 4500 });
   }
 
@@ -1587,7 +1604,7 @@ export class SchematicEditor {
     this.sh.meta.title = c.name;
     this.commit(before);
     this.refreshSheet();
-    this.action('fit');
+    this.fitContent();
     toast(`${c.name} eingefügt – „3D-Ansicht“ öffnen und ▶ Simulation starten`, { ms: 4500 });
   }
 
