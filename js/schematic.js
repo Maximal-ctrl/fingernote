@@ -986,8 +986,16 @@ export class SchematicEditor {
     this.fit();
     this.refreshSheet();
     this.setSave('saved');
+    // neues Anlagenprojekt: Beispielanlage wählen, dann Stromlaufplan + Schaltschrank automatisch erzeugen und verknüpfen
+    if (this.kind === 'plant' && this.nb.projectSetup) { delete this.nb.projectSetup; this.saveSoon(); setTimeout(() => this.projectSetup(), 450); return true; }
     if (!this.sheets().some((s) => s.parts.length) && this.W > 700) setTimeout(() => { this.toggleLib(true); this.fit(); }, 300);
     return true;
+  }
+
+  async projectSetup() {
+    await this.plantDialog();
+    if (!this.sheets().some((s) => s.parts.length)) { toast('Leere Anlage – später über „Mehr → Stromlaufplan aus Anlage erzeugen“ verknüpfen.', { ms: 5000 }); return; }
+    await this.plantGenSchematic();
   }
 
   async close() {
