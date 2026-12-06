@@ -496,6 +496,8 @@ const IO = {
   source: { act: [['feed', 'Teil zuführen']] },
   gate: { sig: [['closed', 'Schutztür geschlossen']] },
   station: { sig: [['busy', 'Station arbeitet']] },
+  camera: { sig: [['part', 'Kamera: Teil im Prüffeld'], ['ok', 'Kamera: Teil i. O.'], ['nok', 'Kamera: Teil n. i. O. (Ausschuss)']] },
+  stopper: { sig: [['part', 'Teil wartet am Stopper']], act: [['open', 'Stopper senken (Teil freigeben)']] },
   machine: { sig: [['busy', 'Maschine arbeitet']] },
 };
 

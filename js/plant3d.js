@@ -299,6 +299,27 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       g.userData.head = head; g.userData.bit = bit;
       return g;
     },
+    camera(p, w, h) {
+      // Kamera-Prüfstation: Portal über dem Förderer, Kamera mit Ringlicht blickt senkrecht nach unten
+      const g = new THREE.Group(); const top = H_CONV + 900;
+      for (const z of [-h / 2 + 30, h / 2 - 30]) g.add(box(50, top, 50, steelD, 0, top / 2, z));
+      g.add(box(90, 70, h, steel, 0, top + 35, 0));
+      g.add(box(150, 200, 150, dark, 0, top - 100, 0));
+      const lens = cyl(45, 60, mat(0x111318, { m: 0.6, r: 0.15 }), 18); lens.position.y = top - 230; g.add(lens);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(90, 14, 10, 32), mat(0xffffff, { em: 0xdbe9ff, ei: 0.15, unique: true }));
+      ring.rotation.x = Math.PI / 2; ring.position.y = top - 250; g.add(ring);
+      const lamp = box(60, 60, 60, mat(0x9aa0a8, { em: 0x000000, ei: 0, unique: true }), 0, top + 100, h / 2 - 30); g.add(lamp);
+      g.userData.ring = ring; g.userData.lamp = lamp;
+      return g;
+    },
+    stopper(p, w, h) {
+      // Stopper: Pneumatikzylinder unter dem Förderer, gelber Anschlag fährt zwischen den Rollen hoch
+      const g = new THREE.Group();
+      const c = cyl(45, 300, steel, 16); c.position.y = H_CONV - 260; g.add(c);
+      const bolt = box(40, 140, h * 0.75, yellow, 0, H_CONV + 60, 0); g.add(bolt);
+      g.userData.bolt = bolt;
+      return g;
+    },
     limit(p, w, h) {
       const g = new THREE.Group();
       g.add(box(60, H_CONV + 60, 60, steelD, 0, (H_CONV + 60) / 2, 0));
@@ -421,6 +442,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const wps = []; // Werkstücke
   const wpGeo = new THREE.BoxGeometry(220, 160, 220);
   const wpMats = [mat(0x4a90e2), mat(0xe57373), mat(0x81c784), mat(0xffb74d)];
+  const nokMat = mat(0x6b2b2b, { r: 0.8 }), okMat = mat(0x4caf50, { em: 0x2e7d32, ei: 0.4 });
   let sch = null; // verknüpfter Stromlaufplan
   const robots = items.filter((it) => it.fam === 'robot').map((it) => ({ it, rig: it.inner.userData.rig, state: 'idle', t: 0, from: null, to: null, carry: null, pose: null, wait: 0 }));
   const stations = items.filter((it) => ['station', 'machine'].includes(it.fam)).map((it) => ({ it, wp: null, t: 0 }));
@@ -442,6 +464,9 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const sources = items.filter((it) => it.fam === 'source');
   const sinks = items.filter((it) => ['pallet', 'bin'].includes(it.fam)).map((it) => ({ it, n: 0 }));
   const chutes = items.filter((it) => it.fam === 'chute');
+  const cams = items.filter((it) => it.fam === 'camera').map((it) => ({ it, flash: 0, last: null, n: 0 }));
+  const stoppers = items.filter((it) => it.fam === 'stopper').map((it) => ({ it, open: 0, wait: 0, pos: 0, conv: null, s: 0 }));
+  let nokCount = 0;
   const G = 9810; // Erdbeschleunigung in mm/s²
   let scrap = 0;   // Teile, die auf dem Boden gelandet sind
   /** Teil in Behälter / auf Palette ablegen (gestapelt) */
@@ -527,7 +552,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     m.position.set(wx, H_CONV + 80, wz);
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
-    wps.push({ m, conv, s: 110, state: 'conv' });
+    wps.push({ m, conv, s: 110, state: 'conv', id: produced });
     produced++;
   };
   const startConvs = () => {
@@ -555,6 +580,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const l of lifts) { sigVals.set(`${l.it.p.id}:top`, l.pos > 0.97); sigVals.set(`${l.it.p.id}:bottom`, l.pos < 0.03); }
     for (const g of gates) sigVals.set(`${g.it.p.id}:closed`, !g.open);
     for (const st of stations) sigVals.set(`${st.it.p.id}:busy`, !!(st.wp && st.t > 0));
+    for (const cm of cams) { const id = cm.it.p.id; sigVals.set(`${id}:part`, !!cm.cur); sigVals.set(`${id}:ok`, !!(cm.cur && cm.cur.insp && !cm.cur.nok)); sigVals.set(`${id}:nok`, !!(cm.cur && cm.cur.nok)); }
+    for (const sp of stoppers) sigVals.set(`${sp.it.p.id}:part`, !!sp.waiting);
     for (const lm of limits) {
       // Endlagenschalter: Teil in der Nähe oder ein Schieber/Bohrer in der Nähe steht in seiner Endlage
       let act = near(lm, lm.fam === 'prox' ? 320 : 260);
@@ -596,6 +623,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       // Stau: Teil davor auf demselben Förderer
       const ahead = wps.filter((o) => o !== w && o.state === 'conv' && o.conv === c && o.s > w.s);
       if (ahead.some((o) => o.s - ns < 250)) ns = Math.min(w.s, Math.min(...ahead.map((o) => o.s)) - 250);
+      // Stopper oben → Teil bleibt davor stehen
+      for (const sp of stoppers) if (sp.conv === c && sp.pos < 0.5 && w.s <= sp.s - 130 && ns > sp.s - 130) { ns = sp.s - 130; sp.waiting = w; }
       if (ns > len - 110) {
         // Übergabe an den nächsten Förderer
         const [ex, ez] = posOn(c, len);
@@ -620,6 +649,38 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       const [px, pz] = posOn(w.conv, w.s);
       w.m.position.set(px, H_CONV + 80, pz);
     }
+    // Stopper: hält Teile an; ohne FUP wird vereinzelt (Teil wartet 1,5 s, dann 0,8 s offen)
+    for (const sp of stoppers) {
+      const f = estopActive() ? false : fupOn(sp.it, 'open');
+      if (sp.waiting && !(sp.waiting.conv === sp.conv && sp.waiting.state === 'conv' && sp.waiting.s >= sp.s - 140)) sp.waiting = null;
+      let open;
+      if (f !== null) open = f;
+      else {
+        if (sp.open > 0) sp.open -= dt;
+        else if (sp.waiting && convRunning(sp.conv)) { sp.wait += dt; if (sp.wait > 1.5) { sp.open = 0.8; sp.wait = 0; } }
+        open = sp.open > 0;
+      }
+      sp.pos += Math.sign((open ? 1 : 0) - sp.pos) * Math.min(Math.abs((open ? 1 : 0) - sp.pos), dt * 5);
+      sp.it.inner.userData.bolt.position.y = H_CONV + 60 - sp.pos * 160;
+    }
+    // Kamera-Prüfstation: jedes Teil wird einmal geprüft; jedes 5. Teil ist Ausschuss (n. i. O.)
+    for (const cm of cams) {
+      const it = cm.it, ud = it.inner.userData;
+      cm.cur = wps.find((w) => w.state === 'conv' && (() => { const [lx, lz] = local(it, w.m.position.x, w.m.position.z); return Math.abs(lx) < it.w / 2 && Math.abs(lz) < it.h / 2 - 40; })()) || null;
+      const w = cm.cur;
+      if (w && !w.insp) {
+        const [lx] = local(it, w.m.position.x, w.m.position.z);
+        if (Math.abs(lx) < 90) {
+          w.insp = true; w.nok = (w.id ?? 0) % 5 === 3; cm.flash = 0.35; cm.last = w.nok; cm.n++;
+          if (w.nok) { nokCount++; w.m.material = nokMat; }
+          else { const tag = box(70, 4, 70, okMat, 0, 82, 0); w.m.add(tag); }
+        }
+      }
+      cm.flash = Math.max(0, cm.flash - dt);
+      ud.ring.material.emissiveIntensity = cm.flash > 0 ? 2.2 : (running ? 0.35 : 0.1);
+      const lc = cm.last === null ? 0x9aa0a8 : cm.last ? 0xe53935 : 0x4caf50;
+      ud.lamp.material.color.setHex(lc); ud.lamp.material.emissive.setHex(lc); ud.lamp.material.emissiveIntensity = cm.last === null ? 0 : 0.8;
+    }
     // Abschieber: Teil vor dem Zylinder seitlich abschieben
     for (const ps of pushers) {
       const it = ps.it;
@@ -635,7 +696,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         continue;
       }
       ps.cool -= dt;
-      const target = wps.find(inFront);
+      const target = wps.find((w) => inFront(w) && (!cams.length || w.nok));
       if (target && ps.cool <= 0 && !estopActive()) { ps.ext = 1; ps.cool = 2; const d = dir(); release(target, d[0] * 1500, 0, d[1] * 1500); }
       ps.ext = Math.max(0, ps.ext - dt * 0.8);
       ps.pos = Math.sin(Math.min(1, ps.ext) * Math.PI);
@@ -836,7 +897,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   }
   function updateStatus() {
     const done = sinks.reduce((s, q) => s + q.n, 0);
-    info.textContent = `${running ? '● läuft' : '■ gestoppt'} · ${simT.toFixed(0)} s · ${wps.filter((w) => w.state !== 'stacked' && w.state !== 'floor').length} Teile unterwegs · ${done} fertig abgelegt${scrap ? ` · ${scrap} heruntergefallen` : ''}${gates.some((g) => g.open) ? ' · Schutztür offen!' : ''}`;
+    info.textContent = `${running ? '● läuft' : '■ gestoppt'} · ${simT.toFixed(0)} s · ${wps.filter((w) => w.state !== 'stacked' && w.state !== 'floor').length} Teile unterwegs · ${done} fertig abgelegt${nokCount ? ` · ${nokCount} Ausschuss` : ''}${scrap ? ` · ${scrap} heruntergefallen` : ''}${gates.some((g) => g.open) ? ' · Schutztür offen!' : ''}`;
     const me = motorsEl();
     if (me && sch) {
       const ms = items.filter((it) => it.p.ref && sch.sim.loadOn(it.p.ref) !== null);
@@ -855,12 +916,16 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     wps.length = 0; produced = 0; simT = 0; spawnT = 0;
     for (const s of stations) { s.wp = null; s.t = 0; }
     for (const s of sinks) s.n = 0;
-    scrap = 0;
+    scrap = 0; nokCount = 0;
+    for (const cm of cams) { cm.last = null; cm.n = 0; cm.cur = null; }
+    for (const sp of stoppers) { sp.waiting = null; sp.open = 0; sp.wait = 0; }
     for (const rb of robots) { rb.state = 'idle'; rb.carry = null; rb.pose = homePose(rb); applyPose(rb, rb.pose); }
     if (sch) { const S = sch.sim.constructor; sch.sim = new S(sch.sim.sheets, sch.sim.A); buildCtrl(); }
     updateStatus();
   }
   for (const rb of robots) { rb.pose = null; rb.pose = homePose(rb); applyPose(rb, rb.pose); }
+  // Stopper dem Förderer zuordnen, über dem er sitzt (Halteposition entlang der Förderstrecke)
+  for (const sp of stoppers) for (const c of convs) { const q = onConv(c, sp.it.g.position.x, sp.it.g.position.z, 120); if (q) { sp.conv = c; sp.s = q.s; break; } }
 
   // ------------------------------------------------ Schaltschrank öffnen (verknüpfter Aufbauplan)
   async function openCabinet() {
@@ -896,6 +961,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (sch && it.p.ref) { const on = sch.sim.loadOn(it.p.ref); if (on !== null) state = on ? 'Ein (Schütz angezogen)' : 'Aus'; }
     if (it.fam === 'gate') state = gates.find((q) => q.it === it).open ? 'offen – Anlage steht' : 'geschlossen';
     if (['barrier', 'curtain'].includes(it.fam)) state = it.hit ? 'unterbrochen' : 'frei';
+    if (it.fam === 'camera') { const cm = cams.find((q) => q.it === it); state = `${cm.n} geprüft · ${cm.last === null ? '–' : cm.last ? 'letztes Teil n. i. O.' : 'letztes Teil i. O.'}`; }
+    if (it.fam === 'stopper') { const sp = stoppers.find((q) => q.it === it); state = sp.pos > 0.5 ? 'gesenkt (frei)' : sp.waiting ? 'oben – Teil wartet' : 'oben'; }
     card.replaceChildren();
     card.innerHTML = `<b>${esc(it.p.ref || '')} ${esc(it.sym.name)}</b>${it.p.val ? `<span>${esc(it.p.val)}</span>` : ''}<span>${Math.round(it.w)} × ${Math.round(it.h)} mm</span>${state ? `<span>Zustand: ${esc(state)}</span>` : ''}${it.fam === 'cabinet' ? '<small>Tipp: Im Anlagenplan „Mehr → Schaltschrank-Aufbauplan verknüpfen“ – dann öffnet ein Antippen das Innenleben.</small>' : ''}`;
     if (meta.onEdit) {
