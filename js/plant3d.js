@@ -814,6 +814,9 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       const q = w.ch, sl = q.inner.userData.slope;
       w.v = Math.min(2500, w.v + G * (Math.sin(sl.th) - MU_CHUTE * Math.cos(sl.th)) * dt);
       w.s += w.v * dt;
+      // Stoß auf ein Teil weiter unten auf derselben Rutsche: nicht durchdringen, Geschwindigkeit angleichen (unelastisch)
+      const ahead = wps.filter((o) => o !== w && o.state === 'chute' && o.ch === q && o.s > w.s - w.v * dt);
+      for (const o of ahead) if (w.s > o.s - 230) { w.s = o.s - 230; const vm = (w.v + o.v) / 2; w.v = Math.min(w.v, vm); o.v = Math.max(o.v, vm); }
       const L = q.w / Math.cos(sl.th);
       const lx = -q.w / 2 + Math.min(w.s, L) * Math.cos(sl.th);
       const [px, pz] = world(q, lx, 0);
