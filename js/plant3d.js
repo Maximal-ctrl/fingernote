@@ -248,6 +248,18 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       g.add(box(w, 2000, h, mat(0xcfd2d7, { m: 0.25 }), 0, 1100, 0), box(w, 100, h, dark, 0, 50, 0));
       g.add(box(w - 30, 1900, 8, mat(0xc4c7cc, { m: 0.25 }), 0, 1100, h / 2 + 4));
       g.add(box(30, 160, 30, dark, w / 2 - 60, 1100, h / 2 + 20));
+      // Tür: Hauptschalter (gelbes Schild, roter Drehgriff) und Leuchtmelder (weiß = Betrieb, rot = Störung, grün = Motoren)
+      const fz = h / 2 + 8;
+      g.add(box(180, 180, 10, mat(0xf2c500, { r: 0.5 }), -w / 4, 1350, fz + 4));
+      const hd = box(150, 34, 40, mat(0xd32f2f, { r: 0.4 }), -w / 4, 1350, fz + 28); hd.rotation.z = Math.PI / 2; g.add(hd);
+      const lamps = [], cols = [0xffffff, 0xe53935, 0x4caf50, 0x4caf50, 0x4caf50, 0x4caf50, 0x4caf50, 0x4caf50];
+      cols.forEach((c, i) => {
+        const x = -w / 2 + 110 + (i % 4) * ((w - 220) / 3), y = 1760 - Math.floor(i / 4) * 140;
+        const ring = cyl(36, 14, dark, 16); ring.rotation.x = Math.PI / 2; ring.position.set(x, y, fz + 6); g.add(ring);
+        const l = cyl(26, 22, mat(c, { em: c, ei: 0.04, unique: true }), 16); l.rotation.x = Math.PI / 2; l.position.set(x, y, fz + 16); g.add(l); lamps.push(l);
+        l.userData.ring = ring; l.userData.on = new THREE.Color(c); l.userData.off = new THREE.Color(c).multiplyScalar(0.3);
+      });
+      g.userData.lamps = lamps;
       return g;
     },
     panel(p, w, h) {
@@ -1214,6 +1226,17 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   function updateTowers() {
     const stop = !running || gates.some((g) => g.open) || (sch && sch.sim.short) || estopActive();
     const blocked = wps.some((w) => w.blocked);
+    // Leuchtmelder an der Schaltschranktür
+    const drives = convs.filter((c) => !c.grav && c.p.ref).sort((a, b) => a.p.ref.localeCompare(b.p.ref, 'de', { numeric: true }));
+    const err = !!fault || estopActive() || gates.some((g) => g.open) || !!(sch && (sch.sim.short || sch.sim.tripped.size));
+    const blink = Math.floor(performance.now() / 400) % 2 === 0;
+    for (const cb of items.filter((it) => it.fam === 'cabinet')) {
+      const L = cb.inner.userData.lamps; if (!L) continue;
+      const set = (l, on) => { l.material.emissiveIntensity = on ? 1.6 : 0; l.material.color.copy(on ? l.userData.on : l.userData.off); };
+      set(L[0], running && !estopActive());
+      set(L[1], err && blink);
+      for (let i = 2; i < L.length; i++) { const c = drives[i - 2]; L[i].visible = L[i].userData.ring.visible = !!c; if (c) set(L[i], running && convRunning(c)); }
+    }
     for (const t of towers) {
       const L = t.inner.userData.lamps;
       const fg = fupOn(t, 'g'), fy = fupOn(t, 'y'), fr = fupOn(t, 'r');
@@ -1369,6 +1392,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (it.fam === 'camera') { const cm = cams.find((q) => q.it === it); state = `${cm.n} geprüft · ${cm.last === null ? '–' : cm.last ? 'letztes Teil n. i. O.' : 'letztes Teil i. O.'}`; }
     if (it.fam === 'gantry') { const ga = gantries.find((q) => q.it === it); state = { idle: 'Grundstellung – wartet auf Teil', down: 'senkt ab und greift', up: 'hebt an', move: 'fährt zur Ablage', drop: 'legt ab', back: 'fährt zurück' }[ga.ph] || ga.ph; }
     if (it.fam === 'diverter') { const dv = diverters.find((q) => q.it === it); state = `${dv.n} Teile auf das Abzweigband geleitet · Klappe ${dv.pos > 0.5 ? 'ausgeschwenkt' : 'in Grundstellung'}`; }
+    if (it.fam === 'cabinet') { const d = convs.filter((c) => !c.grav && c.p.ref).map((c) => c.p.ref).sort((a, b) => a.localeCompare(b, 'de', { numeric: true })).slice(0, 6); state = `Leuchtmelder an der Tür: weiß = Betrieb, rot blinkend = Störung${d.length ? `, grün = ${d.join(', ')} läuft` : ''}`; }
     if (it.fam === 'labeler') { const lb = labelers.find((q) => q.it === it); state = `${lb.n} Etiketten aufgebracht`; }
     if (it.fam === 'scale') { const sc = scales.find((q) => q.it === it); state = `${sc.n} Teile gewogen · Anzeige ${Math.round(sc.shown)} g · Toleranz 470–530 g`; }
     if (it.fam === 'source') state = `Werkstücke: ${/zyl|rund/i.test(it.p.val || '') ? 'Zylinder' : /misch/i.test(it.p.val || '') ? 'gemischt (Quader + Zylinder)' : 'Quader'} – im Plan unter „Wert“: Zylinder, gemischt`;
@@ -1467,7 +1491,14 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     else camera.position.set(t.x + sp * 0.6, t.y + sp * 0.55, t.z + sp * 0.7);
     camera.lookAt(t); controls.update();
   }
-  function focusOn(it) { controls.target.copy(it.g.position).add(new THREE.Vector3(0, 600, 0)); const d = Math.max(1700, Math.max(it.w, it.h) * 2.2); camera.position.copy(controls.target).add(new THREE.Vector3(d * 0.8, d * 0.65, d)); controls.update(); }
+  function focusOn(it) {
+    // auf die tatsächliche Größe des Modells schauen (hohe Teile wie Schaltschrank, Roboter ganz im Bild)
+    const bb = new THREE.Box3().setFromObject(it.g), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+    controls.target.copy(c);
+    const d = Math.max(1700, Math.max(sz.x, sz.y, sz.z) * 1.9);
+    camera.position.copy(c).add(new THREE.Vector3(d * 0.55, d * 0.4, d * 0.75));
+    controls.update();
+  }
   const resize = () => {
     const r = stage.getBoundingClientRect();
     renderer.setSize(r.width, r.height, false);
