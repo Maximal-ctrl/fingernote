@@ -784,6 +784,7 @@ export class SchematicEditor {
     const r = this.root;
     r.innerHTML = `
       <canvas class="sch-canvas"></canvas>
+      <div class="sch-empty glass" hidden><b>Leerer Anlagenplan</b><span>Bauteile aus der Bibliothek setzen – Förderer, Kurven, Drehtische und Behälter docken automatisch in Flussrichtung an.</span><button class="btn primary sm" data-a="plantex">Beispielanlage einfügen</button></div>
       <aside class="sch-lib glass" hidden>
         <div class="side-head"><span class="side-title">Bauteile</span><button class="ib sm" data-a="closelib" aria-label="Schließen">${icon('x')}</button></div>
         <label class="search sch-search">${icon('search')}<input type="search" placeholder="Suchen, z. B. Schütz" autocomplete="off"></label>
@@ -1094,6 +1095,8 @@ export class SchematicEditor {
 
   draw() {
     if (!this.isOpen || this.raf) return;
+    const em = this.root.querySelector('.sch-empty');
+    if (em) em.hidden = !(this.kind === 'plant' && this.sh && !this.sh.parts.length && !(this.sh.ink || []).length && !(this.sh.texts || []).length);
     this.raf = requestAnimationFrame(() => { this.raf = 0; this.paint(); });
   }
 
@@ -1824,6 +1827,7 @@ export class SchematicEditor {
       case 'face': this.faceMenu(b); break;
       case 'fup': this.fupDialog(); break;
       case 'simulate': if (this.sim) this.stopSim(); else this.startSim(); break;
+      case 'plantex': this.plantDialog(); break;
       case 'view3d': {
         this.saveSoon && this.saveSoon();
         if (this.kind === 'plant') {

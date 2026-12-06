@@ -361,3 +361,11 @@ body {
 .tr-row.on { background: var(--glass-2); box-shadow: var(--edge), 0 2px 8px rgba(20,20,40,.06); }
 .tr-ic.sec i { box-shadow: none; width: 8px; height: 8px; border-radius: 50%; }
 .tr-count { background: color-mix(in srgb, var(--text) 7%, transparent); }
+
+/* Leerer Anlagenplan: ruhige Karte mit Einstieg über Beispielanlagen */
+.sch-empty { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 6; width: min(440px, calc(100% - 32px));
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 18px; border-radius: 20px; text-align: center; }
+.sch-empty[hidden] { display: none; }
+.sch-empty b { font-size: 15px; }
+.sch-empty span { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.sch-empty .btn { margin-top: 6px; }
