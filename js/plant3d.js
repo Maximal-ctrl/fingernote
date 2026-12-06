@@ -447,6 +447,26 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       g.userData.slope = { yTop, yBot, th };
       return g;
     },
+    agv(p, w, h) {
+      // Fahrerloses Transportfahrzeug: Fahrweg mit Bodenmarkierung, Fahrzeug mit Rollenaufbau in Förderhöhe
+      const g = new THREE.Group(), tape = mat(0xf2c500, { r: 0.7 }), blk = mat(0x22252b, { r: 0.7 });
+      for (const z of [-h / 2 + 20, h / 2 - 20]) g.add(box(w, 2, 40, tape, 0, 1, z));
+      for (const x of [-w / 2 + 430, w / 2 - 430]) for (let i = -3; i <= 3; i++) g.add(box(60, 2.5, 90, i % 2 ? blk : tape, x + 420, 1.2, i * 90));
+      const veh = new THREE.Group(), body = mat(0xe8eaee, { m: 0.2, r: 0.45 }), orange = mat(0xf28c28, { r: 0.5 });
+      veh.add(box(820, 260, 620, body, 0, 170, 0), box(830, 40, 630, orange, 0, 60, 0));
+      for (const x of [-300, 300]) for (const z of [-260, 260]) { const wh = cyl(70, 50, dark, 16); wh.rotation.x = Math.PI / 2; wh.position.set(x, 70, z); veh.add(wh); }
+      veh.add(box(700, H_CONV - 340, 520, mat(0x9aa0a8, { m: 0.5, r: 0.4 }), 0, 300 + (H_CONV - 340) / 2, 0));
+      veh.add(box(800, 30, 600, steelD, 0, H_CONV - 30, 0));
+      for (let i = 0; i < 9; i++) { const r = cyl(24, 560, steel, 12); r.rotation.x = Math.PI / 2; r.position.set(-360 + i * 90, H_CONV - 10, 0); veh.add(r); }
+      const scan = cyl(40, 60, dark, 16); scan.position.set(440, 200, 0); veh.add(scan);
+      const field = new THREE.Mesh(new THREE.CircleGeometry(900, 32, -Math.PI / 3, Math.PI * 2 / 3), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.12, depthWrite: false }));
+      field.rotation.x = -Math.PI / 2; field.position.set(440, 4, 0); veh.add(field);
+      const lamp = cyl(36, 50, mat(0xf59e0b, { em: 0xf59e0b, ei: 0.05, unique: true }), 14); lamp.position.set(-360, H_CONV + 30, 260); veh.add(lamp);
+      veh.position.x = -w / 2 + 430;
+      g.add(veh);
+      g.userData.veh = veh; g.userData.lamp = lamp; g.userData.field = field;
+      return g;
+    },
     rack(p, w, h) {
       // Hochregallager, doppelseitig: Regalfächer links und rechts einer Gasse, Regalbediengerät fährt in der Gasse
       const g = new THREE.Group(), L = rackLayout(w, h);
@@ -832,6 +852,9 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const towers = items.filter((it) => it.fam === 'tower');
   const sources = items.filter((it) => it.fam === 'source');
   const sinks = items.filter((it) => ['pallet', 'bin', 'rack'].includes(it.fam)).map((it) => ({ it, n: 0, bad: 0 }));
+  // Fahrerlose Transportfahrzeuge: x = Position längs des Fahrwegs, v = Geschwindigkeit (Trapezprofil)
+  const agvs = items.filter((it) => it.fam === 'agv').map((it) => ({ it, x: -it.w / 2 + 430, v: 0, ph: 'wait', load: null, n: 0, t: 0, ux: 0 }));
+  const agvUnder = (x, z) => agvs.find((a) => { if (a.ph !== 'wait' || a.load) return false; const [lx, lz] = local(a.it, x, z); return Math.abs(lx - a.x) < 470 && Math.abs(lz) < 320; });
   const racks = sinks.filter((q) => q.it.fam === 'rack').map((q) => { const L = rackLayout(q.it.w, q.it.h); q.rk = { L, q: [], cur: null, ph: 'idle', x: L.xIn, y: 90, z: 0, full: false }; return q; });
   // Zähler-Plakette über jedem Behälter / jeder Palette (Anzahl, davon Ausschuss)
   const badgeDraw = (sk) => {
@@ -1098,6 +1121,12 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         if (tt) {
           if (tt.ph === 'idle' && !tt.wp) { tt.wp = w; tt.ph = 'in'; tt.dir = [ux, uz]; w.state = 'turn'; w.tt = tt; continue; }
           ns = len - 110; w.blocked = true; if (w.conv === c) w.s = Math.max(w.s, Math.min(ns, len - 110)); const [px2, pz2] = posOn(c, w.s); w.m.position.set(px2, H_CONV + 80, pz2); continue;
+        }
+        // FTS an der Ladestation: Teil rollt direkt auf das Fahrzeug – ist es unterwegs, wartet das Teil am Bandende
+        const agvAt = !next && agvs.find((q) => { const [lx, lz] = local(q.it, nx, nz); return Math.abs(lx - (-q.it.w / 2 + 430)) < 600 && Math.abs(lz) < 400; });
+        if (agvAt) {
+          if (agvAt.ph === 'wait' && !agvAt.load) { agvAt.load = w; agvAt.t = 0; w.state = 'agv'; w.conv = null; continue; }
+          ns = len - 110; w.blocked = true; w.s = Math.max(w.s, Math.min(ns, len - 110)); const [px2, pz2] = posOn(c, w.s); w.m.position.set(px2, H_CONV + 80, pz2); c.qNow = true; continue;
         }
         const sinkAt = !next && sinks.find((q) => { const [lx, lz] = local(q.it, nx, nz); return Math.abs(lx) < q.it.w / 2 + 500 && Math.abs(lz) < q.it.h / 2 + 500; });
         if (sinkAt) { stackInto(sinkAt, w); continue; }
@@ -1431,10 +1460,11 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       const onBelt = !!belt;
       w.vel.y -= G * dt;
       P.addScaledVector(w.vel, dt);
-      const sk = sinkUnder(P.x, P.z, -40);
-      let floorY = onBelt ? H_CONV + 80 : sk ? (sk.it.fam === 'bin' ? 110 : 200) : 80;
+      const av = onBelt ? null : agvUnder(P.x, P.z);
+      const sk = av ? null : sinkUnder(P.x, P.z, -40);
+      let floorY = onBelt || av ? H_CONV + 80 : sk ? (sk.it.fam === 'bin' ? 110 : 200) : 80;
       // liegt schon ein Teil am Boden darunter? → darauf landen (Haufen statt Durchdringen)
-      if (!onBelt && !sk) {
+      if (!onBelt && !sk && !av) {
         const pileAt = () => { let y = 80; for (const o of wps) if (o !== w && o.state === 'floor' && Math.abs(o.m.position.x - P.x) < 200 && Math.abs(o.m.position.z - P.z) < 200) y = Math.max(y, o.m.position.y + 160); return y; };
         floorY = pileAt();
         // höher als zwei Lagen kippt das Teil seitlich vom Haufen herunter
@@ -1444,6 +1474,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       if (P.y <= floorY) {
         P.y = floorY;
         if (sk && !onBelt) { stackInto(sk, w); continue; }
+        if (av) { av.load = w; w.state = 'agv'; w.vel.set(0, 0, 0); w.m.rotation.set(0, 0, 0); av.t = 0; continue; }
         if (onBelt) {
           w.vel.y = 0;
           // auf einem fremden Förderer: Rollenreibung bremst die Querbewegung, danach übernimmt das Band das Teil
@@ -1468,6 +1499,29 @@ export async function openPlant3D(sheet, scale, meta = {}) {
           else { w.vel.x *= (sp - dv) / sp; w.vel.z *= (sp - dv) / sp; }
         }
       }
+    }
+    // FTS: wartet an der Ladestation, fährt beladen mit Anfahr-/Bremsrampe zur Abgabe, Rollen schieben das Teil ab, leer zurück
+    for (const a of agvs) {
+      const it = a.it, ud = it.inner.userData, A = 600, VMAX = 1100, xL = -it.w / 2 + 430, xU = it.w / 2 - 430;
+      const stop = estopActive() || !running;
+      const drive = (to) => {
+        const d = to - a.x, dist = Math.abs(d);
+        const vCap = Math.sqrt(2 * A * dist);
+        a.v = stop ? Math.max(0, a.v - 2 * A * dt) : Math.min(VMAX, vCap, a.v + A * dt);
+        const st = Math.min(dist, a.v * dt); a.x += Math.sign(d) * st;
+        return dist - st < 1;
+      };
+      if (a.ph === 'wait' && a.load) { a.t += dt; if (a.t > 0.6 && !stop) a.ph = 'go'; }
+      else if (a.ph === 'go') { if (drive(xU)) { a.v = 0; a.ph = 'unload'; a.ux = 0; } }
+      else if (a.ph === 'unload' && !stop) {
+        a.ux += 600 * dt;
+        if (a.ux > 470) { const w = a.load; const [x1, z1] = world(it, a.x + 520, 0), [x0, z0] = world(it, a.x, 0); const L2 = Math.hypot(x1 - x0, z1 - z0) || 1; w.m.position.set(x1, H_CONV + 80, z1); release(w, (x1 - x0) / L2 * 600, 0, (z1 - z0) / L2 * 600, 0.3); a.load = null; a.n++; a.ph = 'back'; }
+      }
+      else if (a.ph === 'back') { if (drive(xL)) { a.v = 0; a.ph = 'wait'; a.t = 0; } }
+      ud.veh.position.x = a.x;
+      ud.lamp.material.emissiveIntensity = a.v > 1 ? (Math.sin(simT * 12) > 0 ? 1.6 : 0.1) : 0.05;
+      ud.field.material.color.setHex(stop && a.ph !== 'wait' ? 0xef4444 : 0x22c55e);
+      if (a.load) { const [px, pz] = world(it, a.x + (a.ph === 'unload' ? a.ux : 0), 0); a.load.m.position.set(px, H_CONV + 80, pz); }
     }
     // Hochregallager: Regalbediengerät holt Teile vom Übergabeplatz und lagert sie Fach für Fach ein
     for (const sk of racks) {
@@ -1799,6 +1853,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     wps.length = 0; produced = 0; simT = 0; spawnT = 0;
     for (const s of stations) { s.wp = null; s.t = 0; }
     for (const pk of packers) { pk.t = 0; pk.done = false; pk.n = 0; }
+    for (const a of agvs) Object.assign(a, { x: -a.it.w / 2 + 430, v: 0, ph: 'wait', load: null, n: 0, t: 0 });
     for (const sk of racks) Object.assign(sk.rk, { q: [], cur: null, ph: 'idle', x: sk.rk.L.xIn, y: 90, z: 0, full: false });
     for (const s of sinks) { s.n = 0; s.bad = 0; badgeDraw(s); }
     scrap = 0; nokCount = 0;
@@ -1878,6 +1933,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (it.fam === 'drill') { const d = drills.find((q) => q.it === it); state = `${d.n} Teile gebohrt · ${d.auto ? 'Automatik: Teil hält unter dem Bohrer, Spindel fährt ab' : d.conv ? 'gesteuert über FUP/Stromlaufplan' : 'steht über keinem Förderer'}`; }
     if (it.fam === 'colorsens') { const cs = colSens.find((q) => q.it === it); state = `sucht „${it.p.val || 'rot'}“ · ${cs.n} erkannt, davon ${cs.hit} Treffer · zuletzt ${cs.last || '–'} · Farbe im Plan unter „Wert“ (blau, rot, grün, orange, gelb …)`; }
     if (it.fam === 'oven') { const ov = ovens.find((q) => q.it === it); state = `Ofenraum ${Math.round(ov.T)} °C (Soll ${OVEN_SET} °C) · ${ov.n} Teile gehärtet (> 800 °C erreicht)`; }
+    if (it.fam === 'agv') { const a = agvs.find((q) => q.it === it); state = `${a.n} Fahrten · ${({ wait: a.load ? 'beladen, fährt gleich los' : 'wartet an der Ladestation', go: 'fährt zur Abgabe', unload: 'Rollen schieben das Teil ab', back: 'fährt leer zurück' })[a.ph]} · ${(a.v / 1000).toFixed(2).replace('.', ',')} m/s (max. 1,1 m/s, Rampe 0,6 m/s²) · Sicherheitsscanner vorn`; }
     if (it.fam === 'rack') { const sk = racks.find((q) => q.it === it); state = `${sk.n} Teile eingelagert · ${sk.rk.L.slots} Fächer (${sk.rk.L.cols} × ${sk.rk.L.levels} je Seite) · ${sk.rk.q.length} warten · Regalbediengerät ${({ idle: 'bereit', toPick: 'fährt zum Übergabeplatz', lift: 'nimmt Teil auf', toSlot: 'fährt zum Fach', put: 'lagert ein', back: 'zieht Gabel zurück' })[sk.rk.ph]}`; }
     if (it.fam === 'packer') { const pk = packers.find((q) => q.it === it); state = `${pk.n} Teile verpackt · Karton 250 × 250 × 200 mm · Magazin seitlich`; }
     if (it.fam === 'painter') { const pt = painters.find((q) => q.it === it); state = `${pt.n} Teile lackiert · Farbe im Plan unter „Wert“ (rot, blau, grün, gelb, schwarz, weiß) · Düsen ${pt.on > 0.5 ? 'sprühen' : 'aus'}`; }

@@ -2504,7 +2504,7 @@ export class SchematicEditor {
     const fam = (p) => getSym(p.type)?.model;
     const f0 = fam(part);
     if (['camera', 'stopper', 'barrier', 'labeler', 'scale', 'diverter', 'painter', 'colorsens', 'oven', 'packer'].includes(f0)) { this.plantOver(part, f0); return; }
-    if (!FLOW.has(f0) && !['bin', 'pallet', 'rack', 'source', 'turntable'].includes(f0)) return;
+    if (!FLOW.has(f0) && !['bin', 'pallet', 'rack', 'agv', 'source', 'turntable'].includes(f0)) return;
     // Ein- und Ausgang (Punkt + Flussrichtung) in Plan-Koordinaten
     const geo = (p) => {
       const sym = getSym(p.type), k = p.k || this.cabK, w = sym.cw, h = sym.ch;
@@ -2575,7 +2575,7 @@ export class SchematicEditor {
   plantIssues() {
     const out = [], model = (p) => getSym(p.type)?.model;
     const FLOW = new Set(['conv', 'belt', 'curve', 'chute']);
-    const SOLID = new Set(['conv', 'belt', 'curve', 'chute', 'bin', 'pallet', 'rack', 'source', 'turntable', 'machine', 'station', 'robot', 'cabinet', 'panel', 'rctrl', 'lift', 'drill']);
+    const SOLID = new Set(['conv', 'belt', 'curve', 'chute', 'bin', 'pallet', 'rack', 'agv', 'source', 'turntable', 'machine', 'station', 'robot', 'cabinet', 'panel', 'rctrl', 'lift', 'drill']);
     const ends = (p) => {
       const sym = getSym(p.type), k = p.k || this.cabK, w = sym.cw, h = sym.ch, q = { ...p, k };
       const dir = (lx, ly) => { const [ax, ay] = xf(q, 0, 0), [bx, by] = xf(q, lx, ly); const L = Math.hypot(bx - ax, by - ay) || 1; return [(bx - ax) / L, (by - ay) / L]; };
@@ -2598,7 +2598,7 @@ export class SchematicEditor {
             if (o === p) return false;
             const om = model(o);
             if (FLOW.has(om) && om !== 'chute') { const g = ends(o); return Math.hypot(g.inP[0] - e.outP[0], g.inP[1] - e.outP[1]) < mm(350); }
-            if (['chute', 'bin', 'pallet', 'rack', 'turntable', 'machine', 'station'].includes(om)) return inside(partBox(o), tx, ty, mm(500));
+            if (['chute', 'bin', 'pallet', 'rack', 'agv', 'turntable', 'machine', 'station'].includes(om)) return inside(partBox(o), tx, ty, mm(500));
             if (om === 'robot') return Math.hypot(o.x - e.outP[0], o.y - e.outP[1]) < mm(2000);
             if (om === 'gantry') { const a = xf({ ...o, k: o.k || this.cabK }, -getSym(o.type).cw / 2 + 300, 0); return Math.hypot(a[0] - e.outP[0], a[1] - e.outP[1]) < mm(450); }
             return false;

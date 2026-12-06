@@ -98,6 +98,14 @@ export const PLANTS = [
     ],
   },
   {
+    id: 'agv', name: 'FTS: Fahrerloses Transportfahrzeug',
+    desc: 'Das FTS übernimmt jedes Teil am Bandende, fährt mit Anfahr- und Bremsrampe (0,6 m/s²) zur Abgabe und schiebt es mit seinen Rollen auf das nächste Band. Not-Halt bremst sofort, das Schutzfeld wird rot.',
+    parts: [
+      L('pl_source', '', 2000, 2500), L('pl_conv_roll3', '-M1', 3900, 2500), L('pl_agv', '-T1', 7480, 2500), L('pl_conv_roll', '-M2', 10480, 2500), L('pl_bin', '', 11960, 2500),
+      L('pl_estop', '-S2', 7480, 3500),
+    ],
+  },
+  {
     id: 'buffer', name: 'Pufferstrecke (Schwerkraft-Rollenbahn)',
     desc: 'Angetriebenes Band übergibt auf eine geneigte Rollenbahn ohne Antrieb: Teile rollen durch die Hangabtriebskraft (minus Rollwiderstand) und stauen sich am Endanschlag.',
     parts: [
