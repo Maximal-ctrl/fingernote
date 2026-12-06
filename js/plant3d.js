@@ -33,10 +33,11 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const side = el('div', { class: 'p3d-side glass' });
   const sigPanel = el('div', { class: 'p3d-sig glass', hidden: true, role: 'status', 'aria-label': 'Signale der Anlage' });
   const kpiPanel = el('div', { class: 'p3d-sig p3d-kpi glass', hidden: true, role: 'status', 'aria-label': 'Kennzahlen der Anlage' });
-  const dock = el('div', { class: 'p3d-dock' }, kpiPanel, sigPanel);
+  const logPanel = el('div', { class: 'p3d-sig p3d-log glass', hidden: true, role: 'log', 'aria-label': 'Meldungen der Anlage' });
+  const dock = el('div', { class: 'p3d-dock' }, kpiPanel, logPanel, sigPanel);
   const ctrl = el('div', { class: 'p3d-ctrl glass', hidden: true });
   const btn = (t, fn, on, cls = '') => { const b = el('button', { class: `c3d-btn ${on ? 'on' : ''} ${cls}`, type: 'button' }, t); b.addEventListener('click', () => fn(b)); return b; };
-  let orbitBtn = null; // Rundflug: Kamera kreist langsam um die Szene, bis man selbst dreht
+  let orbitBtn = null, logBtn = null; // Rundflug: Kamera kreist langsam um die Szene, bis man selbst dreht
   const toggleBtn = (t, init, fn) => { let v = init; const b = btn(t, () => { v = !v; b.classList.toggle('on', v); fn(v); }, init); return b; };
   const simBtn = btn('▶ Simulation', () => (running ? stopSim() : startSim()), false, 'primary');
   const placeBtn = btn('＋ Bauteil setzen', () => togglePalette());
@@ -56,7 +57,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const modeBtn = el('button', { class: 'c3d-btn', type: 'button', title: 'Betriebsart umschalten: Automatik ↔ Hand (Einrichten)' }, 'Automatik');
   modeBtn.addEventListener('click', () => {
     manual = !manual; jog.clear();
-    modeBtn.textContent = manual ? '✋ Hand' : 'Automatik'; modeBtn.classList.toggle('on', manual);
+    modeBtn.textContent = manual ? '✋ Hand' : 'Automatik'; modeBtn.classList.toggle('on', manual); logMsg('info', manual ? 'Betriebsart Hand (Einrichten)' : 'Betriebsart Automatik');
     toast(manual ? 'Handbetrieb: Alles steht. Bauteil antippen → in der Infokarte tippen (Förderer, Abschieber, Stopper, Weiche …).' : 'Automatikbetrieb', { ms: 4000 });
   });
   const tempoBtn = el('button', { class: 'c3d-btn', type: 'button', title: 'Simulationstempo' }, 'Tempo 1×');
@@ -71,6 +72,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       toggleBtn('Beschriftung', true, (v) => { labels.visible = v; }),
       toggleBtn('Liste', true, (v) => { side.hidden = !v; }),
       toggleBtn('Signale', false, (v) => { sigPanel.hidden = !v; renderSignals(); }),
+      (logBtn = toggleBtn('Meldungen', false, (v) => { logPanel.hidden = !v; renderLog(); })),
       toggleBtn('Kennzahlen', false, (v) => { kpiPanel.hidden = !v; renderKpi(); }),
       (orbitBtn = toggleBtn('Rundflug', false, (v) => { controls.autoRotate = v; controls.autoRotateSpeed = 0.9; })),
       toggleBtn('Halle', true, (v) => { hall.visible = v; }),
@@ -751,6 +753,21 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   let scrap = 0;   // Teile, die auf dem Boden gelandet sind
   /** Teil in Behälter / auf Palette ablegen (gestapelt) */
   const kpi = { tDown: 0, E: 0, P: 0, good: 0 };
+  // Meldungen (Alarm-/Ereignisliste wie an einem Bedienpanel): neueste oben, max. 80 Einträge
+  const logBuf = [];
+  let logUnread = 0;
+  function logMsg(level, text) {
+    logBuf.unshift({ t: simT, level, text }); if (logBuf.length > 80) logBuf.pop();
+    if (logPanel.hidden) { if (level !== 'info') { logUnread++; if (logBtn) logBtn.dataset.badge = String(logUnread); } } else renderLog();
+  }
+  function renderLog() {
+    if (logPanel.hidden) return;
+    logUnread = 0; if (logBtn) delete logBtn.dataset.badge;
+    const mmss = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+    logPanel.replaceChildren(el('div', { class: 'p3d-h' }, `Meldungen · ${logBuf.filter((q) => q.level !== 'info').length} Warnungen/Störungen`),
+      ...(logBuf.length ? logBuf.slice(0, 40).map((q) => el('div', { class: `p3d-lg ${q.level}` }, el('time', null, mmss(q.t)), el('i'), el('span', null, q.text)))
+        : [el('div', { class: 'p3d-lg info' }, el('span', null, 'Noch keine Meldungen – Simulation starten.'))]));
+  }
   const stackInto = (sinkAt, w) => {
     w.state = 'stacked'; sinkAt.n++; if (w.nok) sinkAt.bad++; else kpi.good++; badgeDraw(sinkAt);
     const i = sinkAt.n - 1, per = 6;
@@ -791,7 +808,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       }
       for (const e2 of estops) {
         const b = el('button', { class: 'p3d-cb red', type: 'button' }, el('b', null, 'Not-Halt'), el('small', null, e2.it.p.ref || 'Not-Halt-Säule'));
-        b.addEventListener('click', () => { e2.on = !e2.on; b.classList.toggle('on', e2.on); });
+        b.addEventListener('click', () => { e2.on = !e2.on; b.classList.toggle('on', e2.on); logMsg(e2.on ? 'err' : 'info', e2.on ? `Not-Halt ${e2.it.p.ref || ''} betätigt – alle Antriebe aus` : `Not-Halt ${e2.it.p.ref || ''} entriegelt`); });
         btns.push(b);
       }
       secs.push(el('div', { class: 'p3d-h' }, 'Bedienung (FUP)'), el('div', { class: 'p3d-btns' }, btns));
@@ -1137,7 +1154,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       if (w && w.grams == null) { const id = w.id ?? 0; w.grams = id % 7 === 5 ? 548 + (id % 3) * 9 : 488 + ((id * 37) % 31); }
       const target = w ? w.grams : 0;
       sc.shown += (target - sc.shown) * Math.min(1, dt * 7);
-      if (w && Math.abs(sc.shown - target) < 3 && !w.wInsp) { w.wInsp = true; sc.n++; if (w.grams < 470 || w.grams > 530) { w.overW = true; if (!w.nok) { w.nok = true; nokCount++; w.m.material = nokMat; } } }
+      if (w && Math.abs(sc.shown - target) < 3 && !w.wInsp) { w.wInsp = true; sc.n++; if (w.grams < 470 || w.grams > 530) { w.overW = true; if (!w.nok) { w.nok = true; nokCount++; w.m.material = nokMat; logMsg('warn', `Waage ${it.p.ref || ''}: Teil ${w.id + 1} ${w.grams} g außerhalb Toleranz → Ausschuss`); } } }
       const txt = `${Math.max(0, Math.round(sc.shown))} g`, st = w && w.wInsp ? (w.overW ? 'nok' : 'ok') : '';
       if (D.last !== txt + st) {
         D.last = txt + st; const c = D.cv.getContext('2d');
@@ -1157,7 +1174,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         const [lx] = local(it, w.m.position.x, w.m.position.z);
         if (Math.abs(lx) < 90) {
           w.insp = true; w.nok = (w.id ?? 0) % 5 === 3; cm.flash = 0.35; cm.last = w.nok; cm.n++;
-          if (w.nok) { nokCount++; w.m.material = nokMat; }
+          if (w.nok) { nokCount++; w.m.material = nokMat; logMsg('warn', `Kamera ${cm.it.p.ref || ''}: Teil ${w.id + 1} n. i. O. → Ausschuss`); }
           else { const tag = box(70, 4, 70, okMat, 0, 82, 0); w.m.add(tag); }
         }
       }
@@ -1291,7 +1308,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
           // rutscht aus: Gleitreibung bremst mit μ·g
           w.vel.y = 0;
           const sp = Math.hypot(w.vel.x, w.vel.z), dv = MU_FLOOR * G * dt;
-          if (sp <= dv) { w.state = 'floor'; w.t = 0; scrap++; w.m.rotation.set(0, w.m.rotation.y, 0); }
+          if (sp <= dv) { w.state = 'floor'; w.t = 0; scrap++; logMsg('err', `Teil ${w.id + 1} ist auf den Hallenboden gefallen`); w.m.rotation.set(0, w.m.rotation.y, 0); }
           else { w.vel.x *= (sp - dv) / sp; w.vel.z *= (sp - dv) / sp; }
         }
       }
@@ -1489,10 +1506,10 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   async function startSim() {
     if (!sch && nb.linkSch) { sch = await loadSchematic(); buildCtrl(); }
     feeders = startConvs();
-    running = true; simBtn.textContent = '■ Stopp'; simBtn.classList.add('on');
+    running = true; simBtn.textContent = '■ Stopp'; simBtn.classList.add('on'); logMsg('info', 'Simulation gestartet');
     if (!feeders.length && convs.length) feeders = [convs[0]];
   }
-  function stopSim() { running = false; simBtn.textContent = '▶ Simulation'; simBtn.classList.remove('on'); updateTowers(); updateStatus(); }
+  function stopSim() { if (running) logMsg('info', 'Simulation gestoppt'); running = false; simBtn.textContent = '▶ Simulation'; simBtn.classList.remove('on'); updateTowers(); updateStatus(); }
   // ------------------------------------------------ Störungen (Fehlersuche üben)
   const FAULTS = {
     motor: { name: 'Motorschutz ausgelöst (Überlast)', why: 'Der Antrieb war überlastet; der Motorschutzschalter hat abgeschaltet. Das Band steht, Teile davor stauen sich.', fix: 'Motorschutz zurücksetzen' },
@@ -1518,13 +1535,14 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const w of wps) if (w.state === 'conv' && !w.conv.grav && w.s > 300 && w.s < convLen(w.conv) - 400) cand.push(() => { w.jam = true; w.m.rotation.y = 0.32; return { kind: 'jam', it: w.conv, w }; });
     if (!cand.length) { toast('Noch keine passende Stelle – kurz warten, bis Teile unterwegs sind.'); return; }
     fault = cand[Math.floor(Math.random() * cand.length)]();
-    fault.t0 = simT;
+    fault.t0 = simT; logMsg('err', `Störung: ${FAULTS[fault.kind].name}${fault.it && fault.it.p && fault.it.p.ref ? ' an ' + fault.it.p.ref : ''}`);
     faultBtn.textContent = '⚠ Lösung zeigen'; faultBtn.classList.add('on');
     toast('Störung ausgelöst! Finde die Ursache: Anlage beobachten, Signale ansehen, verdächtige Bauteile antippen.', { ms: 5000 });
   }
   function fixFault(silent = false) {
     if (!fault) return;
     const { kind, it, w } = fault;
+    if (!silent) logMsg('info', `Störung behoben (${FAULTS[kind].name}) nach ${Math.round(simT - fault.t0)} s`);
     if (kind === 'motor') {
       it.fault = false;
       if (sch && fault.blk) {
@@ -1559,6 +1577,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       el('div', { class: 'p3d-kline' }, `Leistungsaufnahme ≈ ${(kpi.P / 1000).toFixed(2).replace('.', ',')} kW · Energie ${(kwh * 1000).toFixed(1).replace('.', ',')} Wh${kpi.good ? ` · ${(kwh * 1000 / kpi.good).toFixed(2).replace('.', ',')} Wh je Gutteil` : ''}`));
   }
   function resetSim() {
+    logBuf.length = 0; logUnread = 0; if (logBtn) delete logBtn.dataset.badge; renderLog();
     Object.assign(kpi, { tDown: 0, E: 0, P: 0, good: 0 }); follow = null;
     sigHist.clear(); sigLast = 0; if (fault) fixFault(true);
     for (const w of wps) scene.remove(w.m);
@@ -1627,7 +1646,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   };
   const showCard = (it) => {
     const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-    if (it.fam === 'gate') { const g = gates.find((q) => q.it === it); g.open = !g.open; }
+    if (it.fam === 'gate') { const g = gates.find((q) => q.it === it); g.open = !g.open; logMsg(g.open ? 'warn' : 'info', `Schutztür ${it.p.ref || ''} ${g.open ? 'geöffnet – Anlage steht' : 'geschlossen'}`); }
     if (it.fam === 'cabinet' && nb.linkCab) { openCabinet(); return; }
     let state = '';
     if (sch && it.p.ref) { const on = sch.sim.loadOn(it.p.ref); if (on !== null) state = on ? 'Ein (Schütz angezogen)' : 'Aus'; }

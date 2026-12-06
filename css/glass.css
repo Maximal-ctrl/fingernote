@@ -404,3 +404,13 @@ body {
 .p3d-kbar b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 .p3d-kbar small { grid-column: 2 / 4; color: var(--muted); font-size: 11px; margin-top: -1px; }
 .p3d-kline { margin-top: 6px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent); color: var(--muted); font-size: 11.5px; }
+/* Meldungen (Alarmliste) in der Anlagen-3D-Ansicht */
+.p3d-log { max-height: 30vh; }
+.p3d-lg { display: grid; grid-template-columns: 42px 8px 1fr; align-items: center; gap: 6px; padding: 4px 2px; border-top: 1px solid var(--line); font-size: 12px; }
+.p3d-lg:first-of-type { border-top: 0; }
+.p3d-lg time { font-variant-numeric: tabular-nums; color: var(--text-2); font-size: 11.5px; }
+.p3d-lg i { width: 8px; height: 8px; border-radius: 50%; background: #8a8f98; }
+.p3d-lg.warn i { background: #f2a900; }
+.p3d-lg.err i { background: #e53935; box-shadow: 0 0 0 3px color-mix(in srgb, #e53935 22%, transparent); }
+.p3d-lg.err span { font-weight: 600; }
+.c3d-btn[data-badge]::after { content: attr(data-badge); margin-left: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e53935; color: #fff; font-size: 11px; line-height: 18px; display: inline-block; text-align: center; }
