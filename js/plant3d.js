@@ -471,7 +471,16 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   // ------------------------------------------------ Simulation
   let running = false, simT = 0, produced = 0, spawnT = 0;
   const wps = []; // Werkstücke
-  const wpGeo = new THREE.BoxGeometry(220, 160, 220);
+  // Werkstück: Quader 220 × 160 × 220 mm mit gerundeten Kanten (Fase) statt scharfkantigem Würfel
+  const wpGeo = (() => {
+    const r = 18, h = 220 - 2 * 10, sh = new THREE.Shape();
+    const a = h / 2 - r;
+    sh.moveTo(-a, -h / 2); sh.lineTo(a, -h / 2); sh.quadraticCurveTo(h / 2, -h / 2, h / 2, -a); sh.lineTo(h / 2, a); sh.quadraticCurveTo(h / 2, h / 2, a, h / 2);
+    sh.lineTo(-a, h / 2); sh.quadraticCurveTo(-h / 2, h / 2, -h / 2, a); sh.lineTo(-h / 2, -a); sh.quadraticCurveTo(-h / 2, -h / 2, -a, -h / 2);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 160 - 20, bevelEnabled: true, bevelThickness: 10, bevelSize: 10, bevelSegments: 3, curveSegments: 4 });
+    g.rotateX(-Math.PI / 2); g.center(); g.computeVertexNormals();
+    return g;
+  })();
   const wpMats = [mat(0x4a90e2), mat(0xe57373), mat(0x81c784), mat(0xffb74d)];
   const nokMat = mat(0x6b2b2b, { r: 0.8 }), okMat = mat(0x4caf50, { em: 0x2e7d32, ei: 0.4 });
   let sch = null; // verknüpfter Stromlaufplan
