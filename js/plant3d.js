@@ -2346,6 +2346,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     return pts;
   }
   function setTour(on) {
+    root.classList.toggle('touring', !!on);
     if (!on) { tour = null; tourCap.hidden = true; return; }
     if (walking && walkBtn) walkBtn.click();
     if (controls.autoRotate && orbitBtn) orbitBtn.click();
