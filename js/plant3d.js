@@ -2209,12 +2209,18 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         || chutes.some((q) => { const [lx, lz] = local(q, nx, nz); return lx > -q.w / 2 - 350 && lx < q.w / 2 && Math.abs(lz) < q.h / 2 + 150; })
         || gantries.some((ga) => { const [gx, gz] = world(ga.it, -ga.it.w / 2 + 300, 0); return Math.hypot(gx - ex, gz - ez) < 450; })
         || robots.some((rb) => inReach(rb, ex, ez));
-      if (!ok) out.push(['err', c, 'Bandende offen – Teile fallen herunter. Förderer, Behälter, Rutsche oder Roboter anschließen.']);
+      if (!ok) out.push(['err', c, 'Bandende offen – Teile fallen herunter. Förderer, Behälter, Rutsche oder Roboter anschließen.',
+        meta.onPlace ? ['Behälter anhängen', () => reopen(() => meta.onPlace('pl_bin', cx + (ex + ux * 520) * k, cy + (ez + uz * 520) * k))] : null]);
     }
     const over = ['drill', 'welder', 'packer', 'painter', 'labeler', 'camera', 'scale', 'oven', 'stopper', 'diverter'];
     for (const it of items) if (over.includes(it.fam)) {
       const [bx, bz] = world(it, 0, 0);
-      if (!convs.some((c) => onConv(c, bx, bz, 150))) out.push(['err', it, 'Steht nicht über einem Förderer – die Station bekommt keine Teile.']);
+      if (convs.some((c) => onConv(c, bx, bz, 150))) continue;
+      // nächster freier Punkt auf einem geraden Förderer (Mitte des Bandes, nicht am Rand)
+      let best = null;
+      for (const c of convs) if (c.fam !== 'curve') for (let s2 = 400; s2 <= convLen(c) - 400; s2 += 100) { const [px, pz] = posOn(c, s2), d = Math.hypot(px - bx, pz - bz); if (!best || d < best.d) best = { d, px, pz }; }
+      out.push(['err', it, 'Steht nicht über einem Förderer – die Station bekommt keine Teile.',
+        best && meta.onEdit ? ['Auf den nächsten Förderer setzen', () => reopen(() => meta.onEdit(it.p.id, 'move', cx + best.px * k, cy + best.pz * k))] : null]);
     }
     const solid = ['conv', 'belt', 'curve', 'bin', 'pallet', 'rack', 'agv', 'source', 'turntable', 'cabinet', 'panel'];
     const box = (it) => { const sw = it.rot % 2 ? it.h : it.w, sh = it.rot % 2 ? it.w : it.h, x = it.g.position.x, z = it.g.position.z, m = 60; return [x - sw / 2 + m, x + sw / 2 - m, z - sh / 2 + m, z + sh / 2 - m]; };
@@ -2223,13 +2229,17 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       const a = box(so[i]), b = box(so[j]);
       if (a[0] < b[1] && b[0] < a[1] && a[2] < b[3] && b[2] < a[3]) out.push(['warn', so[i], `Überschneidet sich mit ${nm(so[j])}.`]);
     }
-    if (!estops.length) out.push(['warn', null, 'Kein Not-Halt in der Anlage – „Not-Halt-Säule“ aus der Bibliothek setzen.']);
+    if (!estops.length) {
+      const ref = sources[0] || convs[0];
+      out.push(['warn', null, 'Kein Not-Halt in der Anlage.', ref && meta.onPlace ? ['Not-Halt-Säule setzen', () => reopen(() => meta.onPlace('pl_estop', cx + (ref.g.position.x - ref.w / 2 - 600) * k, cy + ref.g.position.z * k))] : null]);
+    }
     if (robots.length && !gates.length && !items.some((it) => ['fence', 'curtain'].includes(it.fam))) out.push(['warn', robots[0].it, 'Roboter ohne Schutzzaun oder Lichtvorhang.']);
     if (!sinks.length && !chutes.length && !agvs.length && !convs.some((c) => c.grav)) out.push(['warn', null, 'Keine Ablage (Behälter, Palette, Lager) – fertige Teile haben kein Ziel.']);
     card.replaceChildren(el('b', null, out.length ? `Anlage prüfen – ${out.length} Hinweis${out.length > 1 ? 'e' : ''}` : 'Anlage prüfen'),
-      out.length ? el('div', { class: 'p3d-chk' }, out.map(([lv, it, t]) => {
-        const r = el('button', { class: `p3d-chkrow ${lv}`, type: 'button' }, el('i', null, lv === 'err' ? '✕' : '!'), el('span', null, it ? el('b', null, nm(it)) : null, it ? ' – ' : '', t));
-        if (it) r.addEventListener('click', () => { focusOn(it); }); else r.disabled = true;
+      out.length ? el('div', { class: 'p3d-chk' }, out.map(([lv, it, t, fix]) => {
+        const r = el('div', { class: `p3d-chkrow ${lv} ${it ? 'go' : ''}` }, el('i', null, lv === 'err' ? '✕' : '!'), el('span', null, it ? el('b', null, nm(it)) : null, it ? ' – ' : '', t,
+          fix ? el('button', { class: 'ctx-btn primary', type: 'button', onclick: (e) => { e.stopPropagation(); fix[1](); } }, fix[0]) : null));
+        if (it) r.addEventListener('click', () => { focusOn(it); });
         return r;
       })) : el('span', null, '✓ Keine Auffälligkeiten: alle Bandenden angeschlossen, Stationen sitzen auf Förderern, nichts überschneidet sich.'));
     card.hidden = false;
