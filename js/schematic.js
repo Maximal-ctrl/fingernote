@@ -2323,8 +2323,49 @@ export class SchematicEditor {
     return { id: uid(), kind, pts, t: real * k, k, label: kind === 'duct' ? `Kabelkanal ${real}` : `TS${real}` };
   }
 
+  /** Anlagenplan: Förderer, Kurven, Rutschen, Behälter, Zuführungen bündig und in Flussrichtung aneinander andocken. */
+  plantDock(part) {
+    const FLOW = new Set(['conv', 'belt', 'chute', 'curve', 'lift']);
+    const fam = (p) => getSym(p.type)?.model;
+    const f0 = fam(part);
+    if (!FLOW.has(f0) && !['bin', 'pallet', 'source'].includes(f0)) return;
+    // Ein- und Ausgang (Punkt + Flussrichtung) in Plan-Koordinaten
+    const geo = (p) => {
+      const sym = getSym(p.type), k = p.k || this.cabK, w = sym.cw, h = sym.ch;
+      const P = (x, y) => xf({ ...p, k }, x / k * k, y / k * k);
+      const dir = (lx, ly) => { const [ax, ay] = xf(p, 0, 0), [bx, by] = xf(p, lx, ly); const L = Math.hypot(bx - ax, by - ay) || 1; return [(bx - ax) / L, (by - ay) / L]; };
+      if (fam(p) === 'curve') {
+        const rm = (w / 2 + w * 13 / 14) / 2;
+        return { inP: P(-w / 2, h / 2 - rm), dIn: dir(1, 0), outP: P(-w / 2 + rm, h / 2), dOut: dir(0, 1), len: w * k, dep: h * k };
+      }
+      const d = dir(1, 0);
+      return { inP: P(-w / 2, 0), dIn: d, outP: P(w / 2, 0), dOut: d, len: w * k, dep: h * k };
+    };
+    const me = geo(part);
+    const tol = Math.max(900 * this.cabK, 14 / this.view.s);
+    const eq = (a, b) => Math.abs(a[0] - b[0]) < 0.01 && Math.abs(a[1] - b[1]) < 0.01;
+    let best = null;
+    const consider = (fromP, toP) => { const dist = Math.hypot(fromP[0] - toP[0], fromP[1] - toP[1]); if (dist < tol && (!best || dist < best.dist)) best = { dist, dx: toP[0] - fromP[0], dy: toP[1] - fromP[1] }; };
+    for (const o of this.sh.parts) {
+      if (o === part || o.id === part.id || !FLOW.has(fam(o)) || fam(o) === 'lift') continue;
+      const g = geo(o);
+      if (FLOW.has(f0)) {
+        if (eq(me.dIn, g.dOut)) consider(me.inP, g.outP);   // hinter das andere Band
+        if (eq(me.dOut, g.dIn)) consider(me.outP, g.inP);   // vor das andere Band
+      } else if (f0 === 'source') {
+        const r = Math.max(me.len, me.dep) / 2;
+        consider([part.x, part.y], [g.inP[0] - g.dIn[0] * r, g.inP[1] - g.dIn[1] * r]);
+      } else {
+        const r = (Math.abs(g.dOut[0]) > 0.5 ? me.len : me.dep) / 2 + 80 * this.cabK;
+        consider([part.x, part.y], [g.outP[0] + g.dOut[0] * r, g.outP[1] + g.dOut[1] * r]);
+      }
+    }
+    if (best) { part.x += best.dx; part.y += best.dy; }
+  }
+
   /** Gerät auf eine Hutschiene einrasten und an Nachbargeräte andocken. */
   dock(part) {
+    if (this.kind === 'plant') { this.plantDock(part); return; }
     const b0 = partBox(part);
     const h = b0.y1 - b0.y0, w = b0.x1 - b0.x0;
     let best = null, bd = Infinity;

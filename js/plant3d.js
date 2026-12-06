@@ -344,14 +344,16 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     // Abmessungen in Bauteil-Achsen (vor der Drehung)
     const rot = (p.rot || 0) % 4;
     const bw = R(b.x1 - b.x0), bh = R(b.y1 - b.y0);
-    const w = rot % 2 ? bh : bw, h = rot % 2 ? bw : bh;
+    // echte Gerätemaße (die Zeichnungs-Umrandung kann z. B. bei Kurven größer sein)
+    const useSym = sym.cw && sym.ch;
+    const w = useSym ? R(sym.cw * (p.k || k)) : rot % 2 ? bh : bw, h = useSym ? R(sym.ch * (p.k || k)) : rot % 2 ? bw : bh;
     const fam = sym.model || 'box';
     const make = models[fam];
     const inner = make ? make(p, w, h) : (() => { const g = new THREE.Group(); g.add(box(w, 1000, h, mat(0xcfd2d7), 0, 500, 0)); return g; })();
     const g = new THREE.Group();
     g.add(inner);
     if (p.mir) inner.scale.x = -1;
-    g.position.set(X((b.x0 + b.x1) / 2), 0, Z((b.y0 + b.y1) / 2));
+    g.position.set(useSym ? X(p.x) : X((b.x0 + b.x1) / 2), 0, useSym ? Z(p.y) : Z((b.y0 + b.y1) / 2));
     g.rotation.y = -rot * Math.PI / 2;
     g.userData = { part: p, sym, fam, inner };
     scene.add(g);
@@ -607,7 +609,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         const chute = !next && chutes.find((q) => { const [lx, lz] = local(q, nx, nz); return lx > -q.w / 2 - 350 && lx < q.w / 2 && Math.abs(lz) < q.h / 2 + 150; });
         if (chute) { w.state = 'chute'; w.ch = chute; w.s = 0; w.v = v; continue; }
         // kein Anschluss und kein Roboter zum Greifen → Teil kippt über die Bandkante und fällt
-        if (!next && !robots.some((rb) => inReach(rb, ex, ez))) { const [px, pz] = posOn(c, len - 110); w.m.position.set(px, H_CONV + 80, pz); release(w, ux * v, 0, uz * v); continue; }
+        if (!next && !robots.some((rb) => inReach(rb, ex, ez))) {  const [px, pz] = posOn(c, len - 110); w.m.position.set(px, H_CONV + 80, pz); release(w, ux * v, 0, uz * v); continue; }
         if (next) {
           const q = onConv(next, nx, nz, 60);
           if (!wps.some((o) => o.conv === next && o.state === 'conv' && Math.abs(o.s - q.s) < 250)) { w.conv = next; w.s = Math.max(0, q.s); w.blocked = false; }
