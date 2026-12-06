@@ -369,3 +369,9 @@ body {
 .sch-empty b { font-size: 15px; }
 .sch-empty span { font-size: 13px; color: var(--muted); line-height: 1.4; }
 .sch-empty .btn { margin-top: 6px; }
+/* Handy: Schalter-Zeile der 3D-Leiste wischbar statt Umbruch */
+@media (max-width: 600px) {
+  .c3d-row.sub { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .c3d-row.sub::-webkit-scrollbar { display: none; }
+  .c3d-row.sub > * { flex: none; }
+}

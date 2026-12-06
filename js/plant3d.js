@@ -1158,9 +1158,12 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const span = Math.max(SW, SD);
   function view(kind) {
     const t = controls.target;
-    if (kind === 'front') camera.position.set(t.x, t.y + span * 0.25, t.z + span * 0.95);
-    else if (kind === 'top') camera.position.set(t.x, t.y + span * 1.2, t.z + 10);
-    else camera.position.set(t.x + span * 0.6, t.y + span * 0.55, t.z + span * 0.7);
+    // Hochformat (Handy): weiter zurück, damit die ganze Anlage ins schmale Bild passt
+    const sr = stage.getBoundingClientRect(), asp = sr.width / Math.max(1, sr.height);
+    const sp = span * (asp < 1.3 ? Math.min(1.9, Math.pow(1.3 / Math.max(0.3, asp), 0.7)) : 1);
+    if (kind === 'front') camera.position.set(t.x, t.y + sp * 0.25, t.z + sp * 0.95);
+    else if (kind === 'top') camera.position.set(t.x, t.y + sp * 1.2, t.z + 10);
+    else camera.position.set(t.x + sp * 0.6, t.y + sp * 0.55, t.z + sp * 0.7);
     camera.lookAt(t); controls.update();
   }
   function focusOn(it) { controls.target.copy(it.g.position).add(new THREE.Vector3(0, 600, 0)); camera.position.copy(controls.target).add(new THREE.Vector3(3000, 2500, 3500)); controls.update(); }
