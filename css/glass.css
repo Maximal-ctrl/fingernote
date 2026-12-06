@@ -381,10 +381,14 @@ body {
 }
 
 /* 3D-Anlage: Live-Signale */
-.p3d-sig { position: absolute; z-index: 3; right: 12px; bottom: 56px; width: min(300px, calc(100% - 24px)); max-height: 42vh; overflow: auto; padding: 10px 12px; border-radius: 18px; box-shadow: var(--edge), var(--lift); font-size: 12.5px; }
+.p3d-sig { position: absolute; z-index: 3; right: 12px; bottom: 56px; width: min(380px, calc(100% - 24px)); max-height: 42vh; overflow: auto; padding: 10px 12px; border-radius: 18px; box-shadow: var(--edge), var(--lift); font-size: 12.5px; }
 .p3d-sig[hidden] { display: none; }
-.p3d-sg { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 8px; padding: 3px 0; color: var(--muted); }
+.p3d-sg { display: grid; grid-template-columns: 10px 1fr 96px 12px; align-items: center; gap: 8px; padding: 3px 0; color: var(--muted); }
 .p3d-sg i { width: 9px; height: 9px; border-radius: 50%; background: color-mix(in srgb, var(--text) 18%, transparent); }
 .p3d-sg b { font-variant-numeric: tabular-nums; font-weight: 600; }
 .p3d-sg.on { color: var(--text); }
+.p3d-sg em { display: block; height: 14px; }
+.p3d-sg em svg { display: block; width: 96px; height: 14px; overflow: visible; }
+.p3d-sg em path { fill: none; stroke: color-mix(in srgb, var(--accent, #5b5bd6) 85%, transparent); stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.p3d-sig .p3d-h small { font-weight: 400; color: var(--muted); }
 .p3d-sg.on i { background: #2fa84f; box-shadow: 0 0 0 3px color-mix(in srgb, #2fa84f 22%, transparent); }
