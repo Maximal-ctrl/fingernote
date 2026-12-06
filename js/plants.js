@@ -82,6 +82,14 @@ export const PLANTS = [
     ],
   },
   {
+    id: 'pack', name: 'Verpackungslinie',
+    desc: 'Die Verpackungsstation hält jedes Teil kurz an, der Greifer holt einen Karton aus dem Magazin und stülpt ihn über das Teil. Verpackte Teile laufen in den Behälter.',
+    parts: [
+      L('pl_source', '', 2000, 2500), L('pl_conv_roll3', '-M1', 3900, 2500), L('pl_packer', '-M9', 4500, 2500), L('pl_conv_roll', '-M2', 6400, 2500), L('pl_bin', '', 7900, 2500),
+      L('pl_tower', '-P1', 4500, 1600),
+    ],
+  },
+  {
     id: 'buffer', name: 'Pufferstrecke (Schwerkraft-Rollenbahn)',
     desc: 'Angetriebenes Band übergibt auf eine geneigte Rollenbahn ohne Antrieb: Teile rollen durch die Hangabtriebskraft (minus Rollwiderstand) und stauen sich am Endanschlag.',
     parts: [

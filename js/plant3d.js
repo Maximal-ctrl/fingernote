@@ -568,6 +568,30 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       g.userData.glow = glow; g.userData.disp = { cv, tex, last: '' };
       return g;
     },
+    packer(p, w, h) {
+      // Verpackungsstation: Portal mit Hubschlitten, Kartonmagazin seitlich, Karton schwebt über dem Teil
+      const g = new THREE.Group(); const top = H_CONV + 820, card = mat(0xc49a6c, { r: 0.85 });
+      for (const x of [-w / 2 + 30, w / 2 - 30]) for (const z of [-h / 2 + 30, h / 2 - 30]) g.add(box(60, top, 60, steelD, x, top / 2, z));
+      for (const z of [-h / 2 + 30, h / 2 - 30]) g.add(box(w, 60, 60, steelD, 0, top, z));
+      g.add(box(80, 60, h, steelD, 0, top, 0));
+      // Magazin mit flach gestapelten Kartons (seitlich, außerhalb des Bandes)
+      g.add(box(340, 20, 320, steel, -w / 2 + 210, H_CONV + 120, h / 2 + 200));
+      for (let i = 0; i < 6; i++) g.add(box(300, 22, 280, card, -w / 2 + 210, H_CONV + 145 + i * 24, h / 2 + 200));
+      for (const x of [-w / 2 + 50, -w / 2 + 370]) g.add(box(30, H_CONV + 300, 30, steelD, x, (H_CONV + 300) / 2, h / 2 + 200));
+      // Hubschlitten mit Saugplatte und Karton
+      const slide = new THREE.Group();
+      slide.add(box(60, 360, 60, steel, 0, 180, 0));
+      slide.add(box(280, 20, 280, dark, 0, 0, 0));
+      const carton = new THREE.Group();
+      carton.add(box(250, 200, 250, card, 0, -110, 0));
+      carton.add(box(256, 4, 60, mat(0xe8d9b5, { r: 0.6 }), 0, -8, 0));
+      slide.add(carton);
+      slide.position.y = top - 420;
+      g.add(slide);
+      const lamp = cyl(40, 60, mat(0x22c55e, { em: 0x22c55e, ei: 0.05, unique: true }), 16); lamp.position.set(w / 2 - 110, top + 60, h / 2 - 60); g.add(lamp);
+      g.userData.slide = slide; g.userData.carton = carton; g.userData.lamp = lamp; g.userData.top = top;
+      return g;
+    },
     painter(p, w, h) {
       // Lackierkabine: Tunnel aus Profilrahmen mit Sichtscheiben, oben Absaugung, innen zwei Sprühdüsen
       const g = new THREE.Group(); const top = H_CONV + 760, glass = mat(0xbcd4ee, { op: 0.28, r: 0.1 });
@@ -805,6 +829,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const colSens = items.filter((it) => it.fam === 'colorsens').map((it) => ({ it, cur: null, n: 0, hit: 0, last: null }));
   const ovens = items.filter((it) => it.fam === 'oven').map((it) => ({ it, T: 20, n: 0, cur: null }));
   const OVEN_SET = 860, T_ROOM = 20, tmpC = new THREE.Color();
+  const packers = items.filter((it) => it.fam === 'packer').map((it) => ({ it, cur: null, n: 0, t: 0, phase: 0 }));
+  const cartonMat = mat(0xc49a6c, { r: 0.85 }), tapeMat = mat(0xe8d9b5, { r: 0.6 });
   const painters = items.filter((it) => it.fam === 'painter').map((it) => ({ it, cur: null, on: 0, n: 0, coat: mat(coatColor(it.p.val), { r: 0.25, m: 0.1 }) }));
   const scales = items.filter((it) => it.fam === 'scale').map((it) => ({ it, cur: null, shown: 0, n: 0 }));
   let nokCount = 0;
@@ -958,6 +984,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const lb of labelers) { sigVals.set(`${lb.it.p.id}:part`, !!lb.cur); sigVals.set(`${lb.it.p.id}:done`, !!(lb.cur && lb.cur.labeled)); }
     for (const cs of colSens) { sigVals.set(`${cs.it.p.id}:part`, !!cs.cur); sigVals.set(`${cs.it.p.id}:match`, !!(cs.cur && cs.cur.colOut)); }
     for (const ov of ovens) { sigVals.set(`${ov.it.p.id}:part`, !!ov.cur); sigVals.set(`${ov.it.p.id}:hot`, ov.T > OVEN_SET - 40); }
+    for (const pk of packers) { sigVals.set(`${pk.it.p.id}:part`, !!pk.cur); sigVals.set(`${pk.it.p.id}:done`, !!(pk.cur && pk.cur.packed)); }
     for (const pt of painters) { sigVals.set(`${pt.it.p.id}:part`, !!pt.cur); sigVals.set(`${pt.it.p.id}:done`, !!(pt.cur && pt.cur.painted)); }
     for (const sc of scales) { const id = sc.it.p.id, w = sc.cur; sigVals.set(`${id}:part`, !!w); sigVals.set(`${id}:ok`, !!(w && w.wInsp && !w.overW)); sigVals.set(`${id}:nok`, !!(w && w.overW)); }
     for (const tt of turns) { sigVals.set(`${tt.it.p.id}:part`, !!tt.wp); sigVals.set(`${tt.it.p.id}:turned`, Math.abs(Math.round(tt.ang / (Math.PI / 2))) % 2 === 1 && tt.ph !== 'rot'); }
@@ -1023,6 +1050,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       if (ahead.some((o) => o.s - ns < 250)) { ns = Math.min(w.s, Math.min(...ahead.map((o) => o.s)) - 250); if (c.grav) w.gv = 0; c.qNow = true; }
       // Stopper oben → Teil bleibt davor stehen
       for (const sp of stoppers) if (sp.conv === c && sp.pos < 0.5 && w.s <= sp.s - 130 && ns > sp.s - 130) { ns = sp.s - 130; sp.waiting = w; }
+      for (const pk of packers) if (pk.conv === c && !w.packed && w.s <= pk.s && ns > pk.s) ns = pk.s;
       for (const d of drills) if (d.auto && d.conv === c && (!w.drilled || d.pos > 0.12) && w.s <= d.s && ns > d.s) { ns = d.s; d.hold = w; }
       if (ns > len - 110) {
         // Übergabe an den nächsten Förderer
@@ -1199,6 +1227,30 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         w.hotMat.color.copy(w.baseCol).lerp(tmpC.setRGB(0.16, 0.13, 0.12), Math.min(1, g * 2.5)); // Zunder: Oberfläche dunkelt
         w.hotMat.emissive.setRGB(0.9, 0.12 + g * 0.3, g * 0.03); w.hotMat.emissiveIntensity = g * 0.85;
       }
+    }
+    // Verpackungsstation: Teil in der Mitte wird angehalten, Schlitten fährt ab und setzt den Karton auf
+    for (const pk of packers) {
+      const it = pk.it, ud = it.inner.userData;
+      const inside = wps.filter((w) => w.state === 'conv' && (() => { const [lx, lz] = local(it, w.m.position.x, w.m.position.z); return Math.abs(lx) < 160 && Math.abs(lz) < it.h / 2 - 60; })());
+      const w = pk.conv ? wps.find((q) => q.state === 'conv' && q.conv === pk.conv && !q.packed && Math.abs(q.s - pk.s) < 5) || null : null;
+      pk.cur = inside[0] || null;
+      const f = estopActive() ? false : actOn(it, 'pack');
+      const go = f !== null ? f && !!w : !!w && running;
+      if (go || pk.done) pk.t += dt; else if (!w) pk.t = 0;
+      // Weg: 0–0,6 s absenken, 0,6–0,9 s aufsetzen, dann leer zurück; Karton erscheint neu nach dem Hub
+      const T = pk.t, down = T < 0.6 ? T / 0.6 : T < 0.9 ? 1 : Math.max(0, 1 - (T - 0.9) / 0.5);
+      ud.slide.position.y = ud.top - 420 - down * (ud.top - 420 - (H_CONV + 215));
+      ud.carton.visible = T < 0.9;
+      ud.lamp.material.emissiveIntensity = w ? 1.4 : 0.05;
+      if (w && T >= 0.9 && !pk.done) {
+        w.packed = true; pk.n++; pk.done = true;
+        const c = new THREE.Group();
+        c.add(new THREE.Mesh(new THREE.BoxGeometry(250, 200, 250), cartonMat));
+        const tp = new THREE.Mesh(new THREE.BoxGeometry(256, 4, 60), tapeMat); tp.position.y = 101; c.add(tp);
+        c.position.y = 20; c.traverse((o) => { o.castShadow = true; });
+        w.m.add(c);
+      }
+      if (T >= 1.4) { pk.t = 0; pk.done = false; }
     }
     // Lackierkabine: Teil im Tunnel → Düsen sprühen, nach ausreichender Sprühdauer ist das Teil beschichtet
     for (const pt of painters) {
@@ -1691,6 +1743,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     trailGrp.clear(); trailT = 0;
     wps.length = 0; produced = 0; simT = 0; spawnT = 0;
     for (const s of stations) { s.wp = null; s.t = 0; }
+    for (const pk of packers) { pk.t = 0; pk.done = false; pk.n = 0; }
     for (const s of sinks) { s.n = 0; s.bad = 0; badgeDraw(s); }
     scrap = 0; nokCount = 0;
     for (const cm of cams) { cm.last = null; cm.n = 0; cm.cur = null; }
@@ -1704,6 +1757,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   // Stopper dem Förderer zuordnen, über dem er sitzt (Halteposition entlang der Förderstrecke)
   for (const sp of stoppers) for (const c of convs) { const q = onConv(c, sp.it.g.position.x, sp.it.g.position.z, 120); if (q) { sp.conv = c; sp.s = q.s; break; } }
   // Bohrer: Bohrposition auf dem Förderer darunter (im Automatikbetrieb hält das Teil dort an)
+  for (const pk of packers) { const [bx, bz] = world(pk.it, 0, 0); for (const c of convs) { const q = onConv(c, bx, bz, 150); if (q) { pk.conv = c; pk.s = q.s; break; } } }
   for (const d of drills) { const [bx, bz] = world(d.it, 60, 0); for (const c of convs) { const q = onConv(c, bx, bz, 150); if (q) { d.conv = c; d.s = q.s; break; } } }
 
   // ------------------------------------------------ Schaltschrank öffnen (verknüpfter Aufbauplan)
@@ -1741,7 +1795,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   let follow = null;
   const showWp = (w) => {
     const where = { conv: `auf ${w.conv && w.conv.p.ref ? w.conv.p.ref + ' ' : ''}${w.conv ? w.conv.sym.name.replace(/\s*\(.*\)$/, '') : 'Förderer'}`, fall: 'fällt / rutscht', held: 'im Greifer', turn: 'auf dem Drehtisch', chute: 'auf der Rutsche', stacked: 'abgelegt im Behälter / auf der Palette', floor: 'auf dem Hallenboden (heruntergefallen)', station: 'in der Bearbeitungsstation', done: 'fertig' }[w.state] || w.state;
-    const checks = [w.nok ? '✗ n. i. O. (Ausschuss)' : w.insp || w.wInsp ? '✓ geprüft i. O.' : null, w.grams != null ? `${w.grams} g` : null, w.labeled ? 'etikettiert' : null, w.painted ? 'lackiert' : null, w.T != null ? `${Math.round(w.T)} °C${w.hardened ? ' · gehärtet' : ''}` : null, w.col ? `Farbe ${w.col}` : null, w.drilled ? 'gebohrt' : null].filter(Boolean);
+    const checks = [w.nok ? '✗ n. i. O. (Ausschuss)' : w.insp || w.wInsp ? '✓ geprüft i. O.' : null, w.grams != null ? `${w.grams} g` : null, w.labeled ? 'etikettiert' : null, w.painted ? 'lackiert' : null, w.packed ? 'verpackt' : null, w.T != null ? `${Math.round(w.T)} °C${w.hardened ? ' · gehärtet' : ''}` : null, w.col ? `Farbe ${w.col}` : null, w.drilled ? 'gebohrt' : null].filter(Boolean);
     card.replaceChildren();
     card.innerHTML = `<b>Werkstück Nr. ${w.id + 1}</b><span>${w.cyl ? 'Zylinder Ø 210 × 160 mm' : 'Quader 210 × 210 × 160 mm'}</span><span>Zustand: ${where}${w.jam ? ' – verklemmt!' : ''}</span>${checks.length ? `<span>${checks.join(' · ')}</span>` : ''}<span>unterwegs seit ${Math.max(0, simT - (w.t0 || 0)).toFixed(0)} s</span>`;
     const fb = el('button', { class: 'ctx-btn primary', type: 'button' }, follow === w ? 'Nicht mehr verfolgen' : 'Kamera folgt dem Teil');
@@ -1768,6 +1822,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (it.fam === 'drill') { const d = drills.find((q) => q.it === it); state = `${d.n} Teile gebohrt · ${d.auto ? 'Automatik: Teil hält unter dem Bohrer, Spindel fährt ab' : d.conv ? 'gesteuert über FUP/Stromlaufplan' : 'steht über keinem Förderer'}`; }
     if (it.fam === 'colorsens') { const cs = colSens.find((q) => q.it === it); state = `sucht „${it.p.val || 'rot'}“ · ${cs.n} erkannt, davon ${cs.hit} Treffer · zuletzt ${cs.last || '–'} · Farbe im Plan unter „Wert“ (blau, rot, grün, orange, gelb …)`; }
     if (it.fam === 'oven') { const ov = ovens.find((q) => q.it === it); state = `Ofenraum ${Math.round(ov.T)} °C (Soll ${OVEN_SET} °C) · ${ov.n} Teile gehärtet (> 800 °C erreicht)`; }
+    if (it.fam === 'packer') { const pk = packers.find((q) => q.it === it); state = `${pk.n} Teile verpackt · Karton 250 × 250 × 200 mm · Magazin seitlich`; }
     if (it.fam === 'painter') { const pt = painters.find((q) => q.it === it); state = `${pt.n} Teile lackiert · Farbe im Plan unter „Wert“ (rot, blau, grün, gelb, schwarz, weiß) · Düsen ${pt.on > 0.5 ? 'sprühen' : 'aus'}`; }
     if (it.fam === 'scale') { const sc = scales.find((q) => q.it === it); state = `${sc.n} Teile gewogen · Anzeige ${Math.round(sc.shown)} g · Toleranz 470–530 g`; }
     if (it.fam === 'source') state = `Werkstücke: ${/zyl|rund/i.test(it.p.val || '') ? 'Zylinder' : /misch/i.test(it.p.val || '') ? 'gemischt (Quader + Zylinder)' : 'Quader'} – im Plan unter „Wert“: Zylinder, gemischt`;
