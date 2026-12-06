@@ -516,6 +516,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   let fupRt = nb.fup && nb.fup.blocks && nb.fup.blocks.length ? new FupRuntime(nb.fup) : null;
   const sigVals = new Map();
   const fupOn = (it, k) => (fupRt && fupRt.controls(`${it.p.id}:${k}`) ? !!fupRt.out.get(`${it.p.id}:${k}`) : null);
+  /** Stellglied: FUP hat Vorrang, sonst Spule/Ventil mit gleicher BMK im verknüpften Stromlaufplan, sonst null (Automatik) */
+  const actOn = (it, k) => { const f = fupOn(it, k); if (f !== null) return f; if (sch && it.p.ref) { const on = sch.sim.loadOn(it.p.ref); if (on !== null) return on; } return null; };
   const estopActive = () => estops.some((e) => e.on);
   const feedPrev = new Map();
   const sensors = items.filter((it) => ['barrier', 'curtain'].includes(it.fam));
@@ -643,6 +645,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const l of lifts) { sigVals.set(`${l.it.p.id}:top`, l.pos > 0.97); sigVals.set(`${l.it.p.id}:bottom`, l.pos < 0.03); }
     for (const g of gates) sigVals.set(`${g.it.p.id}:closed`, !g.open);
     for (const st of stations) sigVals.set(`${st.it.p.id}:busy`, !!(st.wp && st.t > 0));
+    if (sch) for (const cm of cams) if (cm.it.p.ref) { const nok = !!(cm.cur && cm.cur.nok); if (cm.ext !== nok) { cm.ext = nok; sch.sim.setExternal(cm.it.p.ref, nok); } }
     for (const cm of cams) { const id = cm.it.p.id; sigVals.set(`${id}:part`, !!cm.cur); sigVals.set(`${id}:ok`, !!(cm.cur && cm.cur.insp && !cm.cur.nok)); sigVals.set(`${id}:nok`, !!(cm.cur && cm.cur.nok)); }
     for (const sp of stoppers) sigVals.set(`${sp.it.p.id}:part`, !!sp.waiting);
     for (const ga of gantries) { const id = ga.it.p.id; sigVals.set(`${id}:part`, !!ga.avail); sigVals.set(`${id}:busy`, ga.ph !== 'idle'); sigVals.set(`${id}:home`, ga.ph === 'idle' && ga.zd < 0.02); }
@@ -652,6 +655,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       let act = near(lm, lm.fam === 'prox' ? 320 : 260);
       const pz = pushers.find((q) => q.it.g.position.distanceTo(lm.g.position) < 1000); if (pz && pz.pos > 0.95) act = true;
       const dz = drills.find((q) => q.it.g.position.distanceTo(lm.g.position) < 1000); if (dz && dz.pos > 0.95) act = true;
+      if (sch && lm.p.ref && lm.act !== act) sch.sim.setExternal(lm.p.ref, act); // Kontakt gleicher BMK im Stromlaufplan
       lm.act = act;
       sigVals.set(`${lm.p.id}:act`, act);
       const ud = lm.inner.userData;
@@ -771,7 +775,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     }
     // Stopper: hält Teile an; ohne FUP wird vereinzelt (Teil wartet 1,5 s, dann 0,8 s offen)
     for (const sp of stoppers) {
-      const f = estopActive() ? false : fupOn(sp.it, 'open');
+      const f = estopActive() ? false : actOn(sp.it, 'open');
       if (sp.waiting && !(sp.waiting.conv === sp.conv && sp.waiting.state === 'conv' && sp.waiting.s >= sp.s - 140)) sp.waiting = null;
       let open;
       if (f !== null) open = f;
@@ -806,7 +810,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       const it = ps.it;
       const inFront = (w) => w.state === 'conv' && (() => { const [lx, lz] = local(it, w.m.position.x, w.m.position.z); return lx > it.w / 2 - 50 && lx < it.w / 2 + 700 && Math.abs(lz) < it.h; })();
       const dir = () => { const [ax, az] = world(it, 0, 0), [bx, bz] = world(it, 1, 0); return [bx - ax, bz - az]; };
-      const f = estopActive() ? false : fupOn(it, 'ext');
+      const f = estopActive() ? false : actOn(it, 'ext');
       if (f !== null) {
         // FUP: ausfahren solange 1, sonst einfahren; beim Ausfahren wird ein Teil davor abgeschoben
         const target = f ? 1 : 0;
@@ -852,7 +856,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     // Bohrer: per FUP „Bohren“ → Spindel dreht, Kopf fährt ab; Teil darunter wird gebohrt
     for (const d of drills) {
       const it = d.it, ud = it.inner.userData;
-      const on = estopActive() ? false : fupOn(it, 'on');
+      const on = estopActive() ? false : actOn(it, 'on');
       const [bx, bz] = world(it, 60, 0);
       const under = wps.find((w) => (w.state === 'conv' || w.state === 'held') && Math.hypot(w.m.position.x - bx, w.m.position.z - bz) < 230);
       d.under = under || null;
@@ -866,7 +870,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       }
     }
     // Hubtisch
-    for (const l of lifts) { const f = fupOn(l.it, 'up'); if (f === null) continue; l.pos += Math.sign((f ? 1 : 0) - l.pos) * Math.min(Math.abs((f ? 1 : 0) - l.pos), dt * 0.8); l.it.inner.userData.table.position.y = H_CONV - 30 - (1 - l.pos) * 400; }
+    for (const l of lifts) { const f = actOn(l.it, 'up'); if (f === null) continue; l.pos += Math.sign((f ? 1 : 0) - l.pos) * Math.min(Math.abs((f ? 1 : 0) - l.pos), dt * 0.8); l.it.inner.userData.table.position.y = H_CONV - 30 - (1 - l.pos) * 400; }
     // ---- Physik: Rutsche (Hangabtrieb minus Gleitreibung) und freier Fall (Schwerkraft, Aufprall, Reibung)
     const MU_CHUTE = 0.18, MU_FLOOR = 0.55, BOUNCE = 0.28;
     for (const w of wps) if (w.state === 'chute') {
