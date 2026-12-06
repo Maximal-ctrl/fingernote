@@ -6,9 +6,9 @@ const L = (type, ref, x, y, rot = 0) => ({ type, ref, x, y, rot });
 export const PLANTS = [
   {
     id: 'sort', name: 'Sortierlinie mit Kameraprüfung',
-    desc: 'Zuführung → Stopper vereinzelt → Kamera prüft → Abschieber schleust Ausschuss über ein Seitenband aus.',
+    desc: 'Zuführung → Stopper vereinzelt → Kamera prüft → Abschieber schleust Ausschuss über ein Seitenband aus, Gutteile bekommen ein Etikett.',
     parts: [
-      L('pl_source', '', 2000, 2500), L('pl_conv_roll3', '-M1', 3900, 2500), L('pl_stopper', '-Y2', 2900, 2500), L('pl_camera', '-B1', 3700, 2500),
+      L('pl_source', '', 2000, 2500), L('pl_conv_roll3', '-M1', 3900, 2500), L('pl_stopper', '-Y2', 2900, 2500), L('pl_camera', '-B1', 3700, 2500), L('pl_labeler', '-M4', 5150, 2500),
       L('pl_pusher', '-Y1', 4600, 2000, 1), L('pl_conv_roll', '-M3', 4600, 3800, 1), L('pl_bin', '', 4600, 5400),
       L('pl_conv_roll', '-M2', 6400, 2500), L('pl_bin', '', 7900, 2500),
       L('pl_tower', '-P1', 3700, 1600), L('pl_panel', '-S1', 2300, 4300), L('pl_estop', '-S2', 3300, 4300),

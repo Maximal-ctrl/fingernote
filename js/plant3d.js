@@ -355,6 +355,20 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       g.userData.car = car; g.userData.zax = z; g.userData.fingers = [fa, fb]; g.userData.top = top;
       return g;
     },
+    labeler(p, w, h) {
+      // Etikettierer: Portal mit Etikettenrolle, Spender und pneumatischem Stempel, der das Etikett von oben aufdrückt
+      const g = new THREE.Group(); const top = H_CONV + 800;
+      for (const z of [-h / 2 + 30, h / 2 - 30]) g.add(box(50, top, 50, steelD, 0, top / 2, z));
+      g.add(box(90, 70, h, steel, 0, top + 35, 0));
+      g.add(box(260, 240, 220, mat(0xe8e4da, { r: 0.6 }), 0, top - 90, -h / 4));
+      const roll = cyl(85, 70, mat(0xffffff, { r: 0.7 }), 24); roll.rotation.x = Math.PI / 2; roll.position.set(0, top + 140, -h / 4); g.add(roll);
+      const core = cyl(30, 76, steelD, 12); core.rotation.x = Math.PI / 2; core.position.copy(roll.position); g.add(core);
+      const stamp = new THREE.Group(); stamp.position.set(0, top - 60, 0); g.add(stamp);
+      stamp.add(cyl(18, 380, mat(0xdfe3e8, { m: 0.9, r: 0.2 }), 10)); stamp.children[0].position.y = -190;
+      stamp.add(box(150, 50, 150, mat(0xf08c00, { r: 0.45 }), 0, -400, 0));
+      g.userData.stamp = stamp; g.userData.roll = roll; g.userData.top = top;
+      return g;
+    },
     camera(p, w, h) {
       // Kamera-Prüfstation: Portal über dem Förderer, Kamera mit Ringlicht blickt senkrecht nach unten
       const g = new THREE.Group(); const top = H_CONV + 900;
@@ -537,6 +551,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const cams = items.filter((it) => it.fam === 'camera').map((it) => ({ it, flash: 0, last: null, n: 0 }));
   const stoppers = items.filter((it) => it.fam === 'stopper').map((it) => ({ it, open: 0, wait: 0, pos: 0, conv: null, s: 0 }));
   const gantries = items.filter((it) => it.fam === 'gantry').map((it) => ({ it, ph: 'idle', x: -it.w / 2 + 300, zd: 0, t: 0, wp: null, grip: 0 }));
+  const labelers = items.filter((it) => it.fam === 'labeler').map((it) => ({ it, pos: 0, cur: null, n: 0 }));
+  const labelMat = mat(0xffffff, { r: 0.85 }), codeMat = mat(0x1d1d1f);
   let nokCount = 0;
   const G = 9810; // Erdbeschleunigung in mm/s²
   let scrap = 0;   // Teile, die auf dem Boden gelandet sind
@@ -655,6 +671,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const cm of cams) { const id = cm.it.p.id; sigVals.set(`${id}:part`, !!cm.cur); sigVals.set(`${id}:ok`, !!(cm.cur && cm.cur.insp && !cm.cur.nok)); sigVals.set(`${id}:nok`, !!(cm.cur && cm.cur.nok)); }
     for (const sp of stoppers) sigVals.set(`${sp.it.p.id}:part`, !!sp.waiting);
     for (const ga of gantries) { const id = ga.it.p.id; sigVals.set(`${id}:part`, !!ga.avail); sigVals.set(`${id}:busy`, ga.ph !== 'idle'); sigVals.set(`${id}:home`, ga.ph === 'idle' && ga.zd < 0.02); }
+    for (const lb of labelers) { sigVals.set(`${lb.it.p.id}:part`, !!lb.cur); sigVals.set(`${lb.it.p.id}:done`, !!(lb.cur && lb.cur.labeled)); }
     for (const tt of turns) { sigVals.set(`${tt.it.p.id}:part`, !!tt.wp); sigVals.set(`${tt.it.p.id}:turned`, Math.abs(Math.round(tt.ang / (Math.PI / 2))) % 2 === 1 && tt.ph !== 'rot'); }
     for (const lm of limits) {
       // Endlagenschalter: Teil in der Nähe oder ein Schieber/Bohrer in der Nähe steht in seiner Endlage
@@ -792,6 +809,20 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       }
       sp.pos += Math.sign((open ? 1 : 0) - sp.pos) * Math.min(Math.abs((open ? 1 : 0) - sp.pos), dt * 5);
       sp.it.inner.userData.bolt.position.y = H_CONV + 60 - sp.pos * 160;
+    }
+    // Etikettierer: Teil unter dem Stempel → Stempel fährt ab und drückt ein Etikett (mit Strichcode) auf
+    for (const lb of labelers) {
+      const it = lb.it, ud = it.inner.userData;
+      lb.cur = wps.find((w) => w.state === 'conv' && (() => { const [lx, lz] = local(it, w.m.position.x, w.m.position.z); return Math.abs(lx) < 140 && Math.abs(lz) < it.h / 2 - 40; })()) || null;
+      const f = estopActive() ? false : actOn(it, 'stamp');
+      const want = f !== null ? f : !!(lb.cur && !lb.cur.labeled && running);
+      lb.pos += Math.sign((want ? 1 : 0) - lb.pos) * Math.min(Math.abs((want ? 1 : 0) - lb.pos), dt * 6);
+      ud.stamp.position.y = ud.top - 60 - lb.pos * (ud.top - 60 - 400 - (H_CONV + 80 + 80) - 25);
+      if (lb.cur && lb.pos > 0.92 && !lb.cur.labeled) {
+        lb.cur.labeled = true; lb.n++; ud.roll.rotation.y += 0.4;
+        const lab = box(140, 3, 100, labelMat, 0, 82, 0); lb.cur.m.add(lab);
+        for (let i = 0; i < 7; i++) lb.cur.m.add(box(i % 3 ? 5 : 9, 3.5, 50, codeMat, -45 + i * 13, 83, 10));
+      }
     }
     // Kamera-Prüfstation: jedes Teil wird einmal geprüft; jedes 5. Teil ist Ausschuss (n. i. O.)
     for (const cm of cams) {

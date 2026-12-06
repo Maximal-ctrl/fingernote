@@ -502,6 +502,7 @@ const IO = {
   turntable: { sig: [['part', 'Teil auf dem Drehtisch'], ['turned', 'Drehtisch gedreht (90°)']] },
   camera: { sig: [['part', 'Kamera: Teil im Prüffeld'], ['ok', 'Kamera: Teil i. O.'], ['nok', 'Kamera: Teil n. i. O. (Ausschuss)']] },
   gantry: { sig: [['part', 'Teil am Abholplatz A'], ['busy', 'Umsetzer in Bewegung'], ['home', 'Umsetzer in Grundstellung']], act: [['hold', 'Umsetzer sperren (nicht greifen)']] },
+  labeler: { sig: [['part', 'Etikettierer: Teil im Arbeitsbereich'], ['done', 'Etikettierer: Etikett aufgebracht']], act: [['stamp', 'Etikett aufbringen (Stempel ab)']] },
   stopper: { sig: [['part', 'Teil wartet am Stopper']], act: [['open', 'Stopper senken (Teil freigeben)']] },
   machine: { sig: [['busy', 'Maschine arbeitet']] },
 };
