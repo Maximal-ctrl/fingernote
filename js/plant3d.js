@@ -2043,6 +2043,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (meta.onEdit) {
       const row = el('div', { class: 'p3d-cardbtns' },
         el('button', { class: 'ctx-btn', onclick: () => startMove(it) }, 'Verschieben'),
+        el('button', { class: 'ctx-btn', title: 'Kopie anfügen (Förderer: am Ausgang weiter)', onclick: () => reopen(() => meta.onEdit(it.p.id, 'dup')) }, 'Duplizieren'),
         el('button', { class: 'ctx-btn', onclick: () => reopen(() => meta.onEdit(it.p.id, 'rot')) }, 'Drehen'),
         el('button', { class: 'ctx-btn', onclick: () => reopen(() => meta.onEdit(it.p.id, 'props')) }, 'Eigenschaften'),
         el('button', { class: 'ctx-btn danger', onclick: () => reopen(() => meta.onEdit(it.p.id, 'del')) }, 'Löschen'));

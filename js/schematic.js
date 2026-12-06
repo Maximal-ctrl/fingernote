@@ -1774,6 +1774,32 @@ export class SchematicEditor {
         if (!part) return;
         this.clearSel(); this.sel.parts.add(id);
         if (what === 'move') { const before = this.snap(); part.x = snap(mx, 0.5); part.y = snap(my, 0.5); this.plantDock(part); this.commit(before); }
+        else if (what === 'dup') {
+          // Duplizieren: Förderer setzen die Linie am Ausgang fort, alles andere kommt daneben – dann andocken
+          const before = this.snap(), sym = getSym(part.type), k = part.k || this.cabK;
+          const cp = { ...JSON.parse(JSON.stringify(part)), id: uid() };
+          const m = (part.ref || '').match(/^-?([A-Z]+)\d+$/i);
+          cp.ref = m ? this.nextRef(m[1].toUpperCase()) : part.ref ? '' : '';
+          const [ax, ay] = xf({ ...part, k }, 0, 0), [bx, by] = xf({ ...part, k }, 1, 0);
+          const L = Math.hypot(bx - ax, by - ay) || 1, d = [(bx - ax) / L, (by - ay) / L];
+          const flow = ['conv', 'belt'].includes(sym.model);
+          const off = flow ? sym.cw * k : sym.ch * k + 200 * this.cabK;
+          if (flow) {
+            // Ablage (Behälter, Palette, Lager, FTS) am bisherigen Bandende wandert mit ans neue Ende
+            const ox = part.x + d[0] * off / 2, oy = part.y + d[1] * off / 2;
+            for (const o of this.sh.parts) {
+              const om = getSym(o.type)?.model;
+              if (!['bin', 'pallet', 'rack', 'agv', 'chute'].includes(om)) continue;
+              const vx = o.x - ox, vy = o.y - oy, along = vx * d[0] + vy * d[1], lat = Math.abs(-vx * d[1] + vy * d[0]);
+              const os = getSym(o.type), reach = Math.max(os.cw, os.ch) * (o.k || k) / 2 + 600 * this.cabK;
+              if (along > 0 && along < reach + 1 && lat < reach) { o.x += d[0] * off; o.y += d[1] * off; }
+            }
+          }
+          if (flow) { cp.x = part.x + d[0] * off; cp.y = part.y + d[1] * off; } else { cp.x = part.x - d[1] * off; cp.y = part.y + d[0] * off; }
+          this.sh.parts.push(cp);
+          this.plantDock(cp);
+          this.commit(before);
+        }
         else if (what === 'del') this.deleteSel();
         else if (what === 'rot') this.rotateSel();
         else await this.editProps();
