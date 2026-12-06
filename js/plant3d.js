@@ -2062,8 +2062,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       rg.addEventListener('input', () => { it.speed = +rg.value; lab.textContent = `${(it.speed / 1000).toFixed(2).replace('.', ',')} m/s`; });
       // beim Loslassen dauerhaft im Plan speichern (Wert „0,5 m/s“, anderer Text im Wert bleibt erhalten)
       rg.addEventListener('change', () => {
-        const sp = `${(it.speed / 1000).toFixed(2).replace(/0$/, '').replace('.', ',')} m/s`, old = String(it.p.val || '');
-        const nv = /[\d.,]+\s*m\s*\/\s*(s|min)/i.test(old) ? old.replace(/[\d.,]+\s*m\s*\/\s*(s|min)/i, sp) : [old, sp].filter(Boolean).join(' · ');
+        const nv = spdVal(it, it.speed);
         if (meta.onEdit) meta.onEdit(it.p.id, 'val', nv); it.p.val = nv;
       });
       card.append(el('label', { class: 'p3d-spdrow' }, el('span', {}, 'Geschwindigkeit'), rg, lab));
@@ -2220,6 +2219,11 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     camera.lookAt(t); controls.update();
   }
   /** Anlage prüfen: offene Bandenden, Stationen ohne Förderer, Überschneidungen, Not-Halt – Einträge antippen springt zum Bauteil */
+  // Wert-Text mit neuer Bandgeschwindigkeit (anderer Text im Wert bleibt erhalten)
+  function spdVal(it, v) {
+    const sp = `${(v / 1000).toFixed(2).replace(/0$/, '').replace('.', ',')} m/s`, old = String(it.p.val || '');
+    return /[\d.,]+\s*m\s*\/\s*(s|min)/i.test(old) ? old.replace(/[\d.,]+\s*m\s*\/\s*(s|min)/i, sp) : [old, sp].filter(Boolean).join(' · ');
+  }
   function plantCheck() {
     const out = []; // [Stufe, Bauteil, Text]
     const nm = (it) => `${it.p.ref ? it.p.ref + ' ' : ''}${it.sym.name.replace(/\s*\(.*\)$/, '')}`;
@@ -2233,6 +2237,9 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         || chutes.some((q) => { const [lx, lz] = local(q, nx, nz); return lx > -q.w / 2 - 350 && lx < q.w / 2 && Math.abs(lz) < q.h / 2 + 150; })
         || gantries.some((ga) => { const [gx, gz] = world(ga.it, -ga.it.w / 2 + 300, 0); return Math.hypot(gx - ex, gz - ez) < 450; })
         || robots.some((rb) => inReach(rb, ex, ez));
+      const nxt = convs.find((o) => o !== c && !o.grav && onConv(o, nx, nz, 60));
+      if (nxt && nxt.speed < c.speed * 0.7) out.push(['warn', nxt, `Langsamer als das Band davor (${(nxt.speed / 1000).toFixed(2).replace('.', ',')} statt ${(c.speed / 1000).toFixed(2).replace('.', ',')} m/s) – an der Übergabe staut es sich.`,
+        meta.onEdit ? ['Geschwindigkeit angleichen', () => reopen(() => meta.onEdit(nxt.p.id, 'val', spdVal(nxt, c.speed)), { check: true })] : null]);
       if (!ok) out.push(['err', c, 'Bandende offen – Teile fallen herunter. Förderer, Behälter, Rutsche oder Roboter anschließen.',
         meta.onPlace ? ['Behälter anhängen', () => reopen(() => meta.onPlace('pl_bin', cx + (ex + ux * 520) * k, cy + (ez + uz * 520) * k), { check: true })] : null]);
     }
