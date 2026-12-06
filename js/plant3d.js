@@ -1086,7 +1086,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   function updateStatus() {
     sigT -= 1 / 60; if (sigT <= 0) { sigT = 0.25; renderSignals(); }
     const done = sinks.reduce((s, q) => s + q.n, 0);
-    info.textContent = `${running ? '● läuft' : '■ gestoppt'} · ${simT.toFixed(0)} s · ${wps.filter((w) => w.state !== 'stacked' && w.state !== 'floor').length} Teile unterwegs · ${done} fertig abgelegt${nokCount ? ` · ${nokCount} Ausschuss` : ''}${scrap ? ` · ${scrap} heruntergefallen` : ''}${gates.some((g) => g.open) ? ' · Schutztür offen!' : ''}`;
+    info.textContent = `${running ? '● läuft' : '■ gestoppt'} · ${simT.toFixed(0)} s · ${wps.filter((w) => w.state !== 'stacked' && w.state !== 'floor').length} Teile unterwegs · ${done} fertig abgelegt${simT > 10 && done ? ` (${(done / simT * 60).toFixed(1).replace('.', ',')} Teile/min)` : ''}${nokCount ? ` · ${nokCount} Ausschuss` : ''}${scrap ? ` · ${scrap} heruntergefallen` : ''}${gates.some((g) => g.open) ? ' · Schutztür offen!' : ''}`;
     const me = motorsEl();
     if (me && sch) {
       const ms = items.filter((it) => it.p.ref && sch.sim.loadOn(it.p.ref) !== null);
@@ -1248,7 +1248,11 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     const r = stage.getBoundingClientRect();
     renderer.setSize(r.width, r.height, false);
     renderer.domElement.style.width = r.width + 'px'; renderer.domElement.style.height = r.height + 'px';
-    camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix();
+    camera.aspect = r.width / Math.max(1, r.height);
+    // Bildmitte unter die schwebende Werkzeugleiste schieben, damit nichts verdeckt wird
+    const bar = root.querySelector('.c3d-bar'), off = bar ? Math.max(0, Math.min(r.height * 0.3, bar.getBoundingClientRect().bottom - r.top)) : 0;
+    if (off > 4) camera.setViewOffset(r.width, r.height, 0, -off / 2, r.width, r.height); else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
   };
   let anim = true, last = performance.now();
   const loop = (now) => {

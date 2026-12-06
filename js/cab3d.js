@@ -830,7 +830,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     // Hochformat (Handy): Schrank breiter als das Bild → weiter zurück
     const sr = renderer.domElement.getBoundingClientRect(), asp = sr.width / Math.max(1, sr.height);
     const dist = dist0 * (asp > 0 && asp < 1 ? Math.min(1.8, Math.pow(1 / asp, 0.75)) : 1);
-    if (kind === 'front') camera.position.set(t.x, t.y, t.z + dist * 1.05);
+    if (kind === 'front') camera.position.set(t.x, t.y, t.z + dist * 1.2);
     else if (kind === 'top') camera.position.set(t.x, t.y + dist, t.z + 2);
     else if (kind === 'side') camera.position.set(t.x + dist, t.y + dist * 0.1, t.z + dist * 0.25);
     else camera.position.set(t.x + dist * 0.55, t.y + dist * 0.35, t.z + dist * 0.85);
@@ -843,6 +843,9 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     renderer.domElement.style.width = r.width + 'px';
     renderer.domElement.style.height = r.height + 'px';
     camera.aspect = r.width / Math.max(1, r.height);
+    // Bildmitte unter die schwebende Werkzeugleiste schieben, damit nichts verdeckt wird
+    const bar = root.querySelector('.c3d-bar'), off = bar ? Math.max(0, Math.min(r.height * 0.3, bar.getBoundingClientRect().bottom - r.top)) : 0;
+    if (off > 4) camera.setViewOffset(r.width, r.height, 0, -off / 2, r.width, r.height); else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   };
   let anim = true;
