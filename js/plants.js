@@ -90,6 +90,14 @@ export const PLANTS = [
     ],
   },
   {
+    id: 'store', name: 'Hochregallager mit Regalbediengerät',
+    desc: 'Teile laufen auf den Übergabeplatz, das Regalbediengerät nimmt sie mit der Teleskopgabel auf und lagert sie Fach für Fach ein – links und rechts der Gasse, Ebene für Ebene.',
+    parts: [
+      L('pl_source', '', 2000, 2500), L('pl_conv_roll3', '-M1', 3900, 2500), L('pl_conv_roll', '-M2', 6400, 2500), L('pl_rack', '-U1', 8680, 2500),
+      L('pl_tower', '-P1', 6400, 1700),
+    ],
+  },
+  {
     id: 'buffer', name: 'Pufferstrecke (Schwerkraft-Rollenbahn)',
     desc: 'Angetriebenes Band übergibt auf eine geneigte Rollenbahn ohne Antrieb: Teile rollen durch die Hangabtriebskraft (minus Rollwiderstand) und stauen sich am Endanschlag.',
     parts: [

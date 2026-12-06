@@ -267,6 +267,12 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const hallCull = () => { for (const w of hallWalls) w.g.visible = (w.axis === 'z' ? camera.position.z : camera.position.x) > w.at + 400; };
 
   // ------------------------------------------------ Bausteine für Modelle
+  /** Raster des Hochregallagers (Fächer, Ebenen, Gasse) aus der Grundfläche */
+  function rackLayout(w, h) {
+    const x0 = -w / 2 + 480, x1 = w / 2 - 60, cols = Math.max(2, Math.floor((x1 - x0) / 320)), levels = 4;
+    const zIn = 190, zOut = Math.max(zIn + 240, h / 2 - 30);
+    return { x0, x1, cols, dx: (x1 - x0) / cols, levels, zIn, zOut, H: 260 + (levels - 1) * 380 + 300, yOf: (l) => 260 + l * 380, slots: cols * levels * 2, xIn: (-w / 2 + x0) / 2 };
+  }
   const steel = mat(0x9aa0a8, { m: 0.55, r: 0.35 });
   const steelD = mat(0x6c717a, { m: 0.5, r: 0.4 });
   const yellow = mat(0xf2c500, { r: 0.45 });
@@ -439,6 +445,32 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       for (const z of [-h / 2 + 10, h / 2 - 10]) { const s2 = box(len, 110, 16, steel, 0, (yTop + yBot) / 2 + 50, z); s2.rotation.z = -th; g.add(s2); }
       for (const [x, y] of [[-w / 2 + 60, yTop], [w / 2 - 60, yBot]]) for (const z of [-h / 2 + 30, h / 2 - 30]) g.add(box(40, y - 10, 40, steelD, x, (y - 10) / 2, z));
       g.userData.slope = { yTop, yBot, th };
+      return g;
+    },
+    rack(p, w, h) {
+      // Hochregallager, doppelseitig: Regalfächer links und rechts einer Gasse, Regalbediengerät fährt in der Gasse
+      const g = new THREE.Group(), L = rackLayout(w, h);
+      const up = mat(0x2b5fae, { m: 0.3, r: 0.5 }), beam = mat(0xf28c28, { r: 0.5 }), board = mat(0xc9ced6, { m: 0.4, r: 0.45 }), yel = mat(0xf2c500, { r: 0.45 });
+      for (const sd of [-1, 1]) {
+        for (let c = 0; c <= L.cols; c++) for (const zz of [L.zIn, L.zOut]) g.add(box(40, L.H, 40, up, L.x0 + c * L.dx, L.H / 2, sd * zz));
+        for (let l = 0; l < L.levels; l++) {
+          const y = L.yOf(l);
+          g.add(box(L.x1 - L.x0, 20, L.zOut - L.zIn, board, (L.x0 + L.x1) / 2, y - 10, sd * (L.zIn + L.zOut) / 2));
+          for (const zz of [L.zIn, L.zOut]) g.add(box(L.x1 - L.x0, 40, 30, beam, (L.x0 + L.x1) / 2, y - 30, sd * zz));
+        }
+      }
+      // Übergabeplatz am Eingang + Fahrschiene unten und oben
+      g.add(box(L.x0 + w / 2 - 40, 110, 360, mat(0x7d838c, { m: 0.4, r: 0.4 }), (-w / 2 + L.x0) / 2, 55, 0));
+      g.add(box(w, 30, 70, steelD, 0, 15, 0), box(w, 40, 70, steelD, 0, L.H + 40, 0));
+      for (const x of [-w / 2 + 30, w / 2 - 30]) g.add(box(50, L.H + 60, 50, steelD, x, (L.H + 60) / 2, 0));
+      // Regalbediengerät: Mast (fährt in x), Hubwagen (y), Teleskopgabel (z)
+      const mast = new THREE.Group();
+      mast.add(box(90, L.H, 90, yel, -170, L.H / 2, 0), box(300, 60, 140, yel, -100, 40, 0), box(300, 50, 140, yel, -100, L.H - 10, 0));
+      const car = new THREE.Group(); car.add(box(120, 160, 200, dark, -150, 40, 0));
+      const fork = new THREE.Group(); fork.add(box(230, 22, 240, steel, 0, -11, 0)); car.add(fork);
+      mast.add(car); g.add(mast);
+      const lamp = cyl(36, 50, mat(0xf59e0b, { em: 0xf59e0b, ei: 0.05, unique: true }), 14); lamp.position.set(-170, L.H + 30, 0); mast.add(lamp);
+      g.userData.mast = mast; g.userData.car = car; g.userData.fork = fork; g.userData.lamp = lamp;
       return g;
     },
     bin(p, w, h) {
@@ -799,7 +831,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const gates = items.filter((it) => it.fam === 'gate').map((it) => ({ it, open: false, ang: 0 }));
   const towers = items.filter((it) => it.fam === 'tower');
   const sources = items.filter((it) => it.fam === 'source');
-  const sinks = items.filter((it) => ['pallet', 'bin'].includes(it.fam)).map((it) => ({ it, n: 0, bad: 0 }));
+  const sinks = items.filter((it) => ['pallet', 'bin', 'rack'].includes(it.fam)).map((it) => ({ it, n: 0, bad: 0 }));
+  const racks = sinks.filter((q) => q.it.fam === 'rack').map((q) => { const L = rackLayout(q.it.w, q.it.h); q.rk = { L, q: [], cur: null, ph: 'idle', x: L.xIn, y: 90, z: 0, full: false }; return q; });
   // Zähler-Plakette über jedem Behälter / jeder Palette (Anzahl, davon Ausschuss)
   const badgeDraw = (sk) => {
     const B = sk.badge, c = B.cv.getContext('2d'); c.clearRect(0, 0, 160, 160);
@@ -857,6 +890,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         : [el('div', { class: 'p3d-lg info' }, el('span', null, 'Noch keine Meldungen – Simulation starten.'))]));
   }
   const stackInto = (sinkAt, w) => {
+    if (sinkAt.rk) { const [px, pz] = world(sinkAt.it, sinkAt.rk.L.xIn, 0); w.m.position.set(px, 190, pz); w.state = 'rackq'; sinkAt.n++; if (w.nok) sinkAt.bad++; else kpi.good++; badgeDraw(sinkAt); w.m.rotation.set(0, 0, 0); sinkAt.rk.q.push(w); return; }
     w.state = 'stacked'; sinkAt.n++; if (w.nok) sinkAt.bad++; else kpi.good++; badgeDraw(sinkAt);
     const i = sinkAt.n - 1, per = 6;
     // Ablageraster an die Behältergröße anpassen (Teil 210 mm breit, Wand 20 mm) – nichts ragt durch die Wand
@@ -866,7 +900,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     w.m.position.set(px, (sinkAt.it.fam === 'bin' ? 110 : 200) + Math.floor(i / per) * 165, pz);
     w.m.rotation.set(0, 0, 0);
   };
-  const sinkUnder = (x, z, pad = 0) => sinks.find((q) => { const [lx, lz] = local(q.it, x, z); return Math.abs(lx) < q.it.w / 2 + pad && Math.abs(lz) < q.it.h / 2 + pad; });
+  const sinkUnder = (x, z, pad = 0) => sinks.find((q) => { const [lx, lz] = local(q.it, x, z), pd = pad + (q.rk ? 220 : 0); return Math.abs(lx) < q.it.w / 2 + pd && Math.abs(lz) < q.it.h / 2 + pd; });
   /** Teil wird frei beweglich (Schwerkraft, Aufprall, Reibung) */
   const release = (w, vx, vy, vz, push = 0) => { w.state = 'fall'; w.vel = new THREE.Vector3(vx, vy, vz); w.spin = push ? 0 : (Math.random() - 0.5) * 6; w.from = w.conv; w.push = push; w.conv = null; };
 
@@ -1435,6 +1469,26 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         }
       }
     }
+    // Hochregallager: Regalbediengerät holt Teile vom Übergabeplatz und lagert sie Fach für Fach ein
+    for (const sk of racks) {
+      const R2 = sk.rk, L = R2.L, it = sk.it, ud = it.inner.userData;
+      const move = (key, to, v) => { const d = to - R2[key], st = v * dt; if (Math.abs(d) <= st) { R2[key] = to; return true; } R2[key] += Math.sign(d) * st; return false; };
+      const sp = estopActive() ? 0 : 1;
+      if (R2.ph === 'idle' && R2.q.length) { R2.cur = R2.q.shift(); R2.ph = 'toPick'; }
+      if (sp && R2.ph === 'toPick') { const a = move('x', L.xIn, 1500), b = move('y', 90, 900), c = move('z', 0, 700); if (a && b && c) R2.ph = 'lift'; }
+      else if (sp && R2.ph === 'lift') { if (move('y', 190 - 80 + 30, 500)) {
+        const i = R2.slot = sk.n - R2.q.length - 1, per = L.cols * L.levels, k2 = i % L.slots;
+        if (i >= L.slots && !R2.full) { R2.full = true; logMsg('warn', `Hochregallager ${it.p.ref || ''} voll (${L.slots} Fächer) – Teile werden doppelt belegt`.replace('  ', ' ')); }
+        const side = k2 < per ? 1 : -1, j = k2 % per;
+        R2.tx = L.x0 + (j % L.cols + 0.5) * L.dx; R2.ty = L.yOf(Math.floor(j / L.cols)) + 15; R2.tz = side * (L.zIn + L.zOut) / 2;
+        R2.ph = 'toSlot'; } }
+      else if (sp && R2.ph === 'toSlot') { const c = move('z', 0, 700); const a = c && move('x', R2.tx, 1500), b = move('y', R2.ty, 900); if (a && b && c) R2.ph = 'put'; }
+      else if (sp && R2.ph === 'put') { if (move('z', R2.tz, 600) && move('y', R2.ty - 25, 200)) { const w = R2.cur; w.state = 'stacked'; const [px, pz] = world(it, R2.tx, R2.tz); w.m.position.set(px, R2.ty - 15 + 80, pz); R2.cur = null; R2.ph = 'back'; } }
+      else if (sp && R2.ph === 'back') { if (move('z', 0, 700)) R2.ph = 'idle'; }
+      ud.mast.position.x = R2.x; ud.car.position.y = R2.y; ud.fork.position.z = R2.z;
+      ud.lamp.material.emissiveIntensity = R2.ph !== 'idle' ? 1.4 : 0.05;
+      if (R2.cur && ['toSlot', 'put'].includes(R2.ph) || (R2.cur && R2.ph === 'lift' && R2.y >= 190 - 80)) { const [px, pz] = world(it, R2.x, R2.z); R2.cur.m.position.set(px, R2.y + 80, pz); }
+    }
     // am Boden liegende Teile nach einer Weile wegräumen
     for (const w of wps) if (w.state === 'floor') { w.t += dt; if (w.t > 25) w.state = 'done'; }
     // Roboter
@@ -1745,6 +1799,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     wps.length = 0; produced = 0; simT = 0; spawnT = 0;
     for (const s of stations) { s.wp = null; s.t = 0; }
     for (const pk of packers) { pk.t = 0; pk.done = false; pk.n = 0; }
+    for (const sk of racks) Object.assign(sk.rk, { q: [], cur: null, ph: 'idle', x: sk.rk.L.xIn, y: 90, z: 0, full: false });
     for (const s of sinks) { s.n = 0; s.bad = 0; badgeDraw(s); }
     scrap = 0; nokCount = 0;
     for (const cm of cams) { cm.last = null; cm.n = 0; cm.cur = null; }
@@ -1823,6 +1878,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (it.fam === 'drill') { const d = drills.find((q) => q.it === it); state = `${d.n} Teile gebohrt · ${d.auto ? 'Automatik: Teil hält unter dem Bohrer, Spindel fährt ab' : d.conv ? 'gesteuert über FUP/Stromlaufplan' : 'steht über keinem Förderer'}`; }
     if (it.fam === 'colorsens') { const cs = colSens.find((q) => q.it === it); state = `sucht „${it.p.val || 'rot'}“ · ${cs.n} erkannt, davon ${cs.hit} Treffer · zuletzt ${cs.last || '–'} · Farbe im Plan unter „Wert“ (blau, rot, grün, orange, gelb …)`; }
     if (it.fam === 'oven') { const ov = ovens.find((q) => q.it === it); state = `Ofenraum ${Math.round(ov.T)} °C (Soll ${OVEN_SET} °C) · ${ov.n} Teile gehärtet (> 800 °C erreicht)`; }
+    if (it.fam === 'rack') { const sk = racks.find((q) => q.it === it); state = `${sk.n} Teile eingelagert · ${sk.rk.L.slots} Fächer (${sk.rk.L.cols} × ${sk.rk.L.levels} je Seite) · ${sk.rk.q.length} warten · Regalbediengerät ${({ idle: 'bereit', toPick: 'fährt zum Übergabeplatz', lift: 'nimmt Teil auf', toSlot: 'fährt zum Fach', put: 'lagert ein', back: 'zieht Gabel zurück' })[sk.rk.ph]}`; }
     if (it.fam === 'packer') { const pk = packers.find((q) => q.it === it); state = `${pk.n} Teile verpackt · Karton 250 × 250 × 200 mm · Magazin seitlich`; }
     if (it.fam === 'painter') { const pt = painters.find((q) => q.it === it); state = `${pt.n} Teile lackiert · Farbe im Plan unter „Wert“ (rot, blau, grün, gelb, schwarz, weiß) · Düsen ${pt.on > 0.5 ? 'sprühen' : 'aus'}`; }
     if (it.fam === 'scale') { const sc = scales.find((q) => q.it === it); state = `${sc.n} Teile gewogen · Anzeige ${Math.round(sc.shown)} g · Toleranz 470–530 g`; }

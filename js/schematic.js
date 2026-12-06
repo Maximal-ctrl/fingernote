@@ -2504,7 +2504,7 @@ export class SchematicEditor {
     const fam = (p) => getSym(p.type)?.model;
     const f0 = fam(part);
     if (['camera', 'stopper', 'barrier', 'labeler', 'scale', 'diverter', 'painter', 'colorsens', 'oven', 'packer'].includes(f0)) { this.plantOver(part, f0); return; }
-    if (!FLOW.has(f0) && !['bin', 'pallet', 'source', 'turntable'].includes(f0)) return;
+    if (!FLOW.has(f0) && !['bin', 'pallet', 'rack', 'source', 'turntable'].includes(f0)) return;
     // Ein- und Ausgang (Punkt + Flussrichtung) in Plan-Koordinaten
     const geo = (p) => {
       const sym = getSym(p.type), k = p.k || this.cabK, w = sym.cw, h = sym.ch;
@@ -2575,7 +2575,7 @@ export class SchematicEditor {
   plantIssues() {
     const out = [], model = (p) => getSym(p.type)?.model;
     const FLOW = new Set(['conv', 'belt', 'curve', 'chute']);
-    const SOLID = new Set(['conv', 'belt', 'curve', 'chute', 'bin', 'pallet', 'source', 'turntable', 'machine', 'station', 'robot', 'cabinet', 'panel', 'rctrl', 'lift', 'drill']);
+    const SOLID = new Set(['conv', 'belt', 'curve', 'chute', 'bin', 'pallet', 'rack', 'source', 'turntable', 'machine', 'station', 'robot', 'cabinet', 'panel', 'rctrl', 'lift', 'drill']);
     const ends = (p) => {
       const sym = getSym(p.type), k = p.k || this.cabK, w = sym.cw, h = sym.ch, q = { ...p, k };
       const dir = (lx, ly) => { const [ax, ay] = xf(q, 0, 0), [bx, by] = xf(q, lx, ly); const L = Math.hypot(bx - ax, by - ay) || 1; return [(bx - ax) / L, (by - ay) / L]; };
@@ -2598,7 +2598,7 @@ export class SchematicEditor {
             if (o === p) return false;
             const om = model(o);
             if (FLOW.has(om) && om !== 'chute') { const g = ends(o); return Math.hypot(g.inP[0] - e.outP[0], g.inP[1] - e.outP[1]) < mm(350); }
-            if (['chute', 'bin', 'pallet', 'turntable', 'machine', 'station'].includes(om)) return inside(partBox(o), tx, ty, mm(500));
+            if (['chute', 'bin', 'pallet', 'rack', 'turntable', 'machine', 'station'].includes(om)) return inside(partBox(o), tx, ty, mm(500));
             if (om === 'robot') return Math.hypot(o.x - e.outP[0], o.y - e.outP[1]) < mm(2000);
             if (om === 'gantry') { const a = xf({ ...o, k: o.k || this.cabK }, -getSym(o.type).cw / 2 + 300, 0); return Math.hypot(a[0] - e.outP[0], a[1] - e.outP[1]) < mm(450); }
             return false;
@@ -2609,7 +2609,7 @@ export class SchematicEditor {
           const cw = getSym(p.type).cw, q = { ...p, k: p.k || this.cabK }, [ax, ay] = xf(q, -cw / 2 + 300, 0), [bx, by] = xf(q, cw / 2 - 300, 0);
           const over = (x, y) => parts.some((o) => ['conv', 'belt', 'curve'].includes(model(o)) && inside(partBox(o), x, y, mm(60)));
           if (!over(ax, ay)) out.push({ s: si, part: p, text: `${who}: Abholplatz A liegt über keinem Förderer – der Greifer findet keine Teile`, level: 'warn' });
-          if (!over(bx, by) && !parts.some((o) => ['bin', 'pallet', 'station', 'machine', 'chute'].includes(model(o)) && inside(partBox(o), bx, by, mm(100)))) out.push({ s: si, part: p, text: `${who}: Ablage B liegt über keinem Förderer/Behälter – Teile fallen auf den Boden`, level: 'warn' });
+          if (!over(bx, by) && !parts.some((o) => ['bin', 'pallet', 'rack', 'station', 'machine', 'chute'].includes(model(o)) && inside(partBox(o), bx, by, mm(100)))) out.push({ s: si, part: p, text: `${who}: Ablage B liegt über keinem Förderer/Behälter – Teile fallen auf den Boden`, level: 'warn' });
         }
         if (['camera', 'stopper', 'barrier', 'drill', 'labeler', 'scale', 'diverter', 'painter', 'colorsens', 'oven', 'packer'].includes(m)) {
           const over = parts.some((o) => ['conv', 'belt', 'curve'].includes(model(o)) && inside(partBox(o), p.x, p.y, mm(m === 'drill' ? 300 : 60)));
