@@ -579,8 +579,11 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const W = meta.wiring;
   let wireCount = 0;
   /** Polylinie mit gerundeten Ecken (Biegeradius) als Rohr. */
-  function tube(points, radiusFactor, material, data) {
+  function tube(points0, radiusFactor, material, data) {
     const r0 = radiusFactor * DIA;
+    // doppelte Punkte entfernen – sonst wird eine Ecke übersprungen und die Ader läuft schräg quer durch den Schrank
+    const points = points0.filter((p, i) => i === 0 || p.distanceTo(points0[i - 1]) > 0.01);
+    if (points.length < 2) points.push(points0[points0.length - 1].clone().add(new THREE.Vector3(0, 0.02, 0)));
     const path = new THREE.CurvePath();
     let prev = points[0];
     for (let i = 1; i < points.length - 1; i++) {

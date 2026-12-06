@@ -61,13 +61,21 @@ export async function plantToSchematic(parts, getSym) {
   // freie BMK vergeben (die Anlage nutzt z. B. -S1 schon für das Pult)
   const used = new Set(parts.map((p) => (p.ref || '').trim()).filter(Boolean));
   const free = (pre, from = 1) => { let n = from; while (used.has(`-${pre}${n}`)) n++; used.add(`-${pre}${n}`); return `-${pre}${n}`; };
-  const F1 = free('F'), S0 = estops.length ? null : free('S'), SA = free('S'), SE = free('S'), K1 = free('K'), P1 = free('P');
+  const X1 = free('X'), F1 = free('F'), S0 = estops.length ? null : free('S'), SA = free('S'), SE = free('S'), K1 = free('K'), P1 = free('P');
   const qm = motors.map(() => [free('Q', 11), null]); qm.forEach((q) => { q[1] = free('Q', 21); });
   // Hauptstromkreise
   for (let s = 0; s * PER < Math.max(1, motors.length); s++) {
     const b = builder(), chunk = motors.slice(s * PER, s * PER + PER);
     b.T(15, 15, 'Hauptstromkreis – Fördermotoren 400 V');
-    chunk.forEach((m, i) => { const n = s * PER + i; b.main3(45 + i * 45, 30, qm[n][0], qm[n][1], m); });
+    chunk.forEach((m, i) => {
+      // Abgang: Motorschutz → Schütz → Klemmen -X1 (Feldgrenze) → Motor
+      const n = s * PER + i, x = 45 + i * 45, y0 = 30;
+      const Q = b.P('mpcb', qm[n][0], x, y0 + 10, '6–10 A'); b.at(Q, '1', 'L1'); b.at(Q, '3', 'L2'); b.at(Q, '5', 'L3');
+      b.P('main3', qm[n][1], x, y0 + 45);
+      for (const dx of [-5, 0, 5]) b.W(x + dx, y0 + 20, x + dx, y0 + 35);
+      [-5, 0, 5].forEach((dx, j) => { const t = b.P('terminal', X1, x + dx, y0 + 75, String(n * 3 + j + 1)); if (j) t.noLabel = true; b.W(x + dx, y0 + 55, x + dx, y0 + 70); b.W(x + dx, y0 + 80, x + dx, y0 + 90); });
+      b.P('motor3', m, x, y0 + 100);
+    });
     if (!chunk.length) b.T(30, 40, 'Keine Förderer mit BMK (z. B. -M1) im Anlagenplan.', 3);
     sheets.push({ title: `Hauptstromkreis${motors.length > PER ? ' ' + (s + 1) : ''}`, b });
   }
