@@ -996,6 +996,7 @@ export class SchematicEditor {
     await this.plantDialog();
     if (!this.sheets().some((s) => s.parts.length)) { toast('Leere Anlage – später über „Mehr → Stromlaufplan aus Anlage erzeugen“ verknüpfen.', { ms: 5000 }); return; }
     await this.plantGenSchematic();
+    this.fitContent();
   }
 
   async close() {

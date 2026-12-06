@@ -27,6 +27,8 @@ export class World {
     this.el = el('div', { class: 'world' });
     this.view = null;
     this.bindGestures();
+    // Größe ändert sich (z. B. Rückkehr aus dem Editor, Drehen des Geräts) → neu einpassen, solange nicht von Hand verschoben
+    if (window.ResizeObserver) new ResizeObserver(() => { const r = this.el.getBoundingClientRect(); if (r.width && !this.userMoved && this.layer) this.fit(); }).observe(this.el);
   }
 
   /** items: nicht gelöschte Ordner/Bücher, me: {name, color}
@@ -146,7 +148,8 @@ export class World {
     for (const n of nodes) { x1 = Math.max(x1, n.x + CW + 20); y0 = Math.min(y0, n.y - 40); y1 = Math.max(y1, n.y + 40); }
     this.box = { x0, x1, y0, y1 };
     const cnt = nodes.length;
-    if (!this.view || cnt !== this.count) requestAnimationFrame(() => this.fit());
+    if (cnt !== this.count) this.userMoved = false;
+    if (!this.view || !this.userMoved) requestAnimationFrame(() => this.fit());
     else this.apply();
     this.count = cnt;
   }
@@ -193,6 +196,7 @@ export class World {
   }
 
   zoomAt(x, y, f) {
+    this.userMoved = true;
     const v = this.view;
     const k = clamp(v.k * f, 0.15, 3);
     v.x = x - ((x - v.x) * k) / v.k;
@@ -228,6 +232,7 @@ export class World {
         this.view.k = k;
         this.view.x = cx - ((pinch.cx - pinch.vx) * k) / pinch.k;
         this.view.y = cy - ((pinch.cy - pinch.vy) * k) / pinch.k;
+        this.userMoved = true;
         this.apply();
       } else if (start) {
         const dx = p.x - start.x, dy = p.y - start.y;
@@ -235,6 +240,7 @@ export class World {
         start.moved = true;
         this.view.x = start.vx + dx;
         this.view.y = start.vy + dy;
+        this.userMoved = true;
         this.apply();
       }
     });
