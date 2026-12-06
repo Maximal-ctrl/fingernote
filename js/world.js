@@ -68,7 +68,12 @@ export class World {
         nodes.push({ it: k, x, y, depth, kids: (byParent.get(k.id) || []).length });
         edges.push({ x0: px, y0: py, x1: x, y1: y, color: k.color, depth });
         maxDepth = Math.max(maxDepth, depth);
-        place(k.id, depth + 1, a, a + span, x, y);
+        // Kinder eng hinter dem Ordner bündeln (nur so viel Winkel wie nötig), statt über den ganzen Sektor zu streuen
+        const nk = weight.get(k.id);
+        const rNext = ring[depth + 1] || ring[depth] + 150;
+        const need = Math.max(0.35, (nk * 118) / rNext);
+        const cs = Math.min(span, need);
+        place(k.id, depth + 1, mid - cs / 2, mid + cs / 2, x, y);
         a += span;
       }
     };
@@ -151,8 +156,24 @@ export class World {
     const r = this.el.getBoundingClientRect();
     if (!r.width) return;
     const b = this.box || { x0: -200, x1: 200, y0: -200, y1: 200 };
-    const k = clamp(Math.min((r.width - 40) / (b.x1 - b.x0), (r.height - 110) / (b.y1 - b.y0)), 0.3, 1);
-    this.view = { x: r.width / 2 - ((b.x0 + b.x1) / 2) * k, y: (r.height - 70) / 2 - ((b.y0 + b.y1) / 2) * k + 6, k };
+    // freie Fläche: die Begrüßungskarte („Weiter, wo du warst“) nicht überdecken – darunter oder rechts daneben
+    const areas = [{ x: 0, y: 0, w: r.width, h: r.height }];
+    const card = this.el.parentElement && this.el.parentElement.querySelector('.resume');
+    if (card) {
+      const cr = card.getBoundingClientRect();
+      const below = cr.bottom - r.top + 4, right = cr.right - r.left + 4;
+      areas.length = 0;
+      if (below < r.height * 0.6) areas.push({ x: 0, y: below, w: r.width, h: r.height - below });
+      if (right < r.width * 0.6) areas.push({ x: right, y: 0, w: r.width - right, h: r.height });
+      if (!areas.length) areas.push({ x: 0, y: 0, w: r.width, h: r.height });
+    }
+    let best = null;
+    for (const a of areas) {
+      const k = clamp(Math.min((a.w - 40) / (b.x1 - b.x0), (a.h - 110) / (b.y1 - b.y0)), 0.3, 1);
+      if (!best || k > best.k) best = { a, k };
+    }
+    const { a, k } = best;
+    this.view = { x: a.x + a.w / 2 - ((b.x0 + b.x1) / 2) * k, y: a.y + (a.h - 70) / 2 - ((b.y0 + b.y1) / 2) * k + 6, k };
     this.apply();
   }
 
