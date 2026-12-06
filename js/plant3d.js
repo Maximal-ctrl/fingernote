@@ -620,6 +620,28 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       g.userData.glow = glow; g.userData.disp = { cv, tex, last: '' };
       return g;
     },
+    welder(p, w, h) {
+      // Schweißstation: Portal mit Linearachse, Brenner fährt die Naht ab; Funkenflug + flackerndes Licht beim Schweißen
+      const g = new THREE.Group(); const top = H_CONV + 900, frame = mat(0x2f6f4f, { r: 0.5 });
+      for (const x of [-w / 2 + 30, w / 2 - 30]) for (const z of [-h / 2 + 30, h / 2 - 30]) g.add(box(60, top, 60, frame, x, top / 2, z));
+      for (const z of [-h / 2 + 30, h / 2 - 30]) g.add(box(w, 60, 60, frame, 0, top, z));
+      // Schweißvorhang (rot, halbtransparent) an den Seiten
+      const cur = mat(0xc0392b, { op: 0.35, r: 0.6 });
+      for (const z of [-h / 2 + 30, h / 2 - 30]) g.add(box(w - 80, top - H_CONV - 150, 6, cur, 0, (top + H_CONV) / 2 + 40, z));
+      g.add(box(80, 70, h, steel, 0, top - 60, 0)); // Achse quer
+      const sled = new THREE.Group(); sled.position.y = top - 60;
+      sled.add(box(140, 120, 140, dark, 0, 0, 0));
+      const torch = new THREE.Group();
+      torch.add(box(40, 380, 40, mat(0x3d424d, { m: 0.5, r: 0.4 }), 0, -250, 0));
+      const tip = cyl(16, 90, mat(0xb08d57, { m: 0.8, r: 0.3 }), 10, 8); tip.position.y = -485; torch.add(tip);
+      torch.rotation.x = 0.35; sled.add(torch); g.add(sled);
+      const spark = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(60 * 3), 3)),
+        new THREE.PointsMaterial({ color: 0xffc46b, size: 48, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+      spark.frustumCulled = false; g.add(spark);
+      const glow = new THREE.PointLight(0x9fd3ff, 0, 2600, 2); glow.position.set(0, H_CONV + 200, 0); g.add(glow);
+      g.userData.sled = sled; g.userData.spark = spark; g.userData.glow = glow; g.userData.top = top;
+      return g;
+    },
     packer(p, w, h) {
       // Verpackungsstation: Portal mit Hubschlitten, Kartonmagazin seitlich, Karton schwebt über dem Teil
       const g = new THREE.Group(); const top = H_CONV + 820, card = mat(0xc49a6c, { r: 0.85 });
@@ -886,6 +908,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const colSens = items.filter((it) => it.fam === 'colorsens').map((it) => ({ it, cur: null, n: 0, hit: 0, last: null }));
   const ovens = items.filter((it) => it.fam === 'oven').map((it) => ({ it, T: 20, n: 0, cur: null }));
   const OVEN_SET = 860, T_ROOM = 20, tmpC = new THREE.Color();
+  const welders = items.filter((it) => it.fam === 'welder').map((it) => ({ it, cur: null, n: 0, t: 0, done: false, sp: Array.from({ length: 60 }, () => ({ x: 0, y: -1e5, z: 0, vx: 0, vy: 0, vz: 0, life: 0 })) }));
+  const seamMat = mat(0x3a2f28, { r: 0.4, m: 0.6 });
   const packers = items.filter((it) => it.fam === 'packer').map((it) => ({ it, cur: null, n: 0, t: 0, phase: 0 }));
   const cartonMat = mat(0xc49a6c, { r: 0.85 }), tapeMat = mat(0xe8d9b5, { r: 0.6 });
   const painters = items.filter((it) => it.fam === 'painter').map((it) => ({ it, cur: null, on: 0, n: 0, coat: mat(coatColor(it.p.val), { r: 0.25, m: 0.1 }) }));
@@ -1044,6 +1068,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const ov of ovens) { sigVals.set(`${ov.it.p.id}:part`, !!ov.cur); sigVals.set(`${ov.it.p.id}:hot`, ov.T > OVEN_SET - 40); }
     for (const a of agvs) { sigVals.set(`${a.it.p.id}:home`, a.ph === 'wait'); sigVals.set(`${a.it.p.id}:loaded`, !!a.load); sigVals.set(`${a.it.p.id}:moving`, a.v > 1); }
     for (const sk of racks) { sigVals.set(`${sk.it.p.id}:busy`, sk.rk.ph !== 'idle'); sigVals.set(`${sk.it.p.id}:full`, sk.n >= sk.rk.L.slots); }
+    for (const wd of welders) { sigVals.set(`${wd.it.p.id}:part`, !!wd.cur); sigVals.set(`${wd.it.p.id}:done`, !!(wd.cur && wd.cur.welded)); }
     for (const pk of packers) { sigVals.set(`${pk.it.p.id}:part`, !!pk.cur); sigVals.set(`${pk.it.p.id}:done`, !!(pk.cur && pk.cur.packed)); }
     for (const pt of painters) { sigVals.set(`${pt.it.p.id}:part`, !!pt.cur); sigVals.set(`${pt.it.p.id}:done`, !!(pt.cur && pt.cur.painted)); }
     for (const sc of scales) { const id = sc.it.p.id, w = sc.cur; sigVals.set(`${id}:part`, !!w); sigVals.set(`${id}:ok`, !!(w && w.wInsp && !w.overW)); sigVals.set(`${id}:nok`, !!(w && w.overW)); }
@@ -1111,6 +1136,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       // Stopper oben → Teil bleibt davor stehen
       for (const sp of stoppers) if (sp.conv === c && sp.pos < 0.5 && w.s <= sp.s - 130 && ns > sp.s - 130) { ns = sp.s - 130; sp.waiting = w; }
       for (const pk of packers) if (pk.conv === c && !w.packed && w.s <= pk.s && ns > pk.s) ns = pk.s;
+      for (const wd of welders) if (wd.conv === c && !w.welded && w.s <= wd.s && ns > wd.s) ns = wd.s;
       for (const d of drills) if (d.auto && d.conv === c && (!w.drilled || d.pos > 0.12) && w.s <= d.s && ns > d.s) { ns = d.s; d.hold = w; }
       if (ns > len - 110) {
         // Übergabe an den nächsten Förderer
@@ -1295,6 +1321,39 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       }
     }
     // Verpackungsstation: Teil in der Mitte wird angehalten, Schlitten fährt ab und setzt den Karton auf
+    // Schweißstation: Teil wird angehalten, Brenner fährt die Naht ab (2 s), Funken fliegen ballistisch und verglühen
+    for (const wd of welders) {
+      const it = wd.it, ud = it.inner.userData;
+      const w = wd.conv ? wps.find((q) => q.state === 'conv' && q.conv === wd.conv && !q.welded && Math.abs(q.s - wd.s) < 5) || null : null;
+      wd.cur = w || wps.find((q) => q.state === 'conv' && q.conv === wd.conv && Math.abs(q.s - wd.s) < 140) || null;
+      const f = estopActive() ? false : actOn(it, 'weld');
+      const on = (f !== null ? f && !!w : !!w && running) && !wd.done;
+      if (on) wd.t += dt; else if (!w) { wd.t = 0; wd.done = false; }
+      // Brenner: absenken, Naht quer über das Teil fahren, wieder hoch
+      const T = wd.t, lowered = w ? Math.min(1, T / 0.3) : Math.max(0, (ud.sled.position.y - (ud.top - 60)) / -380);
+      const zs = T > 0.3 ? -100 + Math.min(1, (T - 0.3) / 1.6) * 200 : -100;
+      ud.sled.position.set(0, ud.top - 60 - (w ? lowered : 0) * 380, zs);
+      const arc = on && T > 0.3 && T < 1.9;
+      ud.glow.intensity = arc ? (3e6 + Math.random() * 4e6) : 0;
+      ud.glow.position.set(0, H_CONV + 170, zs);
+      // Funken: aus dem Lichtbogen ausstoßen, Schwerkraft, Lebensdauer ~0,6 s
+      const pos = ud.spark.geometry.attributes.position;
+      let alive = 0;
+      for (let i = 0; i < wd.sp.length; i++) {
+        const q = wd.sp[i];
+        if (q.life <= 0 && arc && Math.random() < 0.5) { q.x = 0; q.y = H_CONV + 170; q.z = zs; const a = Math.random() * Math.PI * 2, v = 600 + Math.random() * 1400; q.vx = Math.cos(a) * v; q.vz = Math.sin(a) * v * 0.6; q.vy = 300 + Math.random() * 900; q.life = 0.3 + Math.random() * 0.5; }
+        if (q.life > 0) { q.life -= dt; q.vy -= G * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; if (q.y < 0) { q.y = 0; q.vy *= -0.3; q.vx *= 0.5; q.vz *= 0.5; } alive++; }
+        pos.setXYZ(i, q.x, q.life > 0 ? q.y : -1e5, q.z);
+      }
+      pos.needsUpdate = true; ud.spark.material.opacity = alive ? 0.95 : 0;
+      if (w && T >= 1.9 && !wd.done) {
+        wd.done = true; w.welded = true; wd.n++;
+        const seam = new THREE.Mesh(new THREE.BoxGeometry(14, 6, 200), seamMat);
+        // Naht quer zur Laufrichtung (lokales z der Station) – in Weltrichtung drehen
+        seam.position.y = 82; seam.rotation.y = it.g.rotation.y - w.m.rotation.y; w.m.add(seam);
+      }
+      if (w && wd.done && T >= 2.2) { /* Teil gibt frei: welded=true lässt es weiterlaufen */ }
+    }
     for (const pk of packers) {
       const it = pk.it, ud = it.inner.userData;
       const inside = wps.filter((w) => w.state === 'conv' && (() => { const [lx, lz] = local(it, w.m.position.x, w.m.position.z); return Math.abs(lx) < 160 && Math.abs(lz) < it.h / 2 - 60; })());
@@ -1855,6 +1914,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     wps.length = 0; produced = 0; simT = 0; spawnT = 0;
     for (const s of stations) { s.wp = null; s.t = 0; }
     for (const pk of packers) { pk.t = 0; pk.done = false; pk.n = 0; }
+    for (const wd of welders) { wd.t = 0; wd.done = false; wd.n = 0; }
     for (const a of agvs) Object.assign(a, { x: -a.it.w / 2 + 430, v: 0, ph: 'wait', load: null, n: 0, t: 0 });
     for (const sk of racks) Object.assign(sk.rk, { q: [], cur: null, ph: 'idle', x: sk.rk.L.xIn, y: 90, z: 0, full: false });
     for (const s of sinks) { s.n = 0; s.bad = 0; badgeDraw(s); }
@@ -1870,6 +1930,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   // Stopper dem Förderer zuordnen, über dem er sitzt (Halteposition entlang der Förderstrecke)
   for (const sp of stoppers) for (const c of convs) { const q = onConv(c, sp.it.g.position.x, sp.it.g.position.z, 120); if (q) { sp.conv = c; sp.s = q.s; break; } }
   // Bohrer: Bohrposition auf dem Förderer darunter (im Automatikbetrieb hält das Teil dort an)
+  for (const wd of welders) { const [bx, bz] = world(wd.it, 0, 0); for (const c of convs) { const q = onConv(c, bx, bz, 150); if (q) { wd.conv = c; wd.s = q.s; break; } } }
   for (const pk of packers) { const [bx, bz] = world(pk.it, 0, 0); for (const c of convs) { const q = onConv(c, bx, bz, 150); if (q) { pk.conv = c; pk.s = q.s; break; } } }
   for (const d of drills) { const [bx, bz] = world(d.it, 60, 0); for (const c of convs) { const q = onConv(c, bx, bz, 150); if (q) { d.conv = c; d.s = q.s; break; } } }
 
@@ -1908,7 +1969,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   let follow = null;
   const showWp = (w) => {
     const where = { conv: `auf ${w.conv && w.conv.p.ref ? w.conv.p.ref + ' ' : ''}${w.conv ? w.conv.sym.name.replace(/\s*\(.*\)$/, '') : 'Förderer'}`, fall: 'fällt / rutscht', held: 'im Greifer', turn: 'auf dem Drehtisch', chute: 'auf der Rutsche', stacked: 'abgelegt im Behälter / auf der Palette', floor: 'auf dem Hallenboden (heruntergefallen)', station: 'in der Bearbeitungsstation', done: 'fertig' }[w.state] || w.state;
-    const checks = [w.nok ? '✗ n. i. O. (Ausschuss)' : w.insp || w.wInsp ? '✓ geprüft i. O.' : null, w.grams != null ? `${w.grams} g` : null, w.labeled ? 'etikettiert' : null, w.painted ? 'lackiert' : null, w.packed ? 'verpackt' : null, w.T != null ? `${Math.round(w.T)} °C${w.hardened ? ' · gehärtet' : ''}` : null, w.col ? `Farbe ${w.col}` : null, w.drilled ? 'gebohrt' : null].filter(Boolean);
+    const checks = [w.nok ? '✗ n. i. O. (Ausschuss)' : w.insp || w.wInsp ? '✓ geprüft i. O.' : null, w.grams != null ? `${w.grams} g` : null, w.labeled ? 'etikettiert' : null, w.painted ? 'lackiert' : null, w.packed ? 'verpackt' : null, w.welded ? 'geschweißt' : null, w.T != null ? `${Math.round(w.T)} °C${w.hardened ? ' · gehärtet' : ''}` : null, w.col ? `Farbe ${w.col}` : null, w.drilled ? 'gebohrt' : null].filter(Boolean);
     card.replaceChildren();
     card.innerHTML = `<b>Werkstück Nr. ${w.id + 1}</b><span>${w.cyl ? 'Zylinder Ø 210 × 160 mm' : 'Quader 210 × 210 × 160 mm'}</span><span>Zustand: ${where}${w.jam ? ' – verklemmt!' : ''}</span>${checks.length ? `<span>${checks.join(' · ')}</span>` : ''}<span>unterwegs seit ${Math.max(0, simT - (w.t0 || 0)).toFixed(0)} s</span>`;
     const fb = el('button', { class: 'ctx-btn primary', type: 'button' }, follow === w ? 'Nicht mehr verfolgen' : 'Kamera folgt dem Teil');
@@ -1937,6 +1998,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (it.fam === 'oven') { const ov = ovens.find((q) => q.it === it); state = `Ofenraum ${Math.round(ov.T)} °C (Soll ${OVEN_SET} °C) · ${ov.n} Teile gehärtet (> 800 °C erreicht)`; }
     if (it.fam === 'agv') { const a = agvs.find((q) => q.it === it); state = `${a.n} Fahrten · ${({ wait: a.load ? 'beladen, fährt gleich los' : 'wartet an der Ladestation', go: 'fährt zur Abgabe', unload: 'Rollen schieben das Teil ab', back: 'fährt leer zurück' })[a.ph]} · ${(a.v / 1000).toFixed(2).replace('.', ',')} m/s (max. 1,1 m/s, Rampe 0,6 m/s²) · Sicherheitsscanner vorn`; }
     if (it.fam === 'rack') { const sk = racks.find((q) => q.it === it); state = `${sk.n} Teile eingelagert · ${sk.rk.L.slots} Fächer (${sk.rk.L.cols} × ${sk.rk.L.levels} je Seite) · ${sk.rk.q.length} warten · Regalbediengerät ${({ idle: 'bereit', toPick: 'fährt zum Übergabeplatz', lift: 'nimmt Teil auf', toSlot: 'fährt zum Fach', put: 'lagert ein', back: 'zieht Gabel zurück' })[sk.rk.ph]}`; }
+    if (it.fam === 'welder') { const wd = welders.find((q) => q.it === it); state = `${wd.n} Teile geschweißt · Brenner fährt die Naht ab (≈ 1,6 s) · Funkenflug mit Schwerkraft`; }
     if (it.fam === 'packer') { const pk = packers.find((q) => q.it === it); state = `${pk.n} Teile verpackt · Karton 250 × 250 × 200 mm · Magazin seitlich`; }
     if (it.fam === 'painter') { const pt = painters.find((q) => q.it === it); state = `${pt.n} Teile lackiert · Farbe im Plan unter „Wert“ (rot, blau, grün, gelb, schwarz, weiß) · Düsen ${pt.on > 0.5 ? 'sprühen' : 'aus'}`; }
     if (it.fam === 'scale') { const sc = scales.find((q) => q.it === it); state = `${sc.n} Teile gewogen · Anzeige ${Math.round(sc.shown)} g · Toleranz 470–530 g`; }

@@ -511,6 +511,7 @@ const IO = {
   oven: { sig: [['part', 'Ofen: Teil im Ofen'], ['hot', 'Ofen: Solltemperatur erreicht']], act: [['heat', 'Ofen heizen']] },
   agv: { sig: [['home', 'FTS: an der Ladestation'], ['loaded', 'FTS: beladen'], ['moving', 'FTS: fährt']] },
   rack: { sig: [['busy', 'Hochregallager: Regalbediengerät arbeitet'], ['full', 'Hochregallager: alle Fächer belegt']] },
+  welder: { sig: [['part', 'Schweißstation: Teil in Position'], ['done', 'Schweißstation: Naht fertig']], act: [['weld', 'Schweißstation: Lichtbogen ein']] },
   packer: { sig: [['part', 'Verpackung: Teil in der Station'], ['done', 'Verpackung: Teil verpackt']], act: [['pack', 'Verpackung: Karton aufsetzen']] },
   painter: { sig: [['part', 'Lackierkabine: Teil im Tunnel'], ['done', 'Lackierkabine: Teil lackiert']], act: [['spray', 'Lackierkabine sprühen']] },
   diverter: { sig: [['part', 'Weiche: Teil an der Klappe'], ['out', 'Weiche: Klappe ausgeschwenkt']], act: [['swing', 'Weiche schwenken (Abzweig)']] },
