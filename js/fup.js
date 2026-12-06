@@ -347,11 +347,14 @@ export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steueru
         ctx.shadowColor = 'rgba(0,0,0,.12)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
         ctx.fillStyle = '#ffffff'; roundRect(b.x, b.y, BW, h, 10); ctx.fill();
         ctx.shadowColor = 'transparent';
-        ctx.fillStyle = def.color; roundRect(b.x, b.y, BW, HEAD, 10, true); ctx.fill();
-        ctx.lineWidth = isSel ? 3 : 1.2; ctx.strokeStyle = isSel ? '#6a5cff' : active ? '#16a34a' : '#c5cad3';
+        // ruhiger Kopf: zarte Tönung + Farbpunkt statt vollflächiger Farbe
+        ctx.fillStyle = def.color + '1c'; roundRect(b.x, b.y, BW, HEAD, 10, true); ctx.fill();
+        ctx.strokeStyle = def.color + '33'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(b.x, b.y + HEAD); ctx.lineTo(b.x + BW, b.y + HEAD); ctx.stroke();
+        ctx.fillStyle = def.color; ctx.beginPath(); ctx.arc(b.x + 12, b.y + HEAD / 2, 4, 0, 7); ctx.fill();
+        ctx.lineWidth = isSel ? 3 : 1.2; ctx.strokeStyle = isSel ? '#6a5cff' : active ? '#16a34a' : '#d5d9e0';
         roundRect(b.x, b.y, BW, h, 10); ctx.stroke();
-        ctx.fillStyle = '#fff'; ctx.font = '700 13px -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = 'left';
-        ctx.fillText(def.sym ? `${def.sym}  ${def.name}` : def.name, b.x + 9, b.y + HEAD / 2 + 1, BW - 14);
+        ctx.fillStyle = '#1d2230'; ctx.font = '600 13px -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText(def.sym ? `${def.sym}  ${def.name}` : def.name, b.x + 22, b.y + HEAD / 2 + 1, BW - 28);
         // Inhalt
         ctx.fillStyle = '#16161a'; ctx.font = '12px -apple-system, "Segoe UI", Roboto, sans-serif';
         const mid = b.y + HEAD + (Math.max(1, insOf(b)) * ROW) / 2 + 3;
