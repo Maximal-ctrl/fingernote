@@ -5,7 +5,7 @@
 // melden sich im Stromlaufplan; Taster werden im Bedienfeld gedrückt.
 import { el, isDarkUI } from './util.js';
 import { getSym, partBox, allSymbols, PLANT_CATEGORIES } from './schem-symbols.js';
-import { FupRuntime, plantIO, openFupEditor } from './fup.js';
+import { FupRuntime, plantIO, openFupEditor, plantAutoFup } from './fup.js';
 import * as store from './store.js';
 
 let THREE = null, OrbitControls = null;
@@ -1229,7 +1229,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   // ------------------------------------------------ FUP bearbeiten (mit Live-Anzeige)
   async function editFup() {
     const io = plantIO(parts);
-    const r = await openFupEditor({ fup: nb.fup, signals: io.signals, actions: io.actions, title: `FUP-Steuerung · ${nb.name || 'Anlage'}`, live: () => (running ? fupRt : null) });
+    const r = await openFupEditor({ fup: nb.fup, signals: io.signals, actions: io.actions, title: `FUP-Steuerung · ${nb.name || 'Anlage'}`, live: () => (running ? fupRt : null), auto: () => plantAutoFup(parts) });
     if (!r) return;
     nb.fup = r;
     fupRt = r.blocks.length ? new FupRuntime(r) : null;

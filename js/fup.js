@@ -183,7 +183,7 @@ export function fupToST(fup, signals = [], actions = []) {
  * FUP-Editor (Vollbild). signals/actions: [{key, label, group}], live(): FupRuntime|null für Live-Anzeige.
  * Rückgabe: Promise<fup|null>
  */
-export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steuerung', live = null }) {
+export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steuerung', live = null, auto = null }) {
   return new Promise((resolve) => {
     const fup = JSON.parse(JSON.stringify(src || { blocks: [], links: [] }));
     const undo = [];
@@ -222,6 +222,11 @@ export function openFupEditor({ fup: src, signals, actions, title = 'FUP-Steueru
         el('button', { class: 'btn', onclick: () => close(null) }, 'Abbrechen'),
         el('div', { class: 'sx-title' }, el('b', null, title), el('span', { class: 'fup-sub' }, 'Bausteine links antippen · von ● (Ausgang) zu ○ (Eingang) ziehen = verbinden · Baustein antippen = Einstellungen')),
         el('button', { class: 'btn', onclick: () => { const s = undo.pop(); if (s) { Object.assign(fup, JSON.parse(s)); sel = null; changed(); } } }, 'Rückgängig'),
+        auto ? el('button', { class: 'btn', title: 'Grundprogramm aus der Anlage erzeugen', onclick: () => {
+          if (fup.blocks.length && !confirm('Vorhandene Bausteine durch ein automatisch erzeugtes Grundprogramm ersetzen?')) return;
+          push(); const g = auto(); fup.blocks = g.blocks; fup.links = g.links; view.x = 40; view.y = 40; view.s = 0.9; sel = null; changed();
+          toast('Grundprogramm erzeugt: Start/Stopp mit Selbsthaltung, Not-Halt und Schutztür schalten alle Bänder ab', { ms: 4500 });
+        } }, 'Vorschlag') : null,
         testBtn,
         el('button', { class: 'btn', onclick: () => showCheck() }, 'Prüfen'),
         el('button', { class: 'btn', onclick: () => showST() }, 'ST'),
@@ -520,4 +525,45 @@ export function plantIO(parts) {
     for (const [k, l] of io.act || []) actions.push({ key: `${p.id}:${k}`, label: `${p.ref || sym.name.split(' ')[0]}: ${l}`, group: who });
   }
   return { signals, actions };
+}
+
+/**
+ * Grundprogramm aus einem Anlagenplan: Start/Stopp (Bedienpult) als RS-Speicher (Rücksetzen vorrangig),
+ * Not-Halt und offene Schutztür setzen zurück; der Speicher schaltet alle Förderer und die Signalsäule.
+ * Alles andere (Stopper, Abschieber, Kamera …) läuft weiter automatisch.
+ */
+export function plantAutoFup(parts) {
+  const fam = (p) => getSym(p.type)?.model;
+  const of = (...m) => parts.filter((p) => m.includes(fam(p)));
+  const blocks = [], links = [];
+  let n = 0;
+  const B = (type, x, y, p = {}) => { const b = { id: 'a' + (++n), type, x, y, p }; blocks.push(b); return b; };
+  const L = (a, b, port = 0) => links.push({ id: 'k' + (++n), from: a.id, to: b.id, port });
+  const panels = of('panel'), estops = of('estop'), gates = of('gate'), convs = of('conv', 'belt', 'curve'), towers = of('tower');
+  let y = 20;
+  const resets = [];
+  for (const pn of panels) { resets.push(B('in', 20, y, { sig: `${pn.id}:stop` })); y += 90; }
+  for (const e of estops) { resets.push(B('in', 20, y, { sig: `${e.id}:pressed` })); y += 90; }
+  for (const g of gates) { resets.push(B('in', 20, y, { sig: `${g.id}:closed`, neg: true })); y += 90; }
+  let run;
+  if (panels.length) {
+    const sr = B('rs', 520, 40);
+    const st = panels.length > 1 ? B('or', 290, 20, { n: panels.length }) : null;
+    panels.forEach((pn, i) => { const b = B('in', 20, y, { sig: `${pn.id}:start` }); y += 90; if (st) L(b, st, i); else L(b, sr, 0); });
+    if (st) L(st, sr, 0);
+    if (resets.length > 1) { const o = B('or', 290, 140, { n: resets.length }); resets.forEach((r, i) => L(r, o, i)); L(o, sr, 1); } else if (resets.length) L(resets[0], sr, 1);
+    run = sr;
+  } else {
+    const c = B('const1', 290, 20);
+    if (resets.length) { const nr = B('not', 520, 40); if (resets.length > 1) { const o = B('or', 290, 140, { n: resets.length }); resets.forEach((r, i) => L(r, o, i)); L(o, nr, 0); } else L(resets[0], nr, 0); run = nr; void c; blocks.splice(blocks.indexOf(c), 1); }
+    else run = c;
+  }
+  let oy = 20;
+  for (const c of convs) { const o = B('out', 780, oy, { act: `${c.id}:run` }); L(run, o); oy += 90; }
+  for (const t of towers) {
+    const g = B('out', 780, oy, { act: `${t.id}:g` }); L(run, g); oy += 90;
+    const nt = B('not', 560, oy); L(run, nt); const r = B('out', 780, oy, { act: `${t.id}:r` }); L(nt, r); oy += 90;
+  }
+  if (!panels.length && !resets.length && !convs.length) B('cmt', 20, 20, { text: 'Keine Bänder, Pulte oder Not-Halt im Plan – Bausteine bitte selbst setzen.' });
+  return { blocks, links };
 }
