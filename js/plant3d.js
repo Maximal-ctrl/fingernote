@@ -32,6 +32,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const card = el('div', { class: 'c3d-card glass', hidden: true });
   const side = el('div', { class: 'p3d-side glass' });
   const sigPanel = el('div', { class: 'p3d-sig glass', hidden: true, role: 'status', 'aria-label': 'Signale der Anlage' });
+  const kpiPanel = el('div', { class: 'p3d-sig p3d-kpi glass', hidden: true, role: 'status', 'aria-label': 'Kennzahlen der Anlage' });
+  const dock = el('div', { class: 'p3d-dock' }, kpiPanel, sigPanel);
   const ctrl = el('div', { class: 'p3d-ctrl glass', hidden: true });
   const btn = (t, fn, on, cls = '') => { const b = el('button', { class: `c3d-btn ${on ? 'on' : ''} ${cls}`, type: 'button' }, t); b.addEventListener('click', () => fn(b)); return b; };
   const toggleBtn = (t, init, fn) => { let v = init; const b = btn(t, () => { v = !v; b.classList.toggle('on', v); fn(v); }, init); return b; };
@@ -62,12 +64,13 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       toggleBtn('Beschriftung', true, (v) => { labels.visible = v; }),
       toggleBtn('Liste', true, (v) => { side.hidden = !v; }),
       toggleBtn('Signale', false, (v) => { sigPanel.hidden = !v; renderSignals(); }),
+      toggleBtn('Kennzahlen', false, (v) => { kpiPanel.hidden = !v; renderKpi(); }),
       toggleBtn('Schatten', true, (v) => { renderer.shadowMap.enabled = v; scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } }); }),
       el('span', { class: 'c3d-sep' }),
       tempoBtn,
       faultBtn,
       btn('FUP-Logik', () => editFup()),
-      nb.linkCab ? btn('Schrank öffnen', () => openCabinet()) : null)), stage, side, ctrl, sigPanel, palette, card,
+      nb.linkCab ? btn('Schrank öffnen', () => openCabinet()) : null)), stage, side, ctrl, dock, palette, card,
   el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · Bauteil antippen = Infos · Schutztür antippen = öffnen/schließen'));
   document.body.append(root);
   requestAnimationFrame(() => root.classList.add('show'));
@@ -620,8 +623,9 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const G = 9810; // Erdbeschleunigung in mm/s²
   let scrap = 0;   // Teile, die auf dem Boden gelandet sind
   /** Teil in Behälter / auf Palette ablegen (gestapelt) */
+  const kpi = { tDown: 0, E: 0, P: 0, good: 0 };
   const stackInto = (sinkAt, w) => {
-    w.state = 'stacked'; sinkAt.n++;
+    w.state = 'stacked'; sinkAt.n++; if (!w.nok) kpi.good++;
     const i = sinkAt.n - 1, per = 6;
     const [lx, lz] = [((i % 3) - 1) * 300, ((Math.floor(i / 3) % 2) - 0.5) * 260];
     const [px, pz] = world(sinkAt.it, lx, lz);
@@ -761,6 +765,14 @@ export async function openPlant3D(sheet, scale, meta = {}) {
 
   function stepSim(dt) {
     simT += dt;
+    // Kennzahlen: Stillstand durch Störung/Not-Halt/Schutztür, Energie der Antriebe (Leistung grob nach Last)
+    if (fault || estopActive() || gates.some((g) => g.open) || (sch && sch.sim.tripped.size)) kpi.tDown += dt;
+    let P = 0;
+    for (const c of convs) if (!c.grav && convRunning(c)) P += 150 + 35 * wps.filter((w) => w.conv === c && w.state === 'conv').length;
+    for (const rb of robots) P += rb.state === 'idle' ? 250 : 1400;
+    for (const ga of gantries) P += ga.ph === 'idle' ? 60 : 450;
+    for (const tt of turns) P += tt.ph === 'idle' ? 0 : 180;
+    kpi.P = P; kpi.E += P * dt;
     if (sch) sch.sim.step(dt);
     readSignals();
     if (fupRt) fupRt.step(dt, (k) => !!sigVals.get(k));
@@ -1273,7 +1285,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       ...rows.map(([l, on, k]) => el('div', { class: `p3d-sg ${on ? 'on' : ''}`, title: k }, el('i'), el('span', null, l), el('em', { html: trace(sigHist.get(l)) }), el('b', null, on ? '1' : '0'))));
   }
   function updateStatus() {
-    const nowT = performance.now(); if (nowT - sigT >= 200) { sigT = nowT; renderSignals(); }
+    const nowT = performance.now(); if (nowT - sigT >= 200) { sigT = nowT; renderSignals(); renderKpi(); }
     const done = sinks.reduce((s, q) => s + q.n, 0);
     info.textContent = `${running ? '● läuft' : '■ gestoppt'} · ${simT.toFixed(0)} s · ${wps.filter((w) => w.state !== 'stacked' && w.state !== 'floor').length} Teile unterwegs · ${done} fertig abgelegt${simT > 10 && done ? ` (${(done / simT * 60).toFixed(1).replace('.', ',')} Teile/min)` : ''}${nokCount ? ` · ${nokCount} Ausschuss` : ''}${scrap ? ` · ${scrap} heruntergefallen` : ''}${gates.some((g) => g.open) ? ' · Schutztür offen!' : ''}${fault ? ' · ⚠ Störung' : ''}`;
     const me = motorsEl();
@@ -1335,7 +1347,27 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     fault = null;
     faultBtn.textContent = '⚠ Störung'; faultBtn.classList.remove('on');
   }
+  // ------------------------------------------------ Kennzahlen (OEE = Verfügbarkeit × Leistung × Qualität)
+  function renderKpi() {
+    if (kpiPanel.hidden) return;
+    const done = sinks.reduce((a, q) => a + q.n, 0), up = Math.max(0, simT - kpi.tDown);
+    const A = simT > 0 ? up / simT : 1;
+    const ideal = up / 4.5 * Math.max(1, feeders.length);
+    const L = ideal > 0.5 ? Math.min(1, done / ideal) : 0;
+    const Q = done + scrap ? kpi.good / (done + scrap) : 1;
+    const pct = (v) => `${Math.round(v * 100)} %`;
+    const bar = (lab, v, hint) => el('div', { class: 'p3d-kbar' }, el('span', null, lab), el('i', null, el('u', { style: `width:${Math.round(v * 100)}%` })), el('b', null, pct(v)), hint ? el('small', null, hint) : null);
+    const kwh = kpi.E / 3.6e6;
+    kpiPanel.replaceChildren(
+      el('div', { class: 'p3d-h' }, 'Kennzahlen', el('small', null, ` · ${simT.toFixed(0)} s Laufzeit`)),
+      el('div', { class: 'p3d-oee' }, el('b', null, simT > 5 ? pct(A * L * Q) : '–'), el('span', null, 'OEE (Gesamtanlageneffektivität)')),
+      bar('Verfügbarkeit', A, `${kpi.tDown.toFixed(0)} s Stillstand`),
+      bar('Leistung', L, `${done} von ${Math.round(ideal)} möglichen Teilen (Takt 4,5 s)`),
+      bar('Qualität', Q, `${kpi.good} gut · ${nokCount} Ausschuss · ${scrap} heruntergefallen`),
+      el('div', { class: 'p3d-kline' }, `Leistungsaufnahme ≈ ${(kpi.P / 1000).toFixed(2).replace('.', ',')} kW · Energie ${(kwh * 1000).toFixed(1).replace('.', ',')} Wh${kpi.good ? ` · ${(kwh * 1000 / kpi.good).toFixed(2).replace('.', ',')} Wh je Gutteil` : ''}`));
+  }
   function resetSim() {
+    Object.assign(kpi, { tDown: 0, E: 0, P: 0, good: 0 });
     sigHist.clear(); sigLast = 0; if (fault) fixFault(true);
     for (const w of wps) scene.remove(w.m);
     wps.length = 0; produced = 0; simT = 0; spawnT = 0;

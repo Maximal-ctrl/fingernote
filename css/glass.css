@@ -381,7 +381,9 @@ body {
 }
 
 /* 3D-Anlage: Live-Signale */
-.p3d-sig { position: absolute; z-index: 3; right: 12px; bottom: 56px; width: min(380px, calc(100% - 24px)); max-height: 42vh; overflow: auto; padding: 10px 12px; border-radius: 18px; box-shadow: var(--edge), var(--lift); font-size: 12.5px; }
+.p3d-dock { position: absolute; z-index: 3; right: 12px; bottom: 56px; width: min(380px, calc(100% - 24px)); max-height: calc(100% - 300px); overflow: auto; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.p3d-dock > * { pointer-events: auto; }
+.p3d-sig { max-height: 36vh; overflow: auto; padding: 10px 12px; border-radius: 18px; box-shadow: var(--edge), var(--lift); font-size: 12.5px; }
 .p3d-sig[hidden] { display: none; }
 .p3d-sg { display: grid; grid-template-columns: 10px 1fr 96px 12px; align-items: center; gap: 8px; padding: 3px 0; color: var(--muted); }
 .p3d-sg i { width: 9px; height: 9px; border-radius: 50%; background: color-mix(in srgb, var(--text) 18%, transparent); }
@@ -392,3 +394,13 @@ body {
 .p3d-sg em path { fill: none; stroke: color-mix(in srgb, var(--accent, #5b5bd6) 85%, transparent); stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .p3d-sig .p3d-h small { font-weight: 400; color: var(--muted); }
 .p3d-sg.on i { background: #2fa84f; box-shadow: 0 0 0 3px color-mix(in srgb, #2fa84f 22%, transparent); }
+
+.p3d-oee { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 8px; }
+.p3d-oee b { font-size: 28px; font-weight: 700; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+.p3d-oee span { color: var(--muted); font-size: 12px; }
+.p3d-kbar { display: grid; grid-template-columns: 90px 1fr 42px; align-items: center; gap: 2px 8px; padding: 3px 0; }
+.p3d-kbar i { height: 7px; border-radius: 4px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
+.p3d-kbar u { display: block; height: 100%; border-radius: 4px; background: var(--accent, #6a5cff); transition: width .3s; }
+.p3d-kbar b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.p3d-kbar small { grid-column: 2 / 4; color: var(--muted); font-size: 11px; margin-top: -1px; }
+.p3d-kline { margin-top: 6px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent); color: var(--muted); font-size: 11.5px; }
