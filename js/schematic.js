@@ -1753,20 +1753,7 @@ export class SchematicEditor {
         this.clearSel(); this.sel.parts.add(id);
         if (what === 'move') {
           const [, part] = findPart(id); const before = this.snap(); part.x = snap(mx, 0.5); part.y = snap(my, 0.5); this.dock(part);
-          // belegt? → nächste freie Stelle auf derselben Schiene (links oder rechts), innerhalb der Montageplatte
-          const others = this.sh.parts.filter((q) => q !== part && getSym(q.type)?.kind === 'cab' && (q.mount || getSym(q.type).mount || 'plate') === 'plate');
-          const pl = (this.sh.walls || []).find((w) => w.kind === 'plate');
-          // Grenzen: die Hutschiene, auf der das Gerät sitzt – sonst die Montageplatte
-          const rail = (this.sh.walls || []).find((w) => w.kind === 'rail' && Math.abs(w.pts[1] - w.pts[3]) < 0.01 && Math.abs(w.pts[1] - part.y) < 0.6);
-          const lim = rail || pl;
-          const px0 = lim ? Math.min(lim.pts[0], lim.pts[2]) : -Infinity, px1 = lim ? Math.max(lim.pts[0], lim.pts[2]) : Infinity;
-          const free = () => { const b = partBox(part); return b.x0 >= px0 - 0.01 && b.x1 <= px1 + 0.01 && !others.some((q) => { const c = partBox(q); return b.x0 < c.x1 - 0.01 && b.x1 > c.x0 + 0.01 && b.y0 < c.y1 - 0.01 && b.y1 > c.y0 + 0.01; }); };
-          const x0 = part.x;
-          if (!free()) {
-            let ok = false;
-            for (let d = 0.5; d < 400 && !ok; d += 0.5) for (const sg of [1, -1]) { part.x = x0 + sg * d; if (free()) { ok = true; break; } }
-            if (!ok) { part.x = x0; toast('Kein freier Platz auf dieser Schiene – Gerät überlappt'); }
-          }
+          this.cabFreeSpot(part);
           this.commit(before);
         }
         else if (what === 'del') this.deleteSel(); else if (what === 'rot') this.rotateSel(); else await this.editProps();
@@ -2676,6 +2663,23 @@ export class SchematicEditor {
     }
   }
 
+  /** Schaltschrank: belegte Stelle? → nächste freie Stelle auf derselben Schiene (links oder rechts), sonst Hinweis */
+  cabFreeSpot(part) {
+    const others = this.sh.parts.filter((q) => q !== part && getSym(q.type)?.kind === 'cab' && (q.mount || getSym(q.type).mount || 'plate') === 'plate');
+    const pl = (this.sh.walls || []).find((w) => w.kind === 'plate');
+    // Grenzen: die Hutschiene, auf der das Gerät sitzt – sonst die Montageplatte
+    const rail = (this.sh.walls || []).find((w) => w.kind === 'rail' && Math.abs(w.pts[1] - w.pts[3]) < 0.01 && Math.abs(w.pts[1] - part.y) < 0.6);
+    const lim = rail || pl;
+    const px0 = lim ? Math.min(lim.pts[0], lim.pts[2]) : -Infinity, px1 = lim ? Math.max(lim.pts[0], lim.pts[2]) : Infinity;
+    const free = () => { const b = partBox(part); return b.x0 >= px0 - 0.01 && b.x1 <= px1 + 0.01 && !others.some((q) => { const c = partBox(q); return b.x0 < c.x1 - 0.01 && b.x1 > c.x0 + 0.01 && b.y0 < c.y1 - 0.01 && b.y1 > c.y0 + 0.01; }); };
+    const x0 = part.x;
+    if (!free()) {
+      let ok = false;
+      for (let d = 0.5; d < 400 && !ok; d += 0.5) for (const sg of [1, -1]) { part.x = x0 + sg * d; if (free()) { ok = true; break; } }
+      if (!ok) { part.x = x0; toast('Kein freier Platz auf dieser Schiene – Gerät überlappt'); }
+    }
+  }
+
   /** Gerät auf eine Hutschiene einrasten und an Nachbargeräte andocken. */
   dock(part, fresh = false) {
     if (this.kind === 'plant') { this.plantDock(part, fresh); return; }
@@ -2935,7 +2939,7 @@ export class SchematicEditor {
       ref = orphan ? orphan.ref : this.nextRef(sym.prefix);
     } else if (sym.prefix) ref = this.nextRef(sym.prefix);
     const part = { id: uid(), type: this.placeType, x, y, rot: this.placeRot || 0, mir: !!this.placeMir, ref, val: sym.val || '', note: '' };
-    if (sym.kind === 'cab') { part.k = this.cabK; part.x = x; part.y = y; this.dock(part, true); }
+    if (sym.kind === 'cab') { part.k = this.cabK; part.x = x; part.y = y; this.dock(part, true); if (this.kind !== 'plant' && (part.mount || sym.mount || 'plate') === 'plate') this.cabFreeSpot(part); }
     if (sym.custom) {
       const list = (this.nb.schSymbols || []).filter((c) => c.id !== sym.id);
       const { custom, cat, ...def } = sym;
