@@ -1764,11 +1764,12 @@ export class SchematicEditor {
     window.fingernotePlant = await openPlant3D(this.sh, this.nb.cabScale || 50, {
       title: `${this.nb.name} – 3D`, nb: this.nb, editor: this, ...extra,
       onPlace: (type, x, y) => { this.placeType = type; this.placeRot = 0; this.placeMir = false; this.placeAt(snap(x, 0.5), snap(y, 0.5)); this.saveSoon(); },
-      onEdit: async (id, what) => {
+      onEdit: async (id, what, mx, my) => {
         const part = this.sh.parts.find((p) => p.id === id);
         if (!part) return;
         this.clearSel(); this.sel.parts.add(id);
-        if (what === 'del') this.deleteSel();
+        if (what === 'move') { const before = this.snap(); part.x = snap(mx, 0.5); part.y = snap(my, 0.5); this.plantDock(part); this.commit(before); }
+        else if (what === 'del') this.deleteSel();
         else if (what === 'rot') this.rotateSel();
         else await this.editProps();
         this.saveSoon();

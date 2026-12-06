@@ -1979,6 +1979,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     } else if (!manual && JOG && running && !it.grav) card.append(el('small', null, 'Tipp: Betriebsart „Hand“ wählen, um dieses Teil einzeln zu bewegen.'));
     if (meta.onEdit) {
       const row = el('div', { class: 'p3d-cardbtns' },
+        el('button', { class: 'ctx-btn', onclick: () => startMove(it) }, 'Verschieben'),
         el('button', { class: 'ctx-btn', onclick: () => reopen(() => meta.onEdit(it.p.id, 'rot')) }, 'Drehen'),
         el('button', { class: 'ctx-btn', onclick: () => reopen(() => meta.onEdit(it.p.id, 'props')) }, 'Eigenschaften'),
         el('button', { class: 'ctx-btn danger', onclick: () => reopen(() => meta.onEdit(it.p.id, 'del')) }, 'Löschen'));
@@ -2002,7 +2003,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   renderer.domElement.addEventListener('pointerup', (e) => {
     if (heldBtn) { pressed.delete(`${heldBtn.pn.p.id}:${heldBtn.k}`); lightBtn(heldBtn.pn, heldBtn.k, false); heldBtn = null; controls.enabled = true; downAt = null; return; }
     if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6 && performance.now() - downAt[2] < 500) {
-      if (placeType) placeAt(e.clientX, e.clientY); else pick(e.clientX, e.clientY);
+      if (moveIt) moveTo(e.clientX, e.clientY); else if (placeType) placeAt(e.clientX, e.clientY); else pick(e.clientX, e.clientY);
     }
     downAt = null;
   });
@@ -2014,7 +2015,30 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   ghostEdge.rotation.x = -Math.PI / 2;
   ghost.add(ghostFill, ghostEdge); ghost.position.y = 6; ghost.visible = false; ghost.renderOrder = 5;
   scene.add(ghost);
+  // Verschieben: Bauteil antippen → „Verschieben“ → Zielpunkt auf dem Boden antippen (dockt dort an Nachbarn an)
+  let moveIt = null;
+  function startMove(it) {
+    moveIt = it;
+    card.replaceChildren(el('b', null, `${it.p.ref || ''} ${it.sym.name} verschieben`.trim()), el('span', null, 'Jetzt auf den Hallenboden tippen – dort wird das Bauteil abgesetzt und dockt an benachbarte Förderer an.'),
+      el('div', { class: 'p3d-cardbtns' }, el('button', { class: 'ctx-btn', onclick: () => { moveIt = null; ghost.visible = false; card.hidden = true; } }, 'Abbrechen')));
+    card.hidden = false;
+  }
+  function moveTo(cx2, cy2) {
+    const it = moveIt; moveIt = null; ghost.visible = false;
+    ray.setFromCamera(ndc(cx2, cy2), camera);
+    const hit = ray.intersectObject(floor, false)[0];
+    if (!hit || !meta.onEdit) return;
+    reopen(() => meta.onEdit(it.p.id, 'move', cx + hit.point.x * k, cy + hit.point.z * k));
+  }
   renderer.domElement.addEventListener('pointermove', (e) => {
+    if (moveIt) {
+      ray.setFromCamera(ndc(e.clientX, e.clientY), camera);
+      const hit = ray.intersectObject(floor, false)[0];
+      if (!hit) { ghost.visible = false; return; }
+      const rr = moveIt.g.rotation.y, c2 = Math.abs(Math.cos(rr)) > 0.5;
+      ghost.scale.set(c2 ? moveIt.w : moveIt.h, 1, c2 ? moveIt.h : moveIt.w); ghost.position.set(hit.point.x, 6, hit.point.z); ghost.visible = true;
+      return;
+    }
     if (!placeType) { ghost.visible = false; return; }
     ray.setFromCamera(ndc(e.clientX, e.clientY), camera);
     const hit = ray.intersectObject(floor, false)[0];
