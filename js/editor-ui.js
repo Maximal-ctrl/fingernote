@@ -622,8 +622,10 @@ export class EditorUI {
         : btn('layerFront', 'Vor Text', () => ed.layerSelection('front')));
     }
     if (hasBox) m.append(btn('lock', 'Sperren', () => ed.lockSelection(true)));
+    const hasStroke = it && it.strokes && it.strokes.some((s) => s.t !== 'tape');
+    m.append(btn('palette', 'Farbe', (b) => this.selColor(b)));
+    if (hasStroke) m.append(btn('pen', 'Dicke', (b) => this.selWidth(b)));
     m.append(
-      btn('palette', 'Farbe', (b) => this.selColor(b)),
       btn('trash', 'Löschen', () => ed.deleteSelection(), true));
     m.hidden = false;
     this.positionSelMenu();
@@ -645,6 +647,15 @@ export class EditorUI {
         ed.setItemProps(L.page, new Set([locked.item.id]), { layer: locked.item.layer === 'front' ? 'back' : 'front' }, ['images']);
       } } : null,
     ], { onClose: () => setTimeout(() => anchor.remove(), 200) });
+  }
+
+  selWidth(anchor) {
+    const row = el('div', { class: 'seg w-seg' });
+    for (const [f, label] of [[0.6, 'Viel dünner'], [0.8, 'Dünner'], [1.25, 'Dicker'], [1.6, 'Viel dicker']]) {
+      row.append(el('button', { class: 'seg-b', title: label, 'aria-label': label, onclick: () => this.ed.rewidthSelection(f) },
+        el('span', { class: 'w-dot', style: { width: `${Math.round(6 * f * f)}px`, height: `${Math.round(6 * f * f)}px` } })));
+    }
+    popover(anchor, el('div', { class: 'pal-pop' }, el('div', { class: 'muted', style: { fontSize: '12px', marginBottom: '6px' } }, 'Strichstärke – mehrmals tippen für mehr'), row));
   }
 
   selColor(anchor) {

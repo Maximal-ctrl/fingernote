@@ -339,3 +339,9 @@ body {
   .acc-colors > * { width: 30px !important; height: 30px !important; flex: none; }
   .login-card .inp::placeholder { font-size: 15px; }
 }
+
+/* ---------- Auswahl: Strichstärke ---------- */
+.w-seg button { display: grid; place-items: center; min-width: 44px; height: 38px; }
+.w-seg button:hover { background: var(--glass-2); }
+.w-seg button:active { transform: scale(.94); }
+.w-dot { display: block; border-radius: 50%; background: var(--text); }

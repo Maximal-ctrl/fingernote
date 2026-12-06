@@ -1242,6 +1242,16 @@ export class Editor {
     this.pushContent(page, before);
   }
 
+  /** Strichstärke der ausgewählten Striche ändern (Faktor, z. B. 0.75 = dünner, 1.33 = dicker). */
+  rewidthSelection(f) {
+    const sel = this.selection;
+    if (!sel) return;
+    const page = sel.L.page, ids = sel.ids;
+    const before = this.snap(page);
+    page.strokes = page.strokes.map((s) => (ids.has(s.id) && s.t !== 'tape' ? { ...s, w: Math.round(Math.max(0.1, Math.min(30, s.w * f)) * 100) / 100 } : s));
+    this.pushContent(page, before);
+  }
+
   // ------------------------------------------------------------ Tippen auf Inhalte
   tapContent(L, x, y) {
     const page = L.page;
