@@ -1114,7 +1114,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     // Druckluft: je voller Hub (aus/ein) das Zylindervolumen × absoluter Druck (6 bar Überdruck → 7 bar abs.) in Normlitern
     for (const [arr, nl] of [[pushers, 1.12], [stoppers, 0.12], [labelers, 0.25], [diverters, 0.4]]) for (const q of arr) {
       const end = q.pos > 0.97 ? 1 : q.pos < 0.03 ? 0 : q.airEnd;
-      if (end !== q.airEnd) { if (q.airEnd != null) kpi.air += nl; q.airEnd = end; }
+      if (end !== q.airEnd) { if (q.airEnd != null) { kpi.air += nl; hiss(0.06 + nl * 0.15); } q.airEnd = end; }
     }
     if (sch) sch.sim.step(dt);
     readSignals();
@@ -2276,6 +2276,15 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     snd.rollG.gain.setTargetAtTime(on ? Math.min(0.1, wps.filter((w) => w.state === 'conv' && w.conv && convRunning(w.conv)).length * 0.012) : 0, t, 0.2);
     const arc = on && welders.some((wd) => wd.cur && !wd.cur.welded);
     snd.weldG.gain.setTargetAtTime(arc ? 0.04 + Math.random() * 0.14 : 0, t, 0.02);
+  }
+  /** Entlüften eines Pneumatikzylinders: kurzes, hohes Zischen */
+  function hiss(vol = 0.12) {
+    if (!snd) return;
+    const { ctx } = snd, t = ctx.currentTime;
+    const src = ctx.createBufferSource(); src.buffer = snd.nb;
+    const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 3200;
+    const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    src.connect(f).connect(g).connect(snd.master); src.start(t, Math.random()); src.stop(t + 0.32);
   }
   function thunk(vol = 0.4) {
     if (!snd) return;
