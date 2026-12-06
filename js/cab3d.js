@@ -7,7 +7,8 @@
 // • Verdrahtung: aus dem verknüpften Stromlaufplan über die Kanäle geführt (sonst Schema-Verdrahtung),
 //   Biegeradius einstellbar, Leitung/Gerät antippen = Infos
 // three.js wird erst beim Öffnen geladen (lib/three.module.min.js, MIT-Lizenz).
-import { el, snap3D, safeFileName } from './util.js';
+import { el, snap3D, safeFileName, isDarkUI } from './util.js';
+import { canvasRecorder } from './rec3d.js';
 import { getSym, partBox, drawSymbol, allSymbols, CABINET_CATEGORIES, symIcon } from './schem-symbols.js';
 
 const DEPTH = [
@@ -77,7 +78,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const info = el('span', { class: 'c3d-info' });
   const card = el('div', { class: 'c3d-card glass', hidden: true });
   const btn = (t, fn, on) => { const b = el('button', { class: `c3d-btn ${on ? 'on' : ''}`, type: 'button' }, t); b.addEventListener('click', () => fn(b)); return b; };
-  let orbitBtn = null; // Rundflug: Kamera kreist langsam um die Szene, bis man selbst dreht
+  let orbitBtn = null, recBtn = null; // Rundflug: Kamera kreist langsam um die Szene, bis man selbst dreht
   const toggleBtn = (t, init, fn) => { let v = init; const b = btn(t, () => { v = !v; b.classList.toggle('on', v); fn(v); }, init); return b; };
   const bend = el('input', { type: 'range', min: '4', max: '15', step: '1', value: '10', class: 'c3d-range' });
   const bendLab = el('span', { class: 'c3d-lab' }, '10 × d');
@@ -126,6 +127,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       btn('✓ Prüfen', () => cabCheck()),
       meta.makeSim ? toggleBtn('Prüfer', false, (v) => probeMode(v)) : null,
       btn('📷 Foto', () => photo()),
+      (recBtn = btn('🎬 Video', () => rec && rec.toggle())),
       btn('🔧 Aufbau', () => assemble()),
       el('span', { class: 'c3d-sep' }),
       doorSeg, doorWrap,
@@ -1130,6 +1132,11 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     camera.lookAt(t);
     controls.update();
   }
+  // Videoaufnahme: Hintergrund ist sonst durchsichtig (im Video schwarz) → während der Aufnahme deckend füllen
+  const rec = canvasRecorder(renderer.domElement, `${safeFileName((meta.title || 'Schaltschrank').replace(/ – 3D$/, ''))} – Video`, (on) => {
+    recBtn.textContent = on ? '■ Stopp' : '🎬 Video'; recBtn.classList.toggle('rec', on);
+    if (on) renderer.setClearColor(new THREE.Color(isDarkUI() ? 0x15161b : 0xeef0f4), 1); else renderer.setClearColor(0x000000, 0);
+  });
   async function photo() {
     const title = meta.title || 'Schaltschrank 3D';
     const blob = await snap3D(renderer, scene, camera, title, getComputedStyle(root).backgroundColor || '#eef0f4');
@@ -1194,6 +1201,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   function close() {
     stopSim();
     anim = false;
+    rec.dispose();
     window.removeEventListener('resize', resize);
     document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDocDown, true);
     controls.dispose();

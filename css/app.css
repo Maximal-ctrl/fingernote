@@ -1127,3 +1127,5 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .p3d-chkrow .ctx-btn { display: block; margin-top: 6px; padding: 4px 10px; font-size: 12px; }
 .p3d-chkrow i { font-style: normal; font-weight: 700; flex: none; width: 18px; height: 18px; border-radius: 9px; display: grid; place-items: center; font-size: 11px; color: #fff; background: #e0a100; }
 .p3d-chkrow.err i { background: #d93025; }
+.c3d-btn.rec { background: #d93025; color: #fff; animation: recPulse 1.4s ease-in-out infinite; }
+@keyframes recPulse { 50% { box-shadow: 0 0 0 6px rgba(217, 48, 37, .25); } }

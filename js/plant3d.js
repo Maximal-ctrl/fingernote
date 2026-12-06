@@ -8,6 +8,7 @@ import { getSym, partBox, allSymbols, PLANT_CATEGORIES, symIcon } from './schem-
 import { FupRuntime, plantIO, openFupEditor, plantAutoFup } from './fup.js';
 import * as store from './store.js';
 import { toast } from './ui.js';
+import { canvasRecorder } from './rec3d.js';
 
 let THREE = null, OrbitControls = null;
 async function load() {
@@ -53,6 +54,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const closeBtn = el('button', { class: 'c3d-close', type: 'button', 'aria-label': 'Schließen', title: 'Schließen', html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>' });
   closeBtn.addEventListener('click', () => close());
   // Simulationstempo: ½× zum genauen Hinsehen, 2×/4× für lange Abläufe
+  let recBtn = null;
   const TEMPOS = [1, 2, 4, 0.5];
   let tempo = 1;
   const faultBtn = el('button', { class: 'c3d-btn', type: 'button', title: 'Störung auslösen und Fehler suchen (Training)' }, '⚠ Störung');
@@ -99,6 +101,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       faultBtn,
       btn('✓ Prüfen', () => plantCheck()),
       btn('📷 Foto', () => photo()),
+      (recBtn = btn('🎬 Video', () => rec && rec.toggle())),
       btn('FUP-Logik', () => editFup()),
       nb.linkCab ? btn('Schrank öffnen', () => openCabinet()) : null)), stage, side, ctrl, dock, palette, card, viewMenu,
   el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · Bauteil antippen = Infos · Schutztür antippen = öffnen/schließen'));
@@ -2249,6 +2252,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   // ------------------------------------------------ Ton (rein synthetisch per WebAudio, keine Audiodateien)
   // Motorbrummen je laufendem Antrieb, Rollgeräusch je Teil, Lichtbogen-Knistern beim Schweißen, dumpfer Schlag beim Ablegen
   let snd = null;
+  // Videoaufnahme der Ansicht (Canvas → MP4/WebM)
+  const rec = canvasRecorder(renderer.domElement, `${safeFileName((meta.title || 'Anlage').replace(/ – 3D$/, ''))} – Video`, (on) => { recBtn.textContent = on ? '■ Stopp' : '🎬 Video'; recBtn.classList.toggle('rec', on); });
   function setSound(on) {
     if (!on) { if (snd) { try { snd.ctx.close(); } catch { /* schon zu */ } snd = null; } return; }
     if (snd) return;
@@ -2409,6 +2414,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   function close() {
     anim = false;
     setSound(false);
+    if (rec) rec.dispose();
     window.removeEventListener('resize', resize);
     document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp); document.removeEventListener('pointerdown', onDocDown, true);
     controls.dispose();
