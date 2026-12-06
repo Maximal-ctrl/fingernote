@@ -29,6 +29,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const info = el('span', { class: 'c3d-info' });
   const card = el('div', { class: 'c3d-card glass', hidden: true });
   const side = el('div', { class: 'p3d-side glass' });
+  const sigPanel = el('div', { class: 'p3d-sig glass', hidden: true, role: 'status', 'aria-label': 'Signale der Anlage' });
   const ctrl = el('div', { class: 'p3d-ctrl glass', hidden: true });
   const btn = (t, fn, on, cls = '') => { const b = el('button', { class: `c3d-btn ${on ? 'on' : ''} ${cls}`, type: 'button' }, t); b.addEventListener('click', () => fn(b)); return b; };
   const toggleBtn = (t, init, fn) => { let v = init; const b = btn(t, () => { v = !v; b.classList.toggle('on', v); fn(v); }, init); return b; };
@@ -51,10 +52,11 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     el('div', { class: 'c3d-row sub' },
       toggleBtn('Beschriftung', true, (v) => { labels.visible = v; }),
       toggleBtn('Liste', true, (v) => { side.hidden = !v; }),
+      toggleBtn('Signale', false, (v) => { sigPanel.hidden = !v; sigT = 0; renderSignals(); }),
       toggleBtn('Schatten', true, (v) => { renderer.shadowMap.enabled = v; scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } }); }),
       el('span', { class: 'c3d-sep' }),
       btn('FUP-Logik', () => editFup()),
-      nb.linkCab ? btn('Schrank öffnen', () => openCabinet()) : null)), stage, side, ctrl, palette, card,
+      nb.linkCab ? btn('Schrank öffnen', () => openCabinet()) : null)), stage, side, ctrl, sigPanel, palette, card,
   el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · Bauteil antippen = Infos · Schutztür antippen = öffnen/schließen'));
   document.body.append(root);
   requestAnimationFrame(() => root.classList.add('show'));
@@ -1007,7 +1009,20 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       L.r.material.emissiveIntensity = stop ? 1.2 : 0.05;
     }
   }
+  // Live-Signale: alle Sensoren/Taster (Eingänge) und Antriebe – grün = 1
+  let sigT = 0;
+  function renderSignals() {
+    if (sigPanel.hidden) return;
+    const { signals } = plantIO(parts);
+    const rows = [];
+    for (const c of convs) rows.push([`${c.p.ref || 'Förderer'}: läuft`, running && convRunning(c), 'Antrieb']);
+    for (const sg of signals) rows.push([sg.label, !!sigVals.get(sg.key), 'Eingang']);
+    if (!rows.length) { sigPanel.replaceChildren(el('div', { class: 'p3d-h' }, 'Signale'), el('div', { class: 'muted' }, 'Keine Sensoren oder Antriebe im Plan.')); return; }
+    sigPanel.replaceChildren(el('div', { class: 'p3d-h' }, `Signale · ${rows.filter((r) => r[1]).length} von ${rows.length} aktiv`),
+      ...rows.map(([l, on, k]) => el('div', { class: `p3d-sg ${on ? 'on' : ''}`, title: k }, el('i'), el('span', null, l), el('b', null, on ? '1' : '0'))));
+  }
   function updateStatus() {
+    sigT -= 1 / 60; if (sigT <= 0) { sigT = 0.25; renderSignals(); }
     const done = sinks.reduce((s, q) => s + q.n, 0);
     info.textContent = `${running ? '● läuft' : '■ gestoppt'} · ${simT.toFixed(0)} s · ${wps.filter((w) => w.state !== 'stacked' && w.state !== 'floor').length} Teile unterwegs · ${done} fertig abgelegt${nokCount ? ` · ${nokCount} Ausschuss` : ''}${scrap ? ` · ${scrap} heruntergefallen` : ''}${gates.some((g) => g.open) ? ' · Schutztür offen!' : ''}`;
     const me = motorsEl();
