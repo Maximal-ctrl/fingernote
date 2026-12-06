@@ -2256,6 +2256,11 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       const ref = sources[0] || convs[0];
       out.push(['warn', null, 'Kein Not-Halt in der Anlage.', ref && meta.onPlace ? ['Not-Halt-Säule setzen', () => reopen(() => meta.onPlace('pl_estop', cx + (ref.g.position.x - ref.w / 2 - 600) * k, cy + ref.g.position.z * k), { check: true })] : null]);
     }
+    for (const rb of robots) {
+      const any = convs.some((c) => { const [x0, z0] = posOn(c, 0), [x1, z1] = posOn(c, convLen(c)); return inReach(rb, x0, z0) || inReach(rb, x1, z1); })
+        || sinks.some((q) => inReach(rb, q.it.g.position.x, q.it.g.position.z)) || stations.some((q) => inReach(rb, q.it.g.position.x, q.it.g.position.z));
+      if (!any) out.push(['warn', rb.it, `Erreicht nichts – kein Förderer, keine Station und keine Ablage im Arbeitsbereich (${(reach / 1000).toFixed(1).replace('.', ',')} m).`]);
+    }
     if (robots.length && !gates.length && !items.some((it) => ['fence', 'curtain'].includes(it.fam))) out.push(['warn', robots[0].it, 'Roboter ohne Schutzzaun oder Lichtvorhang.']);
     if (!sinks.length && !chutes.length && !agvs.length && !convs.some((c) => c.grav)) out.push(['warn', null, 'Keine Ablage (Behälter, Palette, Lager) – fertige Teile haben kein Ziel.']);
     card.replaceChildren(el('b', null, out.length ? `Anlage prüfen – ${out.length} Hinweis${out.length > 1 ? 'e' : ''}` : 'Anlage prüfen'),
