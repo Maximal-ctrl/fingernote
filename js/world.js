@@ -80,15 +80,17 @@ export class World {
     // Verbindungen: feine, neutrale Kurven von rechter Kartenkante zur linken Kante des Kindes
     const links = sv('g', { class: 'wlinks' });
     for (const e of edges) {
+      // Linien aus einem farbigen Ordner tragen dessen Farbe ganz dezent
+      const tint = e.a.it && e.a.it.kind === 'folder' && e.a.it.color ? `--lc:${e.a.it.color};` : '';
       if (narrow) {
         // Ellbogen: vom Symbol des Elternteils senkrecht nach unten, mit runder Ecke zum Kind
         const x0 = e.a.x + (e.a.it ? 28 : 34), y0 = e.a.y + (e.a.it ? CH / 2 : 34), x1 = e.b.x, y1 = e.b.y, r = 10;
-        links.append(sv('path', { d: `M${x0} ${y0}V${y1 - r}Q${x0} ${y1} ${x0 + r} ${y1}H${x1}`, class: 'wlink' }));
+        links.append(sv('path', { d: `M${x0} ${y0}V${y1 - r}Q${x0} ${y1} ${x0 + r} ${y1}H${x1}`, class: 'wlink' + (tint ? ' tint' : ''), style: tint }));
         continue;
       }
       const x0 = e.a.x + (e.a.it ? CW : 236) - 2, y0 = e.a.y, x1 = e.b.x, y1 = e.b.y;
       const mx = (x0 + x1) / 2;
-      links.append(sv('path', { d: `M${x0} ${y0}C${mx} ${y0} ${mx} ${y1} ${x1} ${y1}`, class: 'wlink', style: `--i:${e.b.depth}` }));
+      links.append(sv('path', { d: `M${x0} ${y0}C${mx} ${y0} ${mx} ${y1} ${x1} ${y1}`, class: 'wlink' + (tint ? ' tint' : ''), style: `${tint}--i:${e.b.depth}` }));
     }
     layer.append(links);
     // Verknüpfte Pläne (Anlage ↔ Stromlaufplan ↔ Schaltschrank): gestrichelte Bögen rechts an den Karten
