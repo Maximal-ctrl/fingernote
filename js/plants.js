@@ -56,6 +56,16 @@ export const PLANTS = [
     ],
   },
   {
+    id: 'full', name: 'Komplette Fertigungslinie',
+    desc: 'Vereinzeln → Bohren → Lackieren → Kamera prüft → Weiche schleust Ausschuss aus → Etikett → Behälter. Mit Signalsäule, Pult, Not-Halt und Schaltschrank – alles verknüpft.',
+    parts: [
+      L('pl_source', '', 2000, 2500), L('pl_conv_roll3', '-M1', 3900, 2500), L('pl_stopper', '-Y1', 2800, 2500), L('pl_drill', '-M5', 3500, 2500), L('pl_painter', '-M6', 4750, 2500, 0, 'rot'),
+      L('pl_conv_roll3', '-M2', 6900, 2500), L('pl_camera', '-B1', 5900, 2500), L('pl_diverter', '-M4', 6600, 2500), L('pl_conv_roll', '-M3', 6900, 3800, 1), L('pl_bin', '', 6900, 5400),
+      L('pl_labeler', '-M7', 7900, 2500), L('pl_conv_roll', '-M8', 9400, 2500), L('pl_bin', '', 10900, 2500),
+      L('pl_tower', '-P1', 5900, 1600), L('pl_panel', '-S1', 3000, 4300), L('pl_estop', '-S2', 4000, 4300), L('pl_cabinet', '-A1', 2600, 5600),
+    ],
+  },
+  {
     id: 'buffer', name: 'Pufferstrecke (Schwerkraft-Rollenbahn)',
     desc: 'Angetriebenes Band übergibt auf eine geneigte Rollenbahn ohne Antrieb: Teile rollen durch die Hangabtriebskraft (minus Rollwiderstand) und stauen sich am Endanschlag.',
     parts: [

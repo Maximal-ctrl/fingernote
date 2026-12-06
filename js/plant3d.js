@@ -619,7 +619,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const robots = items.filter((it) => it.fam === 'robot').map((it) => ({ it, rig: it.inner.userData.rig, state: 'idle', t: 0, from: null, to: null, carry: null, pose: null, wait: 0 }));
   const stations = items.filter((it) => ['station', 'machine'].includes(it.fam)).map((it) => ({ it, wp: null, t: 0 }));
   const pushers = items.filter((it) => it.fam === 'pusher').map((it) => ({ it, ext: 0, cool: 0, pos: 0 }));
-  const drills = items.filter((it) => it.fam === 'drill').map((it) => ({ it, pos: 0 }));
+  const drills = items.filter((it) => it.fam === 'drill').map((it) => ({ it, pos: 0, conv: null, s: 0, hold: null, auto: false, n: 0 }));
   const lifts = items.filter((it) => it.fam === 'lift').map((it) => ({ it, pos: 0 }));
   const limits = items.filter((it) => it.fam === 'limit' || it.fam === 'prox');
   const panels = items.filter((it) => it.fam === 'panel');
@@ -842,6 +842,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       if (ahead.some((o) => o.s - ns < 250)) { ns = Math.min(w.s, Math.min(...ahead.map((o) => o.s)) - 250); if (c.grav) w.gv = 0; }
       // Stopper oben → Teil bleibt davor stehen
       for (const sp of stoppers) if (sp.conv === c && sp.pos < 0.5 && w.s <= sp.s - 130 && ns > sp.s - 130) { ns = sp.s - 130; sp.waiting = w; }
+      for (const d of drills) if (d.auto && d.conv === c && (!w.drilled || d.pos > 0.12) && w.s <= d.s && ns > d.s) { ns = d.s; d.hold = w; }
       if (ns > len - 110) {
         // Übergabe an den nächsten Förderer
         const [ex, ez] = posOn(c, len);
@@ -1080,7 +1081,9 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     // Bohrer: per FUP „Bohren“ → Spindel dreht, Kopf fährt ab; Teil darunter wird gebohrt
     for (const d of drills) {
       const it = d.it, ud = it.inner.userData;
-      const on = estopActive() ? false : actOn(it, 'on');
+      const f = actOn(it, 'on'); d.auto = f === null && !!d.conv;
+      if (d.hold && !(d.hold.state === 'conv' && d.hold.conv === d.conv && Math.abs(d.hold.s - d.s) < 5)) d.hold = null;
+      const on = estopActive() ? false : f !== null ? f : !!(d.hold && !d.hold.drilled && running);
       const [bx, bz] = world(it, 60, 0);
       const under = wps.find((w) => (w.state === 'conv' || w.state === 'held') && Math.hypot(w.m.position.x - bx, w.m.position.z - bz) < 230);
       d.under = under || null;
@@ -1089,7 +1092,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       ud.head.position.y = 1700 - d.pos * 520;
       if (on) ud.bit.rotation.y += dt * 40;
       if (under && d.pos > 0.95 && !under.drilled) {
-        under.drilled = true; under.processed = true;
+        under.drilled = true; under.processed = true; d.n++;
         const hole = cyl(40, 6, mat(0x1d1d1f), 14); hole.position.y = 82; under.m.add(hole);
       }
     }
@@ -1437,6 +1440,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   for (const rb of robots) { rb.pose = null; rb.pose = homePose(rb); applyPose(rb, rb.pose); }
   // Stopper dem Förderer zuordnen, über dem er sitzt (Halteposition entlang der Förderstrecke)
   for (const sp of stoppers) for (const c of convs) { const q = onConv(c, sp.it.g.position.x, sp.it.g.position.z, 120); if (q) { sp.conv = c; sp.s = q.s; break; } }
+  // Bohrer: Bohrposition auf dem Förderer darunter (im Automatikbetrieb hält das Teil dort an)
+  for (const d of drills) { const [bx, bz] = world(d.it, 60, 0); for (const c of convs) { const q = onConv(c, bx, bz, 150); if (q) { d.conv = c; d.s = q.s; break; } } }
 
   // ------------------------------------------------ Schaltschrank öffnen (verknüpfter Aufbauplan)
   async function openCabinet() {
@@ -1497,6 +1502,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (it.fam === 'diverter') { const dv = diverters.find((q) => q.it === it); state = `${dv.n} Teile auf das Abzweigband geleitet · Klappe ${dv.pos > 0.5 ? 'ausgeschwenkt' : 'in Grundstellung'}`; }
     if (it.fam === 'cabinet') { const d = convs.filter((c) => !c.grav && c.p.ref).map((c) => c.p.ref).sort((a, b) => a.localeCompare(b, 'de', { numeric: true })).slice(0, 6); state = `Leuchtmelder an der Tür: weiß = Betrieb, rot blinkend = Störung${d.length ? `, grün = ${d.join(', ')} läuft` : ''}`; }
     if (it.fam === 'labeler') { const lb = labelers.find((q) => q.it === it); state = `${lb.n} Etiketten aufgebracht`; }
+    if (it.fam === 'drill') { const d = drills.find((q) => q.it === it); state = `${d.n} Teile gebohrt · ${d.auto ? 'Automatik: Teil hält unter dem Bohrer, Spindel fährt ab' : d.conv ? 'gesteuert über FUP/Stromlaufplan' : 'steht über keinem Förderer'}`; }
     if (it.fam === 'painter') { const pt = painters.find((q) => q.it === it); state = `${pt.n} Teile lackiert · Farbe im Plan unter „Wert“ (rot, blau, grün, gelb, schwarz, weiß) · Düsen ${pt.on > 0.5 ? 'sprühen' : 'aus'}`; }
     if (it.fam === 'scale') { const sc = scales.find((q) => q.it === it); state = `${sc.n} Teile gewogen · Anzeige ${Math.round(sc.shown)} g · Toleranz 470–530 g`; }
     if (it.fam === 'source') state = `Werkstücke: ${/zyl|rund/i.test(it.p.val || '') ? 'Zylinder' : /misch/i.test(it.p.val || '') ? 'gemischt (Quader + Zylinder)' : 'Quader'} – im Plan unter „Wert“: Zylinder, gemischt`;
