@@ -99,6 +99,20 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   }));
   const closeBtn = el('button', { class: 'c3d-close', type: 'button', 'aria-label': 'Schließen', title: 'Schließen', html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>' });
   closeBtn.addEventListener('click', () => close());
+  // „Ansicht“-Menü: Darstellungsschalter gebündelt, damit die Leiste schlicht bleibt
+  const viewMenu = el('div', { class: 'c3d-menu glass', hidden: true, role: 'menu' },
+      toggleBtn('Verdrahtung', true, (v) => { wireGroup.visible = v; }),
+      toggleBtn('Kanaldeckel', false, (v) => { lids.visible = v; }),
+      toggleBtn('Gehäuse', true, (v) => { housing.visible = v; outside.visible = v; room.visible = v; }),
+      toggleBtn('Füllgrad', false, (v) => { fillGrp.visible = v; if (v) { const f = meta.wiring && meta.wiring.fill ? [...meta.wiring.fill.values()] : []; showCard(f.length ? `<b>Kanal-Füllgrad</b><span>${f.length} Kanäle · max. ${Math.max(...f.map((q) => q.pct))} % · grün ≤ 50 %, gelb ≤ 70 %, rot = zu voll (Reserve für Nachrüstung fehlt)</span>` : '<b>Kanal-Füllgrad</b><span>Erst einen Stromlaufplan verknüpfen – dann wird die Belegung jedes Kanals berechnet.</span>'); } }),
+      (orbitBtn = toggleBtn('Rundflug', false, (v) => { controls.autoRotate = v; controls.autoRotateSpeed = 0.9; })),
+      toggleBtn('Wärmebild', false, (v) => thermal(v)));
+  const viewBtn = btn('Ansicht ▾', () => {
+    viewMenu.hidden = !viewMenu.hidden; viewBtn.classList.toggle('on', !viewMenu.hidden);
+    if (!viewMenu.hidden) { const r = viewBtn.getBoundingClientRect(); viewMenu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 240))}px`; viewMenu.style.top = `${r.bottom + 6}px`; }
+  });
+  const onDocDown = (e) => { if (!viewMenu.hidden && !viewMenu.contains(e.target) && !viewBtn.contains(e.target)) { viewMenu.hidden = true; viewBtn.classList.remove('on'); } };
+  document.addEventListener('pointerdown', onDocDown, true);
   root.append(el('div', { class: 'c3d-bar glass' },
     el('div', { class: 'c3d-row' },
       closeBtn,
@@ -106,20 +120,15 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       el('span', { class: 'c3d-sp' }),
       viewSeg, simBtn, placeBtn),
     el('div', { class: 'c3d-row sub' },
-      toggleBtn('Verdrahtung', true, (v) => { wireGroup.visible = v; }),
-      toggleBtn('Kanaldeckel', false, (v) => { lids.visible = v; }),
-      toggleBtn('Gehäuse', true, (v) => { housing.visible = v; outside.visible = v; room.visible = v; }),
-      toggleBtn('Füllgrad', false, (v) => { fillGrp.visible = v; if (v) { const f = meta.wiring && meta.wiring.fill ? [...meta.wiring.fill.values()] : []; showCard(f.length ? `<b>Kanal-Füllgrad</b><span>${f.length} Kanäle · max. ${Math.max(...f.map((q) => q.pct))} % · grün ≤ 50 %, gelb ≤ 70 %, rot = zu voll (Reserve für Nachrüstung fehlt)</span>` : '<b>Kanal-Füllgrad</b><span>Erst einen Stromlaufplan verknüpfen – dann wird die Belegung jedes Kanals berechnet.</span>'); } }),
+      viewBtn,
       btn('Wärme', () => heatCard()),
       btn('Material', () => materialCard()),
-      (orbitBtn = toggleBtn('Rundflug', false, (v) => { controls.autoRotate = v; controls.autoRotateSpeed = 0.9; })),
-      toggleBtn('Wärmebild', false, (v) => thermal(v)),
       meta.makeSim ? toggleBtn('Prüfer', false, (v) => probeMode(v)) : null,
       btn('📷 Foto', () => photo()),
       el('span', { class: 'c3d-sep' }),
       doorSeg, doorWrap,
       el('span', { class: 'c3d-sep' }),
-      el('label', { class: 'c3d-slider' }, el('span', { class: 'c3d-lab' }, 'Biegeradius'), bend, bendLab))), stage, palette, card,
+      el('label', { class: 'c3d-slider' }, el('span', { class: 'c3d-lab' }, 'Biegeradius'), bend, bendLab))), stage, palette, card, viewMenu,
   el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · zwei Finger ziehen = verschieben · Leitung oder Gerät antippen = Infos'));
   document.body.append(root);
   requestAnimationFrame(() => root.classList.add('show'));
@@ -1049,7 +1058,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     stopSim();
     anim = false;
     window.removeEventListener('resize', resize);
-    document.removeEventListener('keydown', onKey);
+    document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDocDown, true);
     controls.dispose();
     scene.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
