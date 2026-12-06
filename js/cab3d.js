@@ -1246,7 +1246,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   }
   const loop = () => { if (!anim) return; asmStep(); tourStep(); for (const r of fanRotors) r.rotation.z -= 0.35; controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); };
   window.addEventListener('resize', resize);
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const onKey = (e) => { if (e.key === 'Escape' && tour && tourBtn) { tourBtn.click(); return; } if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
   setTimeout(() => {
     resize(); view('iso');

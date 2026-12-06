@@ -2468,7 +2468,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     requestAnimationFrame(loop);
   };
   window.addEventListener('resize', resize);
-  const onKey = (e) => { if (walking && WALK_KEYS[e.key.toLowerCase()] && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) { e.preventDefault(); walkKeys.add(WALK_KEYS[e.key.toLowerCase()]); return; } if (e.key === 'Escape') close(); if (e.key === ' ') { e.preventDefault(); running ? stopSim() : startSim(); } };
+  const onKey = (e) => { if (walking && WALK_KEYS[e.key.toLowerCase()] && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) { e.preventDefault(); walkKeys.add(WALK_KEYS[e.key.toLowerCase()]); return; } if (e.key === 'Escape' && tour && tourBtn) { tourBtn.click(); return; } if (e.key === 'Escape') close(); if (e.key === ' ') { e.preventDefault(); running ? stopSim() : startSim(); } };
   document.addEventListener('keydown', onKey);
   setTimeout(async () => {
     // Schatten: alle Modelle werfen und empfangen Schatten, der Boden nur empfangen
