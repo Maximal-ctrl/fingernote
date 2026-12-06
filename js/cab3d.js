@@ -7,7 +7,7 @@
 // • Verdrahtung: aus dem verknüpften Stromlaufplan über die Kanäle geführt (sonst Schema-Verdrahtung),
 //   Biegeradius einstellbar, Leitung/Gerät antippen = Infos
 // three.js wird erst beim Öffnen geladen (lib/three.module.min.js, MIT-Lizenz).
-import { el } from './util.js';
+import { el, snap3D, safeFileName } from './util.js';
 import { getSym, partBox, drawSymbol, allSymbols, CABINET_CATEGORIES } from './schem-symbols.js';
 
 const DEPTH = [
@@ -112,6 +112,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       btn('Wärme', () => heatCard()),
       toggleBtn('Wärmebild', false, (v) => thermal(v)),
       meta.makeSim ? toggleBtn('Prüfer', false, (v) => probeMode(v)) : null,
+      btn('📷 Foto', () => photo()),
       el('span', { class: 'c3d-sep' }),
       doorSeg, doorWrap,
       el('span', { class: 'c3d-sep' }),
@@ -948,6 +949,13 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     else camera.position.set(t.x + dist * 0.55, t.y + dist * 0.35, t.z + dist * 0.85);
     camera.lookAt(t);
     controls.update();
+  }
+  async function photo() {
+    const title = meta.title || 'Schaltschrank 3D';
+    const blob = await snap3D(renderer, scene, camera, title, getComputedStyle(root).backgroundColor || '#eef0f4');
+    if (!blob) return;
+    const { offerFile } = await import('./editor-ui.js');
+    offerFile(blob, `${safeFileName(title)} – Foto.png`, 'Foto der 3D-Ansicht');
   }
   const resize = () => {
     const r = stage.getBoundingClientRect();

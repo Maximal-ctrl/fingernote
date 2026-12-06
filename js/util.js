@@ -1,6 +1,6 @@
 // Kleine Hilfsfunktionen, die überall gebraucht werden.
 
-export const APP_VERSION = '3.88';
+export const APP_VERSION = '3.89';
 
 export function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -188,4 +188,21 @@ export function pickFile(accept, multiple = false) {
     document.body.append(inp);
     inp.click();
   });
+}
+
+/** Foto der 3D-Ansicht (Anlage/Schaltschrank): Bild mit Hintergrund und kleiner Fußzeile als PNG-Blob */
+export function snap3D(renderer, scene, camera, title, bg = '#eef0f4') {
+  renderer.render(scene, camera); // direkt nach dem Rendern ist der Zeichenpuffer noch gültig
+  const src = renderer.domElement, W = src.width, H = src.height;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  c.drawImage(src, 0, 0);
+  const fs = Math.max(12, Math.round(H / 55));
+  const text = `${title} · ${new Date().toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })} · FingerNote`;
+  c.font = `600 ${fs}px -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
+  const tw = c.measureText(text).width;
+  c.fillStyle = 'rgba(20,20,26,.72)'; c.beginPath(); c.roundRect ? c.roundRect(fs, H - fs * 2.6, tw + fs * 1.6, fs * 1.8, fs * 0.9) : c.rect(fs, H - fs * 2.6, tw + fs * 1.6, fs * 1.8); c.fill();
+  c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.fillText(text, fs * 1.8, H - fs * 1.7);
+  return new Promise((res) => cv.toBlob((b) => res(b), 'image/png'));
 }

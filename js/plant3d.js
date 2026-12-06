@@ -3,7 +3,7 @@
 // Lichtschranken, Abschieber, Paletten, Behälter, Signalsäulen. Teile laufen über die Bänder, der Roboter greift sie,
 // Stationen bearbeiten sie. Mit verknüpftem Stromlaufplan: Motoren laufen, wenn ihr Schütz anzieht; Lichtschranken
 // melden sich im Stromlaufplan; Taster werden im Bedienfeld gedrückt.
-import { el, isDarkUI } from './util.js';
+import { el, isDarkUI, snap3D, safeFileName } from './util.js';
 import { getSym, partBox, allSymbols, PLANT_CATEGORIES } from './schem-symbols.js';
 import { FupRuntime, plantIO, openFupEditor, plantAutoFup } from './fup.js';
 import * as store from './store.js';
@@ -69,6 +69,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       el('span', { class: 'c3d-sep' }),
       tempoBtn,
       faultBtn,
+      btn('📷 Foto', () => photo()),
       btn('FUP-Logik', () => editFup()),
       nb.linkCab ? btn('Schrank öffnen', () => openCabinet()) : null)), stage, side, ctrl, dock, palette, card,
   el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · Bauteil antippen = Infos · Schutztür antippen = öffnen/schließen'));
@@ -1550,6 +1551,13 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     const d = Math.max(1700, Math.max(sz.x, sz.y, sz.z) * 1.9);
     camera.position.copy(c).add(new THREE.Vector3(d * 0.55, d * 0.4, d * 0.75));
     controls.update();
+  }
+  async function photo() {
+    const title = meta.title || 'Anlage 3D';
+    const blob = await snap3D(renderer, scene, camera, title, getComputedStyle(root).backgroundColor || '#eef0f4');
+    if (!blob) return;
+    const { offerFile } = await import('./editor-ui.js');
+    offerFile(blob, `${safeFileName(title)} – Foto.png`, 'Foto der 3D-Ansicht');
   }
   const resize = () => {
     const r = stage.getBoundingClientRect();
