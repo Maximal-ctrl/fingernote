@@ -369,6 +369,21 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       g.userData.stamp = stamp; g.userData.roll = roll; g.userData.top = top;
       return g;
     },
+    scale(p, w, h) {
+      // Kontrollwaage: Wägezelle unter dem Förderer, Anzeige-Terminal auf einer Säule neben dem Band
+      const g = new THREE.Group();
+      g.add(box(w * 0.7, 120, h * 0.55, mat(0x9aa0a8, { m: 0.5, r: 0.35 }), 0, H_CONV - 230, 0));
+      g.add(box(w * 0.5, 30, h * 0.4, steelD, 0, H_CONV - 155, 0));
+      const pz = -h / 2 + 60;
+      g.add(box(60, 1350, 60, steelD, 0, 675, pz));
+      g.add(box(300, 190, 90, mat(0x3d424d, { r: 0.5 }), 0, 1420, pz));
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 112;
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(250, 110), new THREE.MeshBasicMaterial({ map: tex }));
+      scr.position.set(0, 1425, pz + 46); g.add(scr);
+      g.userData.disp = { cv, tex, last: null };
+      return g;
+    },
     camera(p, w, h) {
       // Kamera-Prüfstation: Portal über dem Förderer, Kamera mit Ringlicht blickt senkrecht nach unten
       const g = new THREE.Group(); const top = H_CONV + 900;
@@ -425,7 +440,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (sub) { c.fillStyle = '#555'; c.font = '28px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; c.fillText(sub, 15, 68); }
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false }));
-    s.scale.set(cv.width * 2.4, cv.height * 2.4, 1);
+    s.scale.set(cv.width * 2.4, cv.height * 2.4, 1); s.userData.base = s.scale.clone();
     s.renderOrder = 10;
     return s;
   };
@@ -558,6 +573,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const gantries = items.filter((it) => it.fam === 'gantry').map((it) => ({ it, ph: 'idle', x: -it.w / 2 + 300, zd: 0, t: 0, wp: null, grip: 0 }));
   const labelers = items.filter((it) => it.fam === 'labeler').map((it) => ({ it, pos: 0, cur: null, n: 0 }));
   const labelMat = mat(0xffffff, { r: 0.85 }), codeMat = mat(0x1d1d1f);
+  const scales = items.filter((it) => it.fam === 'scale').map((it) => ({ it, cur: null, shown: 0, n: 0 }));
   let nokCount = 0;
   const G = 9810; // Erdbeschleunigung in mm/s²
   let scrap = 0;   // Teile, die auf dem Boden gelandet sind
@@ -677,6 +693,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const sp of stoppers) sigVals.set(`${sp.it.p.id}:part`, !!sp.waiting);
     for (const ga of gantries) { const id = ga.it.p.id; sigVals.set(`${id}:part`, !!ga.avail); sigVals.set(`${id}:busy`, ga.ph !== 'idle'); sigVals.set(`${id}:home`, ga.ph === 'idle' && ga.zd < 0.02); }
     for (const lb of labelers) { sigVals.set(`${lb.it.p.id}:part`, !!lb.cur); sigVals.set(`${lb.it.p.id}:done`, !!(lb.cur && lb.cur.labeled)); }
+    for (const sc of scales) { const id = sc.it.p.id, w = sc.cur; sigVals.set(`${id}:part`, !!w); sigVals.set(`${id}:ok`, !!(w && w.wInsp && !w.overW)); sigVals.set(`${id}:nok`, !!(w && w.overW)); }
     for (const tt of turns) { sigVals.set(`${tt.it.p.id}:part`, !!tt.wp); sigVals.set(`${tt.it.p.id}:turned`, Math.abs(Math.round(tt.ang / (Math.PI / 2))) % 2 === 1 && tt.ph !== 'rot'); }
     for (const lm of limits) {
       // Endlagenschalter: Teil in der Nähe oder ein Schieber/Bohrer in der Nähe steht in seiner Endlage
@@ -830,6 +847,25 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         for (let i = 0; i < 7; i++) lb.cur.m.add(box(i % 3 ? 5 : 9, 3.5, 50, codeMat, -45 + i * 13, 83, 10));
       }
     }
+    // Kontrollwaage: Teil liegt auf → Anzeige schwingt auf das Gewicht ein (gedämpft); außerhalb 470–530 g = Ausschuss
+    for (const sc of scales) {
+      const it = sc.it, ud = it.inner.userData, D = ud.disp;
+      sc.cur = wps.find((w) => w.state === 'conv' && (() => { const [lx, lz] = local(it, w.m.position.x, w.m.position.z); return Math.abs(lx) < 180 && Math.abs(lz) < 300; })()) || null;
+      const w = sc.cur;
+      if (w && w.grams == null) { const id = w.id ?? 0; w.grams = id % 7 === 5 ? 548 + (id % 3) * 9 : 488 + ((id * 37) % 31); }
+      const target = w ? w.grams : 0;
+      sc.shown += (target - sc.shown) * Math.min(1, dt * 7);
+      if (w && Math.abs(sc.shown - target) < 3 && !w.wInsp) { w.wInsp = true; sc.n++; if (w.grams < 470 || w.grams > 530) { w.overW = true; if (!w.nok) { w.nok = true; nokCount++; w.m.material = nokMat; } } }
+      const txt = `${Math.max(0, Math.round(sc.shown))} g`, st = w && w.wInsp ? (w.overW ? 'nok' : 'ok') : '';
+      if (D.last !== txt + st) {
+        D.last = txt + st; const c = D.cv.getContext('2d');
+        c.fillStyle = '#0e2a1d'; c.fillRect(0, 0, 256, 112);
+        c.fillStyle = '#7dffb0'; c.font = 'bold 54px monospace'; c.textAlign = 'right'; c.fillText(txt, 240, 66);
+        c.font = 'bold 22px sans-serif'; c.textAlign = 'left'; c.fillStyle = st === 'nok' ? '#ff6b6b' : st === 'ok' ? '#7dffb0' : '#4c8a68';
+        c.fillText(st === 'nok' ? 'AUSSCHUSS' : st === 'ok' ? 'i. O.' : 'bereit', 14, 100);
+        D.tex.needsUpdate = true;
+      }
+    }
     // Kamera-Prüfstation: jedes Teil wird einmal geprüft; jedes 5. Teil ist Ausschuss (n. i. O.)
     for (const cm of cams) {
       const it = cm.it, ud = it.inner.userData;
@@ -863,7 +899,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         continue;
       }
       ps.cool -= dt;
-      const target = wps.find((w) => inFront(w) && (!cams.length || w.nok));
+      const target = wps.find((w) => inFront(w) && (!(cams.length || scales.length) || w.nok));
       if (target && ps.cool <= 0 && !estopActive()) { ps.ext = 1; ps.cool = 2; const d = dir(); release(target, d[0] * 1500, 0, d[1] * 1500, 0.4); }
       ps.ext = Math.max(0, ps.ext - dt * 0.8);
       ps.pos = Math.sin(Math.min(1, ps.ext) * Math.PI);
@@ -1291,7 +1327,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     else camera.position.set(t.x + sp * 0.6, t.y + sp * 0.55, t.z + sp * 0.7);
     camera.lookAt(t); controls.update();
   }
-  function focusOn(it) { controls.target.copy(it.g.position).add(new THREE.Vector3(0, 600, 0)); camera.position.copy(controls.target).add(new THREE.Vector3(3000, 2500, 3500)); controls.update(); }
+  function focusOn(it) { controls.target.copy(it.g.position).add(new THREE.Vector3(0, 600, 0)); const d = Math.max(1700, Math.max(it.w, it.h) * 2.2); camera.position.copy(controls.target).add(new THREE.Vector3(d * 0.8, d * 0.65, d)); controls.update(); }
   const resize = () => {
     const r = stage.getBoundingClientRect();
     renderer.setSize(r.width, r.height, false);
@@ -1302,12 +1338,15 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (off > 4) camera.setViewOffset(r.width, r.height, 0, -off / 2, r.width, r.height); else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   };
+  const tmpV = new THREE.Vector3();
   let anim = true, last = performance.now();
   const loop = (now) => {
     if (!anim) return;
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (running) { if (tempo < 1) stepSim(dt * tempo); else for (let i = 0; i < tempo; i++) stepSim(dt); }
     else if (sch) { sch.sim.step(dt); updateStatus(); }
+    // Beschriftungen bei Nahansicht verkleinern (gleichbleibend gut lesbar statt bildfüllend)
+    if (labels.visible) for (const it of items) { const l = it.lab; if (!l || !l.userData.base) continue; const wp = l.getWorldPosition(tmpV); const f = Math.max(0.3, Math.min(1.3, camera.position.distanceTo(wp) / 7000)); l.scale.copy(l.userData.base).multiplyScalar(f); }
     controls.update(); renderer.render(scene, camera);
     requestAnimationFrame(loop);
   };

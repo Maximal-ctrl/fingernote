@@ -31,6 +31,15 @@ export const PLANTS = [
     ],
   },
   {
+    id: 'scale', name: 'Kontrollwaage mit Ausschleusung',
+    desc: 'Teile werden im Durchlauf gewogen (Anzeige schwingt gedämpft ein). Gewicht außerhalb 470–530 g → Abschieber schleust aus.',
+    parts: [
+      L('pl_source', '', 2000, 2500), L('pl_conv_roll3', '-M1', 3900, 2500), L('pl_scale', '-B3', 3300, 2500),
+      L('pl_pusher', '-Y1', 4600, 2000, 1), L('pl_conv_roll', '-M3', 4600, 3800, 1), L('pl_bin', '', 4600, 5400),
+      L('pl_conv_roll', '-M2', 6400, 2500), L('pl_bin', '', 7900, 2500),
+    ],
+  },
+  {
     id: 'chute', name: 'Gurtband mit Rutsche',
     desc: 'Teile laufen über ein Gurtband, gleiten die Rutsche hinunter (Hangabtrieb, Reibung) und landen im Behälter.',
     parts: [
