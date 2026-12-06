@@ -395,6 +395,18 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       g.userData.disp = { cv, tex, last: null };
       return g;
     },
+    diverter(p, w, h) {
+      // Weiche: Schwenkklappe am Bandrand; Drehantrieb auf einer Säule schwenkt die Klappe schräg über das Band
+      const g = new THREE.Group(); const px = -w / 2 + 60, pz = -h / 2 + 40;
+      g.add(box(90, H_CONV + 260, 90, steelD, px, (H_CONV + 260) / 2, pz - 60));
+      g.add(box(170, 150, 170, mat(0x3d424d, { r: 0.5 }), px, H_CONV + 300, pz - 60));
+      const arm = new THREE.Group(); arm.position.set(px, H_CONV + 95, pz); g.add(arm);
+      const shaft = cyl(28, 260, mat(0xdfe3e8, { m: 0.9, r: 0.2 }), 12); shaft.position.y = 90; arm.add(shaft);
+      arm.add(box(640, 130, 22, mat(0xf08c00, { r: 0.45 }), 320, 0, 0));
+      arm.add(box(620, 30, 26, mat(0x2b2f36, { r: 0.8 }), 330, -50, 0)); // Gummileiste unten
+      g.userData.arm = arm;
+      return g;
+    },
     camera(p, w, h) {
       // Kamera-Prüfstation: Portal über dem Förderer, Kamera mit Ringlicht blickt senkrecht nach unten
       const g = new THREE.Group(); const top = H_CONV + 900;
@@ -586,6 +598,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const gantries = items.filter((it) => it.fam === 'gantry').map((it) => ({ it, ph: 'idle', x: -it.w / 2 + 300, zd: 0, t: 0, wp: null, grip: 0 }));
   const labelers = items.filter((it) => it.fam === 'labeler').map((it) => ({ it, pos: 0, cur: null, n: 0 }));
   const labelMat = mat(0xffffff, { r: 0.85 }), codeMat = mat(0x1d1d1f);
+  const diverters = items.filter((it) => it.fam === 'diverter').map((it) => ({ it, pos: 0, k: 0, n: 0, cur: null }));
   const scales = items.filter((it) => it.fam === 'scale').map((it) => ({ it, cur: null, shown: 0, n: 0 }));
   let nokCount = 0;
   const G = 9810; // Erdbeschleunigung in mm/s²
@@ -711,6 +724,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const cm of cams) { const id = cm.it.p.id; sigVals.set(`${id}:part`, !!cm.cur); sigVals.set(`${id}:ok`, !!(cm.cur && cm.cur.insp && !cm.cur.nok)); sigVals.set(`${id}:nok`, !!(cm.cur && cm.cur.nok)); }
     for (const sp of stoppers) sigVals.set(`${sp.it.p.id}:part`, !!sp.waiting);
     for (const ga of gantries) { const id = ga.it.p.id; sigVals.set(`${id}:part`, !!ga.avail); sigVals.set(`${id}:busy`, ga.ph !== 'idle'); sigVals.set(`${id}:home`, ga.ph === 'idle' && ga.zd < 0.02); }
+    for (const dv of diverters) { sigVals.set(`${dv.it.p.id}:part`, !!dv.cur); sigVals.set(`${dv.it.p.id}:out`, dv.pos > 0.95); }
     for (const lb of labelers) { sigVals.set(`${lb.it.p.id}:part`, !!lb.cur); sigVals.set(`${lb.it.p.id}:done`, !!(lb.cur && lb.cur.labeled)); }
     for (const sc of scales) { const id = sc.it.p.id, w = sc.cur; sigVals.set(`${id}:part`, !!w); sigVals.set(`${id}:ok`, !!(w && w.wInsp && !w.overW)); sigVals.set(`${id}:nok`, !!(w && w.overW)); }
     for (const tt of turns) { sigVals.set(`${tt.it.p.id}:part`, !!tt.wp); sigVals.set(`${tt.it.p.id}:turned`, Math.abs(Math.round(tt.ang / (Math.PI / 2))) % 2 === 1 && tt.ph !== 'rot'); }
@@ -858,6 +872,29 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       }
       sp.pos += Math.sign((open ? 1 : 0) - sp.pos) * Math.min(Math.abs((open ? 1 : 0) - sp.pos), dt * 5);
       sp.it.inner.userData.bolt.position.y = H_CONV + 60 - sp.pos * 160;
+    }
+    // Weiche: Klappe ausgeschwenkt → Teil läuft an der schrägen Klappe entlang und wird seitlich auf das Abzweigband geleitet
+    // Automatik: Ausschuss (Kamera/Waage) ausschleusen, sonst abwechselnd auf beide Bänder verteilen
+    for (const dv of diverters) {
+      const it = dv.it, A = 0.9;
+      const near = (w, a, b) => w.state === 'conv' && (() => { const [lx, lz] = local(it, w.m.position.x, w.m.position.z); return lx > a && lx < b && Math.abs(lz) < 320; })();
+      dv.cur = wps.find((w) => near(w, -it.w / 2 - 40, it.w / 2)) || null;
+      const next = wps.filter((w) => near(w, -it.w / 2 - 900, it.w / 2)).sort((a, b) => local(it, b.m.position.x, b.m.position.z)[0] - local(it, a.m.position.x, a.m.position.z)[0])[0];
+      if (next && next.dvFor !== it.p.id) { next.dvFor = it.p.id; next.dvOut = (cams.length || scales.length) ? !!next.nok : (dv.k++ % 2 === 1); }
+      const f = estopActive() ? null : actOn(it, 'swing');
+      const want = f !== null ? f : !!(next && next.dvOut && running);
+      dv.pos += Math.sign((want ? 1 : 0) - dv.pos) * Math.min(Math.abs((want ? 1 : 0) - dv.pos), dt * 2.5);
+      it.inner.userData.arm.rotation.y = -dv.pos * A;
+      if (dv.cur && dv.pos > 0.8) {
+        const [lx, lz] = local(it, dv.cur.m.position.x, dv.cur.m.position.z);
+        // Kontakt mit der Klappe (Linie vom Drehpunkt unter dem Winkel A)
+        const px = -it.w / 2 + 60, pz = -it.h / 2 + 40, t = (lx - px) * Math.cos(A) + (lz - pz) * Math.sin(A);
+        const d = -(lx - px) * Math.sin(A) + (lz - pz) * Math.cos(A);
+        if (t > 0 && t < 680 && d < 140) {
+          const [ax, az] = world(it, 0, 0), [bx, bz] = world(it, Math.cos(A), Math.sin(A)), V = Math.max(500, (dv.cur.conv && dv.cur.conv.speed) || 350) * 1.3;
+          dv.n++; release(dv.cur, (bx - ax) * V, 0, (bz - az) * V, 0.4);
+        }
+      }
     }
     // Etikettierer: Teil unter dem Stempel → Stempel fährt ab und drückt ein Etikett (mit Strichcode) auf
     for (const lb of labelers) {
@@ -1262,6 +1299,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (['barrier', 'curtain'].includes(it.fam)) state = it.hit ? 'unterbrochen' : 'frei';
     if (it.fam === 'camera') { const cm = cams.find((q) => q.it === it); state = `${cm.n} geprüft · ${cm.last === null ? '–' : cm.last ? 'letztes Teil n. i. O.' : 'letztes Teil i. O.'}`; }
     if (it.fam === 'gantry') { const ga = gantries.find((q) => q.it === it); state = { idle: 'Grundstellung – wartet auf Teil', down: 'senkt ab und greift', up: 'hebt an', move: 'fährt zur Ablage', drop: 'legt ab', back: 'fährt zurück' }[ga.ph] || ga.ph; }
+    if (it.fam === 'diverter') { const dv = diverters.find((q) => q.it === it); state = `${dv.n} Teile auf das Abzweigband geleitet · Klappe ${dv.pos > 0.5 ? 'ausgeschwenkt' : 'in Grundstellung'}`; }
     if (it.fam === 'labeler') { const lb = labelers.find((q) => q.it === it); state = `${lb.n} Etiketten aufgebracht`; }
     if (it.fam === 'scale') { const sc = scales.find((q) => q.it === it); state = `${sc.n} Teile gewogen · Anzeige ${Math.round(sc.shown)} g · Toleranz 470–530 g`; }
     if (it.fam === 'source') state = `Werkstücke: ${/zyl|rund/i.test(it.p.val || '') ? 'Zylinder' : /misch/i.test(it.p.val || '') ? 'gemischt (Quader + Zylinder)' : 'Quader'} – im Plan unter „Wert“: Zylinder, gemischt`;

@@ -40,6 +40,14 @@ export const PLANTS = [
     ],
   },
   {
+    id: 'divert', name: 'Verteilweiche auf zwei Linien',
+    desc: 'Die Schwenkklappe lenkt jedes zweite Teil schräg auf das Abzweigband; die anderen laufen geradeaus weiter. Mit Kamera/Waage in der Linie schleust sie stattdessen den Ausschuss aus.',
+    parts: [
+      L('pl_source', '', 2000, 2500), L('pl_conv_roll3', '-M1', 3900, 2500), L('pl_diverter', '-M4', 4600, 2500),
+      L('pl_conv_roll', '-M3', 4900, 3800, 1), L('pl_bin', '', 4900, 5400), L('pl_conv_roll', '-M2', 6400, 2500), L('pl_bin', '', 7900, 2500),
+    ],
+  },
+  {
     id: 'buffer', name: 'Pufferstrecke (Schwerkraft-Rollenbahn)',
     desc: 'Angetriebenes Band übergibt auf eine geneigte Rollenbahn ohne Antrieb: Teile rollen durch die Hangabtriebskraft (minus Rollwiderstand) und stauen sich am Endanschlag.',
     parts: [
