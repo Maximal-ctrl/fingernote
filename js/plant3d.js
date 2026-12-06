@@ -2346,7 +2346,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     return pts;
   }
   function setTour(on) {
-    if (!on) { tour = null; return; }
+    if (!on) { tour = null; tourCap.hidden = true; return; }
     if (walking && walkBtn) walkBtn.click();
     if (controls.autoRotate && orbitBtn) orbitBtn.click();
     const pts = tourPath();
@@ -2363,6 +2363,11 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     const ang = 0.9 + Math.sin(tour.t * 0.12) * 0.7, dist = 4200, h = 2300 + Math.sin(tour.t * 0.2) * 500;
     const cam = new THREE.Vector3(p.x + Math.cos(ang) * dist, h, p.z + Math.sin(ang) * dist);
     controls.target.lerp(p, Math.min(1, dt * 2.5)); camera.position.lerp(cam, Math.min(1, dt * 1.5));
+    // Bauchbinde: Station/Bauteil, an dem die Kamera gerade vorbeifährt
+    let best = null, bd = 1500;
+    for (const it of items) if (!['conv', 'belt', 'curve', 'fence', 'estop', 'tower', 'prox', 'limit', 'barrier', 'colorsens'].includes(it.fam)) { const d2 = Math.hypot(it.g.position.x - p.x, it.g.position.z - p.z); if (d2 < bd) { bd = d2; best = it; } }
+    const txt = best ? `${best.p.ref ? best.p.ref + ' · ' : ''}${best.sym.name.replace(/\s*\(.*\)$/, '')}` : '';
+    if (txt !== tour.cap) { tour.cap = txt; tourCap.textContent = txt; tourCap.hidden = !txt; tourCap.classList.remove('in'); void tourCap.offsetWidth; tourCap.classList.add('in'); }
   }
   function focusOn(it) {
     // auf die tatsächliche Größe des Modells schauen (hohe Teile wie Schaltschrank, Roboter ganz im Bild)
@@ -2404,6 +2409,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   };
   walkPad.append(el('span'), padBtn('f', '▲', 'Vorwärts'), el('span'), padBtn('l', '◀', 'Links drehen'), padBtn('b', '▼', 'Rückwärts'), padBtn('r', '▶', 'Rechts drehen'));
   stage.append(walkPad);
+  const tourCap = el('div', { class: 'p3d-tourcap', hidden: true, 'aria-live': 'polite' }); stage.append(tourCap);
   function setWalk(v) {
     walking = v; walkPad.hidden = !v; walkKeys.clear();
     if (v) {
