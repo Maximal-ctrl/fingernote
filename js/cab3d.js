@@ -107,7 +107,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     el('div', { class: 'c3d-row sub' },
       toggleBtn('Verdrahtung', true, (v) => { wireGroup.visible = v; }),
       toggleBtn('Kanaldeckel', false, (v) => { lids.visible = v; }),
-      toggleBtn('Gehäuse', true, (v) => { housing.visible = v; outside.visible = v; }),
+      toggleBtn('Gehäuse', true, (v) => { housing.visible = v; outside.visible = v; room.visible = v; }),
       toggleBtn('Füllgrad', false, (v) => { fillGrp.visible = v; if (v) { const f = meta.wiring && meta.wiring.fill ? [...meta.wiring.fill.values()] : []; showCard(f.length ? `<b>Kanal-Füllgrad</b><span>${f.length} Kanäle · max. ${Math.max(...f.map((q) => q.pct))} % · grün ≤ 50 %, gelb ≤ 70 %, rot = zu voll (Reserve für Nachrüstung fehlt)</span>` : '<b>Kanal-Füllgrad</b><span>Erst einen Stromlaufplan verknüpfen – dann wird die Belegung jedes Kanals berechnet.</span>'); } }),
       btn('Wärme', () => heatCard()),
       btn('Material', () => materialCard()),
@@ -171,6 +171,27 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const HD = box3 ? box3.d : Math.max(200, Math.ceil((maxDev + 7.5 + 70) / 50) * 50);
   const T = 2;
   const zBack = -12 - T, zFront = HD - 12 - T; // Rückwand / Vorderkante
+
+  // Aufstellfläche: runder Boden, der weich in den Hintergrund ausläuft, mit Kontaktschatten unter dem Sockel
+  const room = new THREE.Group(); scene.add(room);
+  {
+    const dk = document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d');
+    const g = c.createRadialGradient(128, 128, 10, 128, 128, 128);
+    const rgb = dk ? '64,68,78' : '205,209,216';
+    for (let i = 0; i <= 10; i++) { const t = i / 10; g.addColorStop(t, `rgba(${rgb},${(0.75 * (1 - t * t)).toFixed(3)})`); }
+    c.fillStyle = g; c.fillRect(0, 0, 256, 256);
+    const ft = new THREE.CanvasTexture(cv); ft.colorSpace = THREE.SRGBColorSpace;
+    const R0 = Math.max(HW, HD) * 2.2;
+    const fl = new THREE.Mesh(new THREE.CircleGeometry(R0, 64), new THREE.MeshBasicMaterial({ map: ft, transparent: true, depthWrite: false }));
+    fl.rotation.x = -Math.PI / 2; fl.position.set(0, -HH / 2 - 101, zBack + HD / 2); room.add(fl);
+    const sv = document.createElement('canvas'); sv.width = sv.height = 128; const s2 = sv.getContext('2d');
+    const g2 = s2.createRadialGradient(64, 64, 4, 64, 64, 64); g2.addColorStop(0, 'rgba(0,0,0,0.45)'); g2.addColorStop(0.55, 'rgba(0,0,0,0.18)'); g2.addColorStop(1, 'rgba(0,0,0,0)');
+    s2.fillStyle = g2; s2.fillRect(0, 0, 128, 128);
+    const st = new THREE.CanvasTexture(sv);
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry(HW * 1.5, HD * 1.9), new THREE.MeshBasicMaterial({ map: st, transparent: true, depthWrite: false }));
+    sh.rotation.x = -Math.PI / 2; sh.position.set(0, -HH / 2 - 100, zBack + HD / 2); room.add(sh);
+  }
 
   // ------------------------------------------------ Gehäuse
   const housing = new THREE.Group();
