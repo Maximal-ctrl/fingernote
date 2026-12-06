@@ -1570,6 +1570,24 @@ export class SchematicEditor {
     toast(`${c.name} eingefügt – ▶ oben startet die Simulation`, { ms: 4500 });
   }
 
+  /** Beispielanlagen (Sortierlinie, Drehtisch, Rutsche, Roboterzelle) als neues Blatt einfügen */
+  async plantDialog() {
+    const { PLANTS } = await import('./plants.js');
+    const list = el('div', { class: 'circ-list' }, PLANTS.map((c) => el('button', { class: 'circ-card', dataset: { id: c.id } }, el('b', null, c.name), el('span', null, c.desc))));
+    const id = await dialog({ title: 'Beispielanlage einfügen', wide: true, body: el('div', null, el('p', { class: 'field-hint' }, 'Kommt als neues Blatt – fertig angeordnet und in der 3D-Ansicht sofort mit ▶ Simulation startbar. Danach frei änderbar.'), list),
+      buttons: [{ label: 'Abbrechen', value: null }], onOpen: (box, close) => list.addEventListener('click', (e) => { const b = e.target.closest('.circ-card'); if (b) close(b.dataset.id); }) });
+    if (!id) return;
+    const c = PLANTS.find((q) => q.id === id), k = this.cabK;
+    if (this.sh.parts.length || this.sh.wires.length || this.sh.texts.length) this.addSheet();
+    const before = this.snap();
+    for (const q of c.parts) this.sh.parts.push({ id: uid(), type: q.type, ref: q.ref, x: q.x * k, y: q.y * k, rot: q.rot || 0, mir: false, k, val: '', note: '' });
+    this.sh.meta.title = c.name;
+    this.commit(before);
+    this.refreshSheet();
+    this.action('fit');
+    toast(`${c.name} eingefügt – „3D-Ansicht“ öffnen und ▶ Simulation starten`, { ms: 4500 });
+  }
+
   async plantLink(key, mode, title, hint) {
     const items = (await store.listItems()).filter((i) => i.kind === 'notebook' && !i.deleted && i.mode === mode);
     if (!items.length) { toast(mode === 'cabinet' ? 'Lege zuerst einen Schaltschrank-Aufbauplan an.' : 'Lege zuerst einen Stromlaufplan an.', { ms: 4000 }); return; }
@@ -1847,6 +1865,7 @@ export class SchematicEditor {
     items.push({ sep: true },
       { label: 'Neues Blatt', icon: 'plus', run: () => this.addSheet() },
       ...(this.kind === 'schematic' || this.kind === 'install' ? [{ label: 'Schaltungsvorlage einfügen …', icon: 'book', run: () => this.circuitDialog() }] : []),
+      ...(this.kind === 'plant' ? [{ label: 'Beispielanlage einfügen …', icon: 'book', run: () => this.plantDialog() }] : []),
       { label: 'Blatt duplizieren', icon: 'duplicate', run: () => this.addSheet(true) },
       { label: 'Schriftfeld bearbeiten …', icon: 'pencil', run: () => this.titleDialog() },
       { label: 'Blatt nach vorne', icon: 'arrowUp', disabled: this.idx === 0, run: () => this.moveSheet(-1) },
@@ -3349,6 +3368,7 @@ export class SchematicEditor {
       { label: 'Schriftfeld bearbeiten …', icon: 'pencil', run: () => this.titleDialog() },
       { label: 'Neues Blatt', icon: 'plus', run: () => this.addSheet() },
       ...(this.kind === 'schematic' || this.kind === 'install' ? [{ label: 'Schaltungsvorlage einfügen …', icon: 'book', run: () => this.circuitDialog() }] : []),
+      ...(this.kind === 'plant' ? [{ label: 'Beispielanlage einfügen …', icon: 'book', run: () => this.plantDialog() }] : []),
       ...(this.kind === 'schematic' ? [{ label: 'BMK neu nummerieren …', icon: 'sort', run: () => this.renumber() }] : []),
       ...(this.kind === 'schematic' ? [{ label: this.nb.netNums ? 'Verbindungsnummern ausblenden' : 'Verbindungsnummern anzeigen', icon: 'wire', run: () => { this.nb.netNums = !this.nb.netNums; this.saveSoon(); this.draw(); } }] : []),
       { label: 'Plan prüfen', icon: 'checkCircle', run: () => this.checkDialog() },
