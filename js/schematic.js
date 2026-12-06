@@ -1403,6 +1403,10 @@ export class SchematicEditor {
       if (T(e, 's7_et200')) return ['cab_et200', 'plate', 'A'];
       if (T(e, 'sitop')) return ['cab_psu', 'plate', 'T'];
       if (T(e, 'mpcb')) return ['cab_mpcb', 'plate', 'Q'];
+      if (T(e, 'vfd')) return ['cab_vfd', 'plate', 'T'];
+      if (T(e, 'softstart')) return ['cab_soft', 'plate', 'T'];
+      if (T(e, 'heater')) return ['cab_heater', 'plate', 'E'];
+      if (T(e, 'thermo')) return ['cab_thermo', 'plate', 'B'];
       if (T(e, 'coil', 'coil_on', 'coil_off')) return T(e, 'main', 'main3') ? ['cab_contactor', 'plate', 'Q'] : ['cab_aux', 'plate', 'K'];
       if (T(e, 'main', 'main3')) return ['cab_main', 'plate', 'Q'];
       if (T(e, 'impulse')) return ['cab_impulse', 'plate', 'K'];
@@ -1425,7 +1429,7 @@ export class SchematicEditor {
       if (T(e, 'signal3')) return ['cab_door_tower', 'door-out', 'P'];
       return null;
     };
-    const ORDER = ['Q', 'F', 'K', 'A', 'T', 'P', 'X', 'S'];
+    const ORDER = ['Q', 'F', 'K', 'A', 'T', 'B', 'E', 'P', 'X', 'S'];
     // Motorabgänge sinngemäß nebeneinander: Motorschutz → Schütz(e) → Überlastrelais je Motor als Gruppe
     // (im Stromlaufplan stehen sie im selben Strompfad senkrecht über dem Motor)
     const feeder = new Map();
