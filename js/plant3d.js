@@ -76,6 +76,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       toggleBtn('Kennzahlen', false, (v) => { kpiPanel.hidden = !v; renderKpi(); }),
       (orbitBtn = toggleBtn('Rundflug', false, (v) => { controls.autoRotate = v; controls.autoRotateSpeed = 0.9; })),
       toggleBtn('Halle', true, (v) => { hall.visible = v; }),
+      toggleBtn('🌙 Nacht', false, (v) => setNight(v)),
       toggleBtn('Schatten', true, (v) => { renderer.shadowMap.enabled = v; scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } }); }),
       el('span', { class: 'c3d-sep' }),
       tempoBtn,
@@ -101,7 +102,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const DARK = isDarkUI(); // dunkles Design: dunkle Halle statt heller Fläche
   scene.background = new THREE.Color(DARK ? 0x15161b : 0xf3f4f7);
   const camera = new THREE.PerspectiveCamera(38, 1, 50, 200000);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.45));
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.45); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(6000, 12000, 8000); scene.add(sun);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 20; sun.shadow.radius = 4;
   scene.add(sun.target);
@@ -168,6 +169,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
 
   // Halle: Rückwände mit Betonsockel, Trapezblech und Fensterband, Stahlstützen; Wände blenden sich aus, wenn die Kamera dahinter steht
   const hall = new THREE.Group(); scene.add(hall);
+  const steelD0h = mat(0x5f6670, { m: 0.6, r: 0.4 });
   const hallWalls = [];
   {
     const HH = 6500, gap = 2600;
@@ -197,13 +199,35 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       if (axis === 'x') g.rotation.y = Math.PI / 2;
       g.position.copy(pos); hall.add(g); hallWalls.push({ g, axis, at: axis === 'z' ? pos.z : pos.x });
     };
-    const steelD0 = mat(0x5f6670, { m: 0.6, r: 0.4 });
+    const steelD0 = steelD0h;
     const hx0 = -SW / 2 - gap, hz0 = -SD / 2 - gap, HW = SW + gap * 2, HD = SD + gap * 2;
     wall(HW, 'z', new THREE.Vector3(0, 0, hz0));
     wall(HD, 'x', new THREE.Vector3(hx0, 0, 0));
     // Hallenboden (Beschichtung) um die Anlagenfläche herum
     const hf = new THREE.Mesh(new THREE.PlaneGeometry(HW + 4000, HD + 4000), mat(DARK ? 0x2f3238 : 0xc4c8ce, { r: 0.8 }));
     hf.rotation.x = -Math.PI / 2; hf.position.set(2000 - 0, -2, 2000); hf.userData.hallFloor = true; hall.add(hf);
+  }
+  // Hallenbeleuchtung: Lichtbänder unter dem Dach; nachts leuchten sie und werfen Licht auf die Anlage
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0xf4f6fa, emissive: 0xfff3dd, emissiveIntensity: 0.15, roughness: 0.4 });
+  const nightLights = [];
+  {
+    const nx = Math.max(1, Math.min(4, Math.round(SW / 5000))), nz = Math.max(1, Math.min(3, Math.round(SD / 5000)));
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      const x = -SW / 2 + (SW / nx) * (i + 0.5), z = -SD / 2 + (SD / nz) * (j + 0.5);
+      const f = new THREE.Group(); f.position.set(x, 6200, z); hall.add(f);
+      f.add(box(2600, 60, 260, mat(0x8a909a, { m: 0.5 }), 0, 30, 0), box(2400, 20, 200, lampMat, 0, -10, 0));
+      for (const dx of [-1000, 1000]) f.add(box(8, 900, 8, steelD0h, dx, 480, 0));
+      if (nightLights.length < 8) { const L = new THREE.PointLight(0xffe9c8, 0, 14000, 2); L.position.set(x, 5600, z); scene.add(L); nightLights.push(L); }
+    }
+  }
+  let night = false;
+  function setNight(v) {
+    night = v;
+    scene.background = new THREE.Color(v ? 0x07090d : DARK ? 0x15161b : 0xf3f4f7);
+    hemi.intensity = v ? 0.1 : 1.45; sun.intensity = v ? 0.08 : 2.2; fillL.intensity = v ? 0.05 : 0.5;
+    lampMat.emissiveIntensity = v ? 2.4 : 0.15;
+    for (const L of nightLights) L.intensity = v ? 1.2e7 : 0;
+    renderer.toneMappingExposure = v ? 1.0 : 1.05;
   }
   const hallCull = () => { for (const w of hallWalls) w.g.visible = (w.axis === 'z' ? camera.position.z : camera.position.x) > w.at + 400; };
 
