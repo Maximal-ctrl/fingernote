@@ -4,7 +4,7 @@
 // Stationen bearbeiten sie. Mit verknüpftem Stromlaufplan: Motoren laufen, wenn ihr Schütz anzieht; Lichtschranken
 // melden sich im Stromlaufplan; Taster werden im Bedienfeld gedrückt.
 import { el, isDarkUI, snap3D, safeFileName } from './util.js';
-import { getSym, partBox, allSymbols, PLANT_CATEGORIES, drawSymbol } from './schem-symbols.js';
+import { getSym, partBox, allSymbols, PLANT_CATEGORIES, symIcon } from './schem-symbols.js';
 import { FupRuntime, plantIO, openFupEditor, plantAutoFup } from './fup.js';
 import * as store from './store.js';
 import { toast } from './ui.js';
@@ -1689,21 +1689,6 @@ export async function openPlant3D(sheet, scale, meta = {}) {
 
   // ------------------------------------------------ Bauteile in 3D setzen (auf den Hallenboden)
   let placeType = null;
-  /** kleines Symbolbild (Draufsicht aus dem Anlagenplan) für die Palette */
-  function symIcon(type, sym) {
-    const cv = document.createElement('canvas'), W = 34, H = 24, dpr = 2; cv.width = W * dpr; cv.height = H * dpr; cv.className = 'p3d-ico';
-    const c = cv.getContext('2d'); c.scale(dpr, dpr);
-    const sc = Math.min((W - 4) / (sym.cw || 100), (H - 4) / (sym.ch || 100));
-    c.translate(W / 2, H / 2);
-    const pen = {
-      line(x1, y1, x2, y2, col) { c.strokeStyle = col; c.lineWidth = 0.8; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); },
-      poly(pts, close, fill, stroke) { c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); if (close) c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = 0.8; c.stroke(); } },
-      circle(x, y, r, fill, stroke) { c.beginPath(); c.arc(x, y, Math.max(0.4, r), 0, Math.PI * 2); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = 0.8; c.stroke(); } },
-      text() {},
-    };
-    try { drawSymbol(pen, { type, x: 0, y: 0, rot: 0, k: sc }, '#3d424d'); } catch { /* Symbol ohne Zeichnung */ }
-    return cv;
-  }
   function togglePalette(show = palette.hidden) {
     palette.hidden = !show;
     placeBtn.classList.toggle('on', show);
@@ -1714,7 +1699,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     palette.replaceChildren(el('div', { class: 'p3d-h' }, 'Bauteil wählen, dann auf den Boden tippen'),
       ...PLANT_CATEGORIES.filter((c) => c !== 'Eigene Bauteile').map((cat) => el('div', null, el('div', { class: 'p3d-sub' }, cat.replace('Anlage – ', '')),
         el('div', { class: 'p3d-chips' }, Object.entries(all).filter(([, v]) => v.cat === cat).map(([k, v]) => {
-          const b = el('button', { class: `p3d-chip ${placeType === k ? 'on' : ''}`, type: 'button' }, symIcon(k, v), v.name.replace(/\s*\(.*\)$/, ''));
+          const b = el('button', { class: `p3d-chip ${placeType === k ? 'on' : ''}`, type: 'button' }, symIcon(k), v.name.replace(/\s*\(.*\)$/, ''));
           b.addEventListener('click', () => { placeType = placeType === k ? null : k; palette.querySelectorAll('.p3d-chip').forEach((x) => x.classList.toggle('on', x === b && !!placeType)); });
           return b;
         })))));

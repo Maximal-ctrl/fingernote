@@ -573,6 +573,25 @@ export function isVertical(part) {
   return Math.abs(p[0].x - p[p.length - 1].x) < Math.abs(p[0].y - p[p.length - 1].y);
 }
 
+/** Kleines Vorschaubild eines Bauteils (Canvas 34 × 24) – für Paletten in den 3D-Ansichten. */
+export function symIcon(type) {
+  const sym = getSym(type);
+  const cv = document.createElement('canvas'), W = 34, H = 24, dpr = 2; cv.width = W * dpr; cv.height = H * dpr; cv.className = 'p3d-ico';
+  if (!sym) return cv;
+  const c = cv.getContext('2d'); c.scale(dpr, dpr);
+  const sc = Math.min((W - 4) / (sym.cw || 100), (H - 4) / (sym.ch || 100));
+  c.translate(W / 2, H / 2);
+  const st = (col) => { c.strokeStyle = col; c.lineWidth = 0.8; c.stroke(); };
+  const pen = {
+    line(x1, y1, x2, y2, col) { c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); st(col); },
+    poly(pts, close, fill, stroke) { c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); if (close) c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) st(stroke); },
+    circle(x, y, r, fill, stroke) { c.beginPath(); c.arc(x, y, Math.max(0.4, r), 0, Math.PI * 2); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) st(stroke); },
+    text() {},
+  };
+  try { drawSymbol(pen, { type, x: 0, y: 0, rot: 0, k: sc }, '#3d424d'); } catch { /* Symbol ohne Zeichnung */ }
+  return cv;
+}
+
 /** Zeichnet ein Bauteil mit einem „Stift“ (Canvas oder SVG). */
 export function drawSymbol(pen, part, color) {
   const sym = getSym(part.type);

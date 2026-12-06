@@ -8,7 +8,7 @@
 //   Biegeradius einstellbar, Leitung/Gerät antippen = Infos
 // three.js wird erst beim Öffnen geladen (lib/three.module.min.js, MIT-Lizenz).
 import { el, snap3D, safeFileName } from './util.js';
-import { getSym, partBox, drawSymbol, allSymbols, CABINET_CATEGORIES } from './schem-symbols.js';
+import { getSym, partBox, drawSymbol, allSymbols, CABINET_CATEGORIES, symIcon } from './schem-symbols.js';
 
 const DEPTH = [
   [/^cab_(mcb|rcd|rcbo|spd|timer|impulse|stair|bell)/, 70], [/^cab_main$/, 75], [/^cab_meter/, 65], [/^cab_socket/, 60],
@@ -964,7 +964,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
         if (!list.length) return null;
         return el('div', null, el('div', { class: 'p3d-sub' }, cat.replace('Schaltschrank – ', '')),
           el('div', { class: 'p3d-chips' }, list.map(([k2, v]) => {
-            const b = el('button', { class: `p3d-chip ${placeType === k2 ? 'on' : ''}`, type: 'button', dataset: { type: k2 } }, v.name.replace(/\s*\(.*\)$/, ''));
+            const b = el('button', { class: `p3d-chip ${placeType === k2 ? 'on' : ''}`, type: 'button', dataset: { type: k2 } }, symIcon(k2), v.name.replace(/\s*\(.*\)$/, ''));
             b.addEventListener('click', () => { placeType = placeType === k2 ? null : k2; palette.querySelectorAll('.p3d-chip').forEach((x) => x.classList.toggle('on', x === b && !!placeType)); });
             return b;
           })));
