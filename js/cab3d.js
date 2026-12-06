@@ -260,6 +260,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const hole = mat(0x2b2f36, { r: 0.9 });
   const orange = mat(0xf08c00, { r: 0.5 });
   const lever = mat(0x2b2f36, { r: 0.4 });
+  const fanRotors = [];
   function modelDevice(p, sym, w, h, d) {
     const g = new THREE.Group();
     const fam = familyOf(p, sym);
@@ -381,7 +382,15 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       const scr = new THREE.Mesh(geoBox(w * 0.89, h * 0.76, 1), new THREE.MeshStandardMaterial({ color: 0x9fc6e8, emissive: 0x3b6e99, emissiveIntensity: 0.6, roughness: 0.2 }));
       scr.position.set(0, h * 0.05, 8.6); g.add(scr);
     } else if (fam === 'fan') {
-      g.add(frontBox(w, h, 14, tex, mat(0xd9dce1), 0, 0, 7));
+      // Rahmen mit Lamellengitter, dahinter dreht sich der Rotor (sichtbar zwischen den Lamellen)
+      const fr = mat(0xd9dce1), r0 = Math.min(w, h) * 0.4;
+      g.add(box(w, h, 3, mat(0x2b2f36), 0, 0, 1.5));
+      g.add(box(w, (h - 2 * r0) / 2, 16, fr, 0, (h + 2 * r0) / 4, 8), box(w, (h - 2 * r0) / 2, 16, fr, 0, -(h + 2 * r0) / 4, 8));
+      g.add(box((w - 2 * r0) / 2, 2 * r0, 16, fr, (w + 2 * r0) / 4, 0, 8), box((w - 2 * r0) / 2, 2 * r0, 16, fr, -(w + 2 * r0) / 4, 0, 8));
+      const rotor = new THREE.Group(), bm = mat(0x3a3f47, { r: 0.5 });
+      const hub = cyl(r0 * 0.28, 8, bm, 18); hub.rotation.x = Math.PI / 2; rotor.add(hub);
+      for (let i = 0; i < 5; i++) { const b = box(r0 * 0.95, r0 * 0.32, 2, bm, r0 * 0.5, 0, 0); b.rotation.x = 0.35; const arm = new THREE.Group(); arm.add(b); arm.rotation.z = i * Math.PI * 2 / 5; rotor.add(arm); }
+      rotor.position.z = 7; g.add(rotor); fanRotors.push(rotor);
       for (let i = -4; i <= 4; i++) g.add(box(w * 0.8, 3, 4, mat(0xbfc3c9), 0, i * 11, 15));
     } else if (fam === 'cee') {
       const c = p.type.includes('16_3') ? 0x1f6fd6 : 0xd62828;
@@ -1085,7 +1094,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   };
   let anim = true;
   const stopSim = () => { if (sim) { clearInterval(simTimer); sim = null; } };
-  const loop = () => { if (!anim) return; controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); };
+  const loop = () => { if (!anim) return; for (const r of fanRotors) r.rotation.z -= 0.35; controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); };
   window.addEventListener('resize', resize);
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
