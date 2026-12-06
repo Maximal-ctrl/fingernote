@@ -2499,7 +2499,7 @@ export class SchematicEditor {
   }
 
   /** Anlagenplan: Förderer, Kurven, Rutschen, Behälter, Zuführungen bündig und in Flussrichtung aneinander andocken. */
-  plantDock(part) {
+  plantDock(part, tryRot = false) {
     const FLOW = new Set(['conv', 'belt', 'chute', 'curve', 'lift']);
     const fam = (p) => getSym(p.type)?.model;
     const f0 = fam(part);
@@ -2517,6 +2517,7 @@ export class SchematicEditor {
       const d = dir(1, 0);
       return { inP: P(-w / 2, 0), dIn: d, outP: P(w / 2, 0), dOut: d, len: w * k, dep: h * k };
     };
+    const search = () => {
     const me = geo(part);
     const tol = Math.max(900 * this.cabK, 14 / this.view.s);
     const eq = (a, b) => Math.abs(a[0] - b[0]) < 0.01 && Math.abs(a[1] - b[1]) < 0.01;
@@ -2555,7 +2556,19 @@ export class SchematicEditor {
         consider([part.x, part.y], [g.outP[0] + g.dOut[0] * r, g.outP[1] + g.dOut[1] * r]);
       }
     }
+    return best;
+    };
+    let best = search();
+    // Frisch gesetzte Förderer drehen sich selbst in Flussrichtung des nächsten offenen Bandendes
+    if (!best && tryRot && FLOW.has(f0) && f0 !== 'lift') {
+      const r0 = part.rot || 0;
+      let pick = null;
+      for (let r = 0; r < 4; r++) { part.rot = r; const b = search(); if (b && (!pick || b.dist < pick.b.dist)) pick = { r, b }; }
+      part.rot = pick ? pick.r : r0;
+      best = pick && pick.b;
+    }
     if (best) { part.x += best.dx; part.y += best.dy; }
+    return !!best;
   }
 
   /** Anlagenplan prüfen: offene Bandenden, Sensoren neben dem Band, überlappende Maschinen, fehlende/doppelte BMK. */
@@ -2643,8 +2656,8 @@ export class SchematicEditor {
   }
 
   /** Gerät auf eine Hutschiene einrasten und an Nachbargeräte andocken. */
-  dock(part) {
-    if (this.kind === 'plant') { this.plantDock(part); return; }
+  dock(part, fresh = false) {
+    if (this.kind === 'plant') { this.plantDock(part, fresh); return; }
     const b0 = partBox(part);
     const h = b0.y1 - b0.y0, w = b0.x1 - b0.x0;
     let best = null, bd = Infinity;
@@ -2901,7 +2914,7 @@ export class SchematicEditor {
       ref = orphan ? orphan.ref : this.nextRef(sym.prefix);
     } else if (sym.prefix) ref = this.nextRef(sym.prefix);
     const part = { id: uid(), type: this.placeType, x, y, rot: this.placeRot || 0, mir: !!this.placeMir, ref, val: sym.val || '', note: '' };
-    if (sym.kind === 'cab') { part.k = this.cabK; part.x = x; part.y = y; this.dock(part); }
+    if (sym.kind === 'cab') { part.k = this.cabK; part.x = x; part.y = y; this.dock(part, true); }
     if (sym.custom) {
       const list = (this.nb.schSymbols || []).filter((c) => c.id !== sym.id);
       const { custom, cat, ...def } = sym;
