@@ -125,6 +125,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       btn('Material', () => materialCard()),
       meta.makeSim ? toggleBtn('Prüfer', false, (v) => probeMode(v)) : null,
       btn('📷 Foto', () => photo()),
+      btn('🔧 Aufbau', () => assemble()),
       el('span', { class: 'c3d-sep' }),
       doorSeg, doorWrap,
       el('span', { class: 'c3d-sep' }),
@@ -499,7 +500,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     g.position.set(X((b.x0 + b.x1) / 2), Y((b.y0 + b.y1) / 2), base);
     scene.add(g);
     pickables.push(g);
-    devices.push({ p, sym, x0: g.position.x - w / 2, x1: g.position.x + w / 2, y0: g.position.y - h / 2, y1: g.position.y + h / 2, z: base + d, w, h, din: sym.din });
+    devices.push({ g, base, p, sym, x0: g.position.x - w / 2, x1: g.position.x + w / 2, y0: g.position.y - h / 2, y1: g.position.y + h / 2, z: base + d, w, h, din: sym.din });
   }
 
   // ------------------------------------------------ Tür und Außenteile
@@ -1111,7 +1112,32 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   };
   let anim = true;
   const stopSim = () => { if (sim) { clearInterval(simTimer); sim = null; } };
-  const loop = () => { if (!anim) return; for (const r of fanRotors) r.rotation.z -= 0.35; controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); };
+  // Montage-Film: Geräte setzen sich nacheinander (oben links → unten rechts) auf Schiene und Platte, danach kommt die Verdrahtung
+  let asm = null;
+  function assemble() {
+    if (asm) return;
+    const order = devices.filter((d) => d.g && d.g.parent).sort((a, b) => (b.y0 + b.y1) - (a.y0 + a.y1) || a.x0 - b.x0);
+    if (!order.length) { showCard('<b>Aufbau</b><span>Noch keine Geräte auf der Montageplatte.</span>'); return; }
+    asm = { t: 0, order, wires: wireGroup.visible, last: performance.now() };
+    wireGroup.visible = false;
+    for (const d of order) d.g.visible = false;
+    if (door.visible && +doorAng.value < 10) setDoorMode('open');
+    showCard(`<b>Aufbau</b><span>${order.length} Geräte werden montiert …</span>`);
+  }
+  function asmStep() {
+    if (!asm) return;
+    const now = performance.now(), dt = Math.min(0.05, (now - asm.last) / 1000); asm.last = now; asm.t += dt;
+    const per = Math.max(0.12, Math.min(0.35, 6 / asm.order.length));
+    asm.order.forEach((d, i) => {
+      const u = (asm.t - i * per) / 0.55;
+      if (u <= 0) return;
+      const e = u >= 1 ? 1 : 1 - Math.pow(1 - u, 3);
+      d.g.visible = true; d.g.position.z = d.base + (1 - e) * 420;
+    });
+    const tEnd = (asm.order.length - 1) * per + 0.55;
+    if (asm.t > tEnd + 0.2) { wireGroup.visible = asm.wires; showCard(`<b>Aufbau fertig</b><span>${asm.order.length} Geräte montiert${asm.wires ? ', Verdrahtung eingeblendet' : ''}.</span>`); asm = null; }
+  }
+  const loop = () => { if (!anim) return; asmStep(); for (const r of fanRotors) r.rotation.z -= 0.35; controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); };
   window.addEventListener('resize', resize);
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
