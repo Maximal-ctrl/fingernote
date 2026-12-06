@@ -480,7 +480,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   };
   const sinkUnder = (x, z, pad = 0) => sinks.find((q) => { const [lx, lz] = local(q.it, x, z); return Math.abs(lx) < q.it.w / 2 + pad && Math.abs(lz) < q.it.h / 2 + pad; });
   /** Teil wird frei beweglich (Schwerkraft, Aufprall, Reibung) */
-  const release = (w, vx, vy, vz) => { w.state = 'fall'; w.vel = new THREE.Vector3(vx, vy, vz); w.spin = (Math.random() - 0.5) * 6; w.conv = null; };
+  const release = (w, vx, vy, vz, push = 0) => { w.state = 'fall'; w.vel = new THREE.Vector3(vx, vy, vz); w.spin = push ? 0 : (Math.random() - 0.5) * 6; w.from = w.conv; w.push = push; w.conv = null; };
 
   async function loadSchematic() {
     if (!nb.linkSch) return null;
@@ -691,13 +691,13 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         // FUP: ausfahren solange 1, sonst einfahren; beim Ausfahren wird ein Teil davor abgeschoben
         const target = f ? 1 : 0;
         ps.pos += Math.sign(target - ps.pos) * Math.min(Math.abs(target - ps.pos), dt * 1.6);
-        if (f && ps.pos > 0.25) { const w = wps.find(inFront); if (w) { const d = dir(); release(w, d[0] * 1500, 0, d[1] * 1500); } }
+        if (f && ps.pos > 0.25) { const w = wps.find(inFront); if (w) { const d = dir(); release(w, d[0] * 1500, 0, d[1] * 1500, 0.4); } }
         it.inner.userData.rod.position.x = it.w * 0.25 + ps.pos * 450;
         continue;
       }
       ps.cool -= dt;
       const target = wps.find((w) => inFront(w) && (!cams.length || w.nok));
-      if (target && ps.cool <= 0 && !estopActive()) { ps.ext = 1; ps.cool = 2; const d = dir(); release(target, d[0] * 1500, 0, d[1] * 1500); }
+      if (target && ps.cool <= 0 && !estopActive()) { ps.ext = 1; ps.cool = 2; const d = dir(); release(target, d[0] * 1500, 0, d[1] * 1500, 0.4); }
       ps.ext = Math.max(0, ps.ext - dt * 0.8);
       ps.pos = Math.sin(Math.min(1, ps.ext) * Math.PI);
       it.inner.userData.rod.position.x = it.w * 0.25 + ps.pos * 450;
@@ -736,7 +736,9 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const w of wps) if (w.state === 'fall') {
       const P = w.m.position;
       // Auflage: solange das Teil noch über einem Förderer liegt, trägt dieser es (Kippkante)
-      const onBelt = convs.some((c) => onConv(c, P.x, P.z, -60));
+      // ein anderer Förderer (z. B. seitlich beim Abschieben) hat Vorrang vor dem Herkunftsband
+      const belt = convs.find((c) => c !== w.from && onConv(c, P.x, P.z, -60)) || (w.from && onConv(w.from, P.x, P.z, -60) ? w.from : null);
+      const onBelt = !!belt;
       w.vel.y -= G * dt;
       P.addScaledVector(w.vel, dt);
       const sk = sinkUnder(P.x, P.z, -40);
@@ -752,7 +754,21 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       if (P.y <= floorY) {
         P.y = floorY;
         if (sk && !onBelt) { stackInto(sk, w); continue; }
-        if (onBelt) { w.vel.y = 0; continue; }
+        if (onBelt) {
+          w.vel.y = 0;
+          // auf einem fremden Förderer: Rollenreibung bremst die Querbewegung, danach übernimmt das Band das Teil
+          if (belt !== w.from) {
+            w.push = (w.push || 0) - dt;
+            if (w.push <= 0) {
+              const sp = Math.hypot(w.vel.x, w.vel.z), dv = 0.35 * G * dt;
+              if (sp <= Math.max(dv, 120)) {
+                const q = onConv(belt, P.x, P.z, 0);
+                if (q) { w.state = 'conv'; w.conv = belt; w.s = Math.max(0, q.s); w.from = null; w.m.rotation.set(0, 0, 0); P.y = H_CONV + 80; }
+              } else { w.vel.x *= (sp - dv) / sp; w.vel.z *= (sp - dv) / sp; }
+            }
+          }
+          continue;
+        }
         if (w.vel.y < -700) { w.vel.y = -w.vel.y * BOUNCE; w.vel.x *= 0.6; w.vel.z *= 0.6; w.spin *= 0.5; }
         else {
           // rutscht aus: Gleitreibung bremst mit μ·g
