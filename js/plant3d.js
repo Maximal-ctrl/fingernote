@@ -34,6 +34,9 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const sigPanel = el('div', { class: 'p3d-sig glass', hidden: true, role: 'status', 'aria-label': 'Signale der Anlage' });
   const kpiPanel = el('div', { class: 'p3d-sig p3d-kpi glass', hidden: true, role: 'status', 'aria-label': 'Kennzahlen der Anlage' });
   const logPanel = el('div', { class: 'p3d-sig p3d-log glass', hidden: true, role: 'log', 'aria-label': 'Meldungen der Anlage' });
+  // Kennzahlen: Inhalt wird laufend neu aufgebaut, die Bericht-Taste bleibt stehen (sonst gehen Klicks verloren)
+  const kpiBody = el('div');
+  kpiPanel.append(kpiBody, el('div', { class: 'p3d-cardbtns' }, el('button', { class: 'ctx-btn', type: 'button', onclick: () => shiftReport() }, '⤓ Schichtbericht (CSV)')));
   const dock = el('div', { class: 'p3d-dock' }, kpiPanel, logPanel, sigPanel);
   const ctrl = el('div', { class: 'p3d-ctrl glass', hidden: true });
   const btn = (t, fn, on, cls = '') => { const b = el('button', { class: `c3d-btn ${on ? 'on' : ''} ${cls}`, type: 'button' }, t); b.addEventListener('click', () => fn(b)); return b; };
@@ -1634,7 +1637,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     const pct = (v) => `${Math.round(v * 100)} %`;
     const bar = (lab, v, hint) => el('div', { class: 'p3d-kbar' }, el('span', null, lab), el('i', null, el('u', { style: `width:${Math.round(v * 100)}%` })), el('b', null, pct(v)), hint ? el('small', null, hint) : null);
     const kwh = kpi.E / 3.6e6;
-    kpiPanel.replaceChildren(
+    kpiBody.replaceChildren(
       el('div', { class: 'p3d-h' }, 'Kennzahlen', el('small', null, ` · ${simT.toFixed(0)} s Laufzeit`)),
       el('div', { class: 'p3d-oee' }, el('b', null, simT > 5 ? pct(A * L * Q) : '–'), el('span', null, 'OEE (Gesamtanlageneffektivität)')),
       sparkKpi(),
@@ -1644,6 +1647,30 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       el('div', { class: 'p3d-kline' }, `Leistungsaufnahme ≈ ${(kpi.P / 1000).toFixed(2).replace('.', ',')} kW · Energie ${(kwh * 1000).toFixed(1).replace('.', ',')} Wh${kpi.good ? ` · ${(kwh * 1000 / kpi.good).toFixed(2).replace('.', ',')} Wh je Gutteil` : ''}`),
       (() => { const b = convs.filter((c) => (c.qT || 0) > 0).sort((a, b2) => b2.qT - a.qT)[0]; if (!b || simT < 10 || b.qT / simT < 0.05) return el('div', { class: 'p3d-kline' }, 'Engpass: keiner – alle Förderer laufen frei'); return el('div', { class: 'p3d-kline warn' }, `Engpass: ${b.p.ref ? b.p.ref + ' ' : ''}${b.sym.name.replace(/\s*\(.*\)$/, '')} – Teile stauen sich ${Math.round(b.qT / simT * 100)} % der Zeit${b.grav ? ' (Pufferbahn: gewollt)' : ''}`); })(),
       kpi.air > 0 ? el('div', { class: 'p3d-kline' }, `Druckluft ≈ ${kpi.air.toFixed(1).replace('.', ',')} NL · ${(kpi.air / Math.max(1, simT) * 60).toFixed(1).replace('.', ',')} NL/min · Kosten ≈ ${(kpi.air / 1000 * 2.5).toFixed(3).replace('.', ',')} € (2,5 ct/m³)`) : '');
+  }
+  /** Schichtbericht als CSV (Semikolon, für Excel/Numbers): Kennzahlen, Behälter, Meldungen, Verlauf */
+  async function shiftReport() {
+    const title = (meta.title || 'Anlage').replace(/ – 3D$/, '');
+    const done = sinks.reduce((a2, q) => a2 + q.n, 0), up = Math.max(0, simT - kpi.tDown);
+    const A = simT > 0 ? up / simT : 1, ideal = up / 4.5 * Math.max(1, feeders.length);
+    const L = ideal > 0.5 ? Math.min(1, done / ideal) : 0, Q = done + scrap ? kpi.good / (done + scrap) : 1;
+    const n = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
+    const q = (t) => `"${String(t).replace(/"/g, '""')}"`;
+    const mmss = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+    const rows = [
+      ['Schichtbericht', title], ['Erstellt', new Date().toLocaleString('de-DE')], ['Laufzeit (s)', n(simT, 0)], [],
+      ['Kennzahl', 'Wert'],
+      ['OEE (%)', n(A * L * Q * 100)], ['Verfügbarkeit (%)', n(A * 100)], ['Leistung (%)', n(L * 100)], ['Qualität (%)', n(Q * 100)],
+      ['Stillstand (s)', n(kpi.tDown, 0)], ['Fertige Teile', done], ['Gutteile', kpi.good], ['Ausschuss', nokCount], ['Heruntergefallen', scrap],
+      ['Energie (Wh)', n(kpi.E / 3600)], ['Druckluft (NL)', n(kpi.air)], [],
+      ['Ablage', 'Teile', 'davon n. i. O.'], ...sinks.map((sk) => [`${sk.it.p.ref || ''} ${sk.it.sym.name}`.trim(), sk.n, sk.bad || 0]), [],
+      ['Förderer', 'Stauzeit (s)'], ...convs.map((c) => [`${c.p.ref || ''} ${c.sym.name}`.trim(), n(c.qT || 0, 0)]), [],
+      ['Zeit (mm:ss)', 'Fertige Teile gesamt'], ...kpiHist.map((v, i) => [mmss((i + 1) * 5), v]), [],
+      ['Zeit (mm:ss)', 'Art', 'Meldung'], ...logBuf.slice().reverse().map((m) => [mmss(m.t), { info: 'Info', warn: 'Warnung', err: 'Störung' }[m.level] || m.level, m.text]),
+    ];
+    const csv = '\ufeff' + rows.map((r) => r.map((c) => (typeof c === 'number' ? c : q(c))).join(';')).join('\r\n');
+    const { offerFile } = await import('./editor-ui.js');
+    offerFile(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${safeFileName(title)} – Schichtbericht.csv`, 'Schichtbericht');
   }
   /** Kleines Diagramm: fertige Teile pro Minute (gleitend über 30 s) */
   function sparkKpi() {
