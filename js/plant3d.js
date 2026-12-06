@@ -948,8 +948,16 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const stackInto = (sinkAt, w) => {
     thunk(sinkAt.it.fam === 'bin' ? 0.5 : 0.35);
     if (sinkAt.rk) { const [px, pz] = world(sinkAt.it, sinkAt.rk.L.xIn, 0); w.m.position.set(px, 190, pz); w.state = 'rackq'; sinkAt.n++; if (w.nok) sinkAt.bad++; else kpi.good++; badgeDraw(sinkAt); w.m.rotation.set(0, 0, 0); sinkAt.rk.q.push(w); return; }
-    w.state = 'stacked'; sinkAt.n++; if (w.nok) sinkAt.bad++; else kpi.good++; badgeDraw(sinkAt);
-    const i = sinkAt.n - 1, per = 6;
+    // voll (Behälter 3 Lagen, Palette 4 Lagen) → gegen einen leeren getauscht, Zählung läuft weiter
+    const cap = sinkAt.it.fam === 'bin' ? 18 : 24;
+    sinkAt.fill = sinkAt.fill || 0;
+    if (sinkAt.fill >= cap) {
+      for (const o of wps) if (o.state === 'stacked' && o.sk === sinkAt) o.state = 'done';
+      sinkAt.fill = 0; sinkAt.swaps = (sinkAt.swaps || 0) + 1;
+      logMsg('info', `${sinkAt.it.sym.name.replace(/\s*[\d×\s]+$/, '').replace(/\s*\/.*$/, '')} voll (${cap} Teile) – gegen leeren getauscht (${sinkAt.swaps}.)`);
+    }
+    w.state = 'stacked'; w.sk = sinkAt; sinkAt.n++; if (w.nok) sinkAt.bad++; else kpi.good++; badgeDraw(sinkAt);
+    const i = sinkAt.fill++, per = 6;
     // Ablageraster an die Behältergröße anpassen (Teil 210 mm breit, Wand 20 mm) – nichts ragt durch die Wand
     const sx = Math.max(0, Math.min(300, sinkAt.it.w / 2 - 135)), sz = Math.max(0, Math.min(130, sinkAt.it.h / 2 - 135));
     const [lx, lz] = [((i % 3) - 1) * sx, ((Math.floor(i / 3) % 2) - 0.5) * 2 * sz];
@@ -1026,7 +1034,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     return true;
   };
   const spawnOn = (conv) => {
-    if (wps.length > 40) return;
+    if (wps.filter((w) => w.state !== 'stacked').length > 40) return;
     // Platz am Anfang?
     if (wps.some((w) => w.conv === conv && w.s < 300)) return;
     // Werkstückform aus dem Wert der nächsten Zuführung: „Zylinder“, „gemischt“ oder (Standard) Quader
@@ -1665,7 +1673,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     // Abgearbeitete Teile entfernen
     for (let i = wps.length - 1; i >= 0; i--) if (wps[i].state === 'done') { scene.remove(wps[i].m); wps.splice(i, 1); }
     const stacked = wps.filter((w) => w.state === 'stacked');
-    if (stacked.length > 24) { const old = stacked[0]; scene.remove(old.m); wps.splice(wps.indexOf(old), 1); }
+    if (stacked.length > 160) { const old = stacked[0]; scene.remove(old.m); wps.splice(wps.indexOf(old), 1); } // Sicherheitsgrenze (Behälter tauschen sonst selbst)
     updateTowers();
     updateStatus();
   }
@@ -1903,7 +1911,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       ['OEE (%)', n(A * L * Q * 100)], ['Verfügbarkeit (%)', n(A * 100)], ['Leistung (%)', n(L * 100)], ['Qualität (%)', n(Q * 100)],
       ['Stillstand (s)', n(kpi.tDown, 0)], ['Fertige Teile', done], ['Gutteile', kpi.good], ['Ausschuss', nokCount], ['Heruntergefallen', scrap],
       ['Energie (Wh)', n(kpi.E / 3600)], ['Druckluft (NL)', n(kpi.air)], [],
-      ['Ablage', 'Teile', 'davon n. i. O.'], ...sinks.map((sk) => [`${sk.it.p.ref || ''} ${sk.it.sym.name}`.trim(), sk.n, sk.bad || 0]), [],
+      ['Ablage', 'Teile', 'davon n. i. O.', 'Wechsel (voll)'], ...sinks.map((sk) => [`${sk.it.p.ref || ''} ${sk.it.sym.name}`.trim(), sk.n, sk.bad || 0, sk.swaps || 0]), [],
       ['Förderer', 'Stauzeit (s)'], ...convs.map((c) => [`${c.p.ref || ''} ${c.sym.name}`.trim(), n(c.qT || 0, 0)]), [],
       ['Zeit (mm:ss)', 'Fertige Teile gesamt'], ...kpiHist.map((v, i) => [mmss((i + 1) * 5), v]), [],
       ['Zeit (mm:ss)', 'Art', 'Meldung'], ...logBuf.slice().reverse().map((m) => [mmss(m.t), { info: 'Info', warn: 'Warnung', err: 'Störung' }[m.level] || m.level, m.text]),
@@ -1935,7 +1943,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const wd of welders) { wd.t = 0; wd.done = false; wd.n = 0; }
     for (const a of agvs) Object.assign(a, { x: -a.it.w / 2 + 430, v: 0, ph: 'wait', load: null, n: 0, t: 0 });
     for (const sk of racks) Object.assign(sk.rk, { q: [], cur: null, ph: 'idle', x: sk.rk.L.xIn, y: 90, z: 0, full: false });
-    for (const s of sinks) { s.n = 0; s.bad = 0; badgeDraw(s); }
+    for (const s of sinks) { s.n = 0; s.bad = 0; s.fill = 0; s.swaps = 0; badgeDraw(s); }
     scrap = 0; nokCount = 0;
     for (const cm of cams) { cm.last = null; cm.n = 0; cm.cur = null; }
     for (const sp of stoppers) { sp.waiting = null; sp.open = 0; sp.wait = 0; }
