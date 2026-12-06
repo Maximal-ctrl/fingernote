@@ -509,6 +509,8 @@ const IO = {
   gantry: { sig: [['part', 'Teil am Abholplatz A'], ['busy', 'Umsetzer in Bewegung'], ['home', 'Umsetzer in Grundstellung']], act: [['hold', 'Umsetzer sperren (nicht greifen)']] },
   colorsens: { sig: [['part', 'Farbsensor: Teil erkannt'], ['match', 'Farbsensor: gesuchte Farbe']] },
   oven: { sig: [['part', 'Ofen: Teil im Ofen'], ['hot', 'Ofen: Solltemperatur erreicht']], act: [['heat', 'Ofen heizen']] },
+  agv: { sig: [['home', 'FTS: an der Ladestation'], ['loaded', 'FTS: beladen'], ['moving', 'FTS: fährt']] },
+  rack: { sig: [['busy', 'Hochregallager: Regalbediengerät arbeitet'], ['full', 'Hochregallager: alle Fächer belegt']] },
   packer: { sig: [['part', 'Verpackung: Teil in der Station'], ['done', 'Verpackung: Teil verpackt']], act: [['pack', 'Verpackung: Karton aufsetzen']] },
   painter: { sig: [['part', 'Lackierkabine: Teil im Tunnel'], ['done', 'Lackierkabine: Teil lackiert']], act: [['spray', 'Lackierkabine sprühen']] },
   diverter: { sig: [['part', 'Weiche: Teil an der Klappe'], ['out', 'Weiche: Klappe ausgeschwenkt']], act: [['swing', 'Weiche schwenken (Abzweig)']] },

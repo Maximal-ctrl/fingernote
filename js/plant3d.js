@@ -1042,6 +1042,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const lb of labelers) { sigVals.set(`${lb.it.p.id}:part`, !!lb.cur); sigVals.set(`${lb.it.p.id}:done`, !!(lb.cur && lb.cur.labeled)); }
     for (const cs of colSens) { sigVals.set(`${cs.it.p.id}:part`, !!cs.cur); sigVals.set(`${cs.it.p.id}:match`, !!(cs.cur && cs.cur.colOut)); }
     for (const ov of ovens) { sigVals.set(`${ov.it.p.id}:part`, !!ov.cur); sigVals.set(`${ov.it.p.id}:hot`, ov.T > OVEN_SET - 40); }
+    for (const a of agvs) { sigVals.set(`${a.it.p.id}:home`, a.ph === 'wait'); sigVals.set(`${a.it.p.id}:loaded`, !!a.load); sigVals.set(`${a.it.p.id}:moving`, a.v > 1); }
+    for (const sk of racks) { sigVals.set(`${sk.it.p.id}:busy`, sk.rk.ph !== 'idle'); sigVals.set(`${sk.it.p.id}:full`, sk.n >= sk.rk.L.slots); }
     for (const pk of packers) { sigVals.set(`${pk.it.p.id}:part`, !!pk.cur); sigVals.set(`${pk.it.p.id}:done`, !!(pk.cur && pk.cur.packed)); }
     for (const pt of painters) { sigVals.set(`${pt.it.p.id}:part`, !!pt.cur); sigVals.set(`${pt.it.p.id}:done`, !!(pt.cur && pt.cur.painted)); }
     for (const sc of scales) { const id = sc.it.p.id, w = sc.cur; sigVals.set(`${id}:part`, !!w); sigVals.set(`${id}:ok`, !!(w && w.wInsp && !w.overW)); sigVals.set(`${id}:nok`, !!(w && w.overW)); }
