@@ -2750,15 +2750,27 @@ export class SchematicEditor {
     const others = this.sh.parts.filter((q) => q !== part && getSym(q.type)?.kind === 'cab' && (q.mount || getSym(q.type).mount || 'plate') === 'plate');
     const pl = (this.sh.walls || []).find((w) => w.kind === 'plate');
     // Grenzen: die Hutschiene, auf der das Gerät sitzt – sonst die Montageplatte
-    const rail = (this.sh.walls || []).find((w) => w.kind === 'rail' && Math.abs(w.pts[1] - w.pts[3]) < 0.01 && Math.abs(w.pts[1] - part.y) < 0.6);
-    const lim = rail || pl;
-    const px0 = lim ? Math.min(lim.pts[0], lim.pts[2]) : -Infinity, px1 = lim ? Math.max(lim.pts[0], lim.pts[2]) : Infinity;
+    const rails = (this.sh.walls || []).filter((w) => w.kind === 'rail' && Math.abs(w.pts[1] - w.pts[3]) < 0.01);
+    const rail = rails.find((w) => Math.abs(w.pts[1] - part.y) < 0.6);
+    let lim = rail || pl;
+    let px0 = lim ? Math.min(lim.pts[0], lim.pts[2]) : -Infinity, px1 = lim ? Math.max(lim.pts[0], lim.pts[2]) : Infinity;
     const free = () => { const b = partBox(part); return b.x0 >= px0 - 0.01 && b.x1 <= px1 + 0.01 && !others.some((q) => { const c = partBox(q); return b.x0 < c.x1 - 0.01 && b.x1 > c.x0 + 0.01 && b.y0 < c.y1 - 0.01 && b.y1 > c.y0 + 0.01; }); };
     const x0 = part.x;
     if (!free()) {
       let ok = false;
       for (let d = 0.5; d < 400 && !ok; d += 0.5) for (const sg of [1, -1]) { part.x = x0 + sg * d; if (free()) { ok = true; break; } }
-      if (!ok) { part.x = x0; toast('Kein freier Platz auf dieser Schiene – Gerät überlappt'); }
+      // Schiene voll → die anderen Hutschienen der Reihe nach (nächste zuerst) durchsuchen
+      if (!ok && rail) {
+        const y0 = part.y;
+        for (const r of rails.filter((w) => w !== rail).sort((a, b) => Math.abs(a.pts[1] - y0) - Math.abs(b.pts[1] - y0))) {
+          part.y = r.pts[1]; px0 = Math.min(r.pts[0], r.pts[2]); px1 = Math.max(r.pts[0], r.pts[2]);
+          const mid = Math.max(px0, Math.min(px1, x0));
+          for (let d = 0; d < 400 && !ok; d += 0.5) for (const sg of [1, -1]) { part.x = mid + sg * d; if (free()) { ok = true; break; } }
+          if (ok) { toast('Schiene voll – Gerät auf die nächste Hutschiene mit freiem Platz gesetzt'); break; }
+        }
+        if (!ok) part.y = y0;
+      }
+      if (!ok) { part.x = x0; toast('Kein freier Platz auf den Hutschienen – Gerät überlappt'); }
     }
   }
 

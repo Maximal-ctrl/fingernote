@@ -918,13 +918,18 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     const out = []; // [Stufe, Gerät|null, Text]
     const nm = (d) => `${d.p.ref ? d.p.ref + ' ' : ''}${d.sym.name.replace(/\s*\(.*\)$/, '')}`;
     const ds = devices.filter((d) => d.g && d.g.parent), e = 0.6;
+    // Behebung: Gerät verschieben (der Aufbauplan dockt an die Schiene an und sucht einen freien Platz)
+    const mv = (d, sx, sy, label) => (meta.onEdit ? [label, () => reopen(() => meta.onEdit(d.p.id, 'move', cx + sx * k, cy - sy * k), { check: true })] : null);
     const rails = walls.filter((r) => r.kind === 'rail' && Math.abs(r.pts[1] - r.pts[3]) < 0.01).map((r) => ({ y: Y(r.pts[1]), x0: Math.min(X(r.pts[0]), X(r.pts[2])), x1: Math.max(X(r.pts[0]), X(r.pts[2])) }));
     for (let i = 0; i < ds.length; i++) for (let j = i + 1; j < ds.length; j++) {
       const a = ds[i], b = ds[j];
-      if (a.x0 + e < b.x1 && b.x0 + e < a.x1 && a.y0 + e < b.y1 && b.y0 + e < a.y1) out.push(['err', a, `Überschneidet sich mit ${nm(b)}.`]);
+      if (a.x0 + e < b.x1 && b.x0 + e < a.x1 && a.y0 + e < b.y1 && b.y0 + e < a.y1) out.push(['err', a, `Überschneidet sich mit ${nm(b)}.`, mv(b, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, `${b.p.ref || 'Gerät'} auf freien Platz`)]);
     }
     for (const d of ds) {
-      if (d.din && !/Aufsteck/.test(d.sym.name) && !rails.some((r) => d.y0 - e <= r.y && r.y <= d.y1 + e && d.x0 < r.x1 && r.x0 < d.x1)) out.push(['warn', d, 'Hutschienengerät sitzt nicht auf einer Hutschiene.']);
+      if (d.din && !/Aufsteck/.test(d.sym.name) && !rails.some((r) => d.y0 - e <= r.y && r.y <= d.y1 + e && d.x0 < r.x1 && r.x0 < d.x1)) {
+        const cxd = (d.x0 + d.x1) / 2, cyd = (d.y0 + d.y1) / 2, r = rails.slice().sort((a2, b2) => Math.abs(a2.y - cyd) - Math.abs(b2.y - cyd))[0];
+        out.push(['warn', d, 'Hutschienengerät sitzt nicht auf einer Hutschiene.', r ? mv(d, Math.max(r.x0 + (d.x1 - d.x0) / 2, Math.min(r.x1 - (d.x1 - d.x0) / 2, cxd)), r.y, 'Auf die nächste Hutschiene setzen') : null]);
+      }
       for (const du of ducts) if (d.x0 + e < du.x1 && du.x0 + e < d.x1 && d.y0 + e < du.y1 && du.y0 + e < d.y1) { out.push(['err', d, 'Liegt auf einem Kabelkanal.']); break; }
       if (plateMeshes.length && !plateMeshes.some((pm) => { const bb = new THREE.Box3().setFromObject(pm); return d.x0 >= bb.min.x - e && d.x1 <= bb.max.x + e && d.y0 >= bb.min.y - e && d.y1 <= bb.max.y + e; })) out.push(['err', d, 'Ragt über die Montageplatte hinaus.']);
     }
@@ -937,8 +942,9 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     if (inside > 55) out.push(['err', null, `Zu warm: innen ca. ${inside.toFixed(0)} °C bei ${heatAmb} °C Umgebung – Filterlüfter oder Kühlgerät vorsehen (Details unter „Wärme“).`]);
     const lookAt = (d) => { const c = new THREE.Vector3((d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2, d.z); const off = camera.position.clone().sub(controls.target).normalize().multiplyScalar(Math.max(320, (d.x1 - d.x0) * 4)); controls.target.copy(c); camera.position.copy(c).add(off); controls.update(); };
     card.replaceChildren(el('b', null, out.length ? `Schrank prüfen – ${out.length} Hinweis${out.length > 1 ? 'e' : ''}` : 'Schrank prüfen'),
-      out.length ? el('div', { class: 'p3d-chk' }, out.map(([lv, d, t]) => {
-        const r = el('div', { class: `p3d-chkrow ${lv} ${d ? 'go' : ''}` }, el('i', null, lv === 'err' ? '✕' : '!'), el('span', null, d ? el('b', null, nm(d)) : null, d ? ' – ' : '', t));
+      out.length ? el('div', { class: 'p3d-chk' }, out.map(([lv, d, t, fix]) => {
+        const r = el('div', { class: `p3d-chkrow ${lv} ${d ? 'go' : ''}` }, el('i', null, lv === 'err' ? '✕' : '!'), el('span', null, d ? el('b', null, nm(d)) : null, d ? ' – ' : '', t,
+          fix ? el('button', { class: 'ctx-btn primary', type: 'button', onclick: (ev) => { ev.stopPropagation(); fix[1](); } }, fix[0]) : null));
         if (d) r.addEventListener('click', () => lookAt(d));
         return r;
       })) : el('span', null, `✓ Keine Auffälligkeiten: ${ds.length} Geräte frei von Überschneidungen, auf Schiene bzw. Platte, Wärme im grünen Bereich (innen ca. ${inside.toFixed(0)} °C).`));
@@ -1179,10 +1185,11 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     resize(); view('iso');
     if (meta.cam) { camera.position.fromArray(meta.cam.pos); controls.target.fromArray(meta.cam.tgt); controls.update(); }
     if (meta.door) { if (meta.doorAng != null) doorAng.value = String(meta.doorAng); setDoorMode(meta.door); }
+    if (meta.check) cabCheck();
     if (meta.place) { togglePalette(true); placeType = meta.place; palette.querySelectorAll('.p3d-chip').forEach((x) => x.classList.toggle('on', x.dataset.type === meta.place)); }
     loop();
   }, 30);
-  if (hasDoorParts) setTimeout(() => showCard('<b>Tür mit Bauteilen</b><span>Oben „Tür: zu / offen“ umschalten – bei „offen“ stellt der Regler den Öffnungswinkel ein.</span>'), 400);
+  if (hasDoorParts && !meta.check) setTimeout(() => showCard('<b>Tür mit Bauteilen</b><span>Oben „Tür: zu / offen“ umschalten – bei „offen“ stellt der Regler den Öffnungswinkel ein.</span>'), 400);
 
   function close() {
     stopSim();
