@@ -1634,10 +1634,9 @@ export class SchematicEditor {
   }
 
   /** Beispielanlagen (Sortierlinie, Drehtisch, Rutsche, Roboterzelle) als neues Blatt einfügen */
-  async plantDialog() {
-    const { PLANTS } = await import('./plants.js');
-    // Mini-Draufsicht je Beispiel (Bauteile als farbige Flächen, Förderer mit Laufrichtung)
-    const thumb = (c) => {
+  /** Mini-Draufsicht einer Anlage (Bauteile als farbige Flächen, Förderer mit Laufrichtung) – c = { parts } */
+  plantThumb(c) {
+    {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       const rs = c.parts.map((q) => { const sy = getSym(q.type); if (!sy) return null; const sw = (q.rot || 0) % 2 ? sy.ch : sy.cw, shh = (q.rot || 0) % 2 ? sy.cw : sy.ch; const r = { x: q.x - sw / 2, y: q.y - shh / 2, w: sw, h: shh, m: sy.model, f: (sy.ops && sy.ops[0] && sy.ops[0][0] === 'r' && sy.ops[0][5]) || '#c9ccd2', rot: q.rot || 0 }; x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); return r; }).filter(Boolean);
       const pad = 250, vb = `${x0 - pad} ${y0 - pad} ${x1 - x0 + pad * 2} ${y1 - y0 + pad * 2}`;
@@ -1655,7 +1654,12 @@ export class SchematicEditor {
       const sv = el('span', { class: 'plant-thumb' });
       sv.innerHTML = `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet"><defs><marker id="ar" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5b6370"/></marker></defs>${body}</svg>`;
       return sv;
-    };
+    }
+  }
+
+  async plantDialog() {
+    const { PLANTS } = await import('./plants.js');
+    const thumb = (c) => this.plantThumb(c);
     const sorted = [...PLANTS].sort((a, b) => (b.id === 'full') - (a.id === 'full'));
     const list = el('div', { class: 'circ-list plant-grid' }, sorted.map((c) => el('button', { class: 'circ-card plant-card', dataset: { id: c.id } }, thumb(c), el('b', null, c.name), el('span', null, c.desc))));
     const id = await dialog({ title: 'Beispielanlage einfügen', wide: true, body: el('div', null, el('p', { class: 'field-hint' }, 'Kommt als neues Blatt – fertig angeordnet und in der 3D-Ansicht sofort mit ▶ Simulation startbar. Danach frei änderbar.'), list),
@@ -1686,11 +1690,32 @@ export class SchematicEditor {
     const endBox = el('div', { class: 'wiz-grid' }, ENDS.map(([v, t], i) => el('label', { class: 'wiz-opt' }, el('input', { type: 'radio', name: 'wizend', value: v, checked: i === 0 }), el('span', null, t))));
     const formBox = el('div', { class: 'wiz-grid' }, ['Quader', 'Zylinder', 'gemischt'].map((v, i) => el('label', { class: 'wiz-opt' }, el('input', { type: 'radio', name: 'wizform', value: v, checked: i === 0 }), el('span', null, v))));
     const safe = chk('safe', 'Not-Halt und Signalsäule', true), rej = chk('rej', 'Ausschuss über Weiche ausschleusen (bei Kamera/Waage)', true);
+    const build = (r) => this.plantWizardParts(r, ST);
     const body = el('div', null, el('p', { class: 'field-hint' }, 'Stationen in der gewünschten Reihenfolge ankreuzen (Nummer = Position in der Linie) – jede bekommt ein eigenes Förderband. Die Linie kommt als neues Blatt und ist sofort simulierbar.'),
       el('b', { class: 'wiz-h' }, 'Stationen'), stBox, el('b', { class: 'wiz-h' }, 'Linienende'), endBox, el('b', { class: 'wiz-h' }, 'Werkstücke'), formBox, el('b', { class: 'wiz-h' }, 'Optionen'), el('div', { class: 'wiz-grid' }, safe, rej));
-    const res = await dialog({ title: 'Linien-Assistent', body, buttons: [{ label: 'Abbrechen', value: null }, { label: 'Linie erzeugen', primary: true,
-      value: () => ({ st: order.filter((v) => stBox.querySelector(`input[value="${v}"]`).checked), end: endBox.querySelector('input:checked').value, safe: safe.querySelector('input').checked, rej: rej.querySelector('input').checked, form: formBox.querySelector('input:checked').value }) }] });
+    const read = () => ({ st: order.filter((v) => stBox.querySelector(`input[value="${v}"]`).checked), end: endBox.querySelector('input:checked').value, safe: safe.querySelector('input').checked, rej: rej.querySelector('input').checked, form: formBox.querySelector('input:checked').value });
+    // Live-Vorschau der Linie (Draufsicht) – aktualisiert sich bei jeder Auswahl
+    const prev = el('div', { class: 'wiz-prev' });
+    const redraw = () => prev.replaceChildren(this.plantThumb({ parts: build(read()) }));
+    body.prepend(prev);
+    body.addEventListener('change', () => requestAnimationFrame(redraw));
+    redraw();
+    const res = await dialog({ title: 'Linien-Assistent', body, buttons: [{ label: 'Abbrechen', value: null }, { label: 'Linie erzeugen', primary: true, value: read }] });
     if (!res) return;
+    const parts = build(res);
+    const k = this.cabK;
+    if (this.sh.parts.length || this.sh.wires.length || this.sh.texts.length) this.addSheet();
+    const before = this.snap();
+    for (const q of parts) this.sh.parts.push({ id: uid(), type: q.type, ref: q.ref, x: q.x * k, y: q.y * k, rot: q.rot, mir: false, k, val: q.val, note: '' });
+    this.sh.meta.title = 'Linie: ' + (res.st.map((t) => ST.find((q) => q[0] === t)[1]).join(' → ') || 'Förderstrecke');
+    this.commit(before);
+    this.refreshSheet();
+    this.fitContent();
+    toast('Linie erzeugt – „3D-Ansicht“ öffnen und ▶ Simulation starten', { ms: 4500 });
+  }
+
+  /** Linien-Assistent: Bauteilliste (Anlagenkoordinaten in mm) aus der Auswahl erzeugen */
+  plantWizardParts(res, ST) {
     const Y = 2500, parts = [], L = (type, ref, x, y, rot = 0, val = '') => parts.push({ type, ref, x, y, rot, val });
     const cnt = { M: 10, B: 1, E: 1 };
     L('pl_source', '', 2000, Y, 0, res.form === 'Quader' ? '' : res.form);
@@ -1714,15 +1739,7 @@ export class SchematicEditor {
     }
     else { L('pl_conv_roll', `-M${mi++}`, end + 1000, Y); end += 2000; if (res.end === 'rack') L('pl_rack', '-U1', end + 1280, Y); else L('pl_bin', '', end + 500, Y); }
     if (res.safe) { L('pl_estop', '-S2', 2400, Y + 1300); L('pl_tower', '-P1', 3900, Y - 900); }
-    const k = this.cabK;
-    if (this.sh.parts.length || this.sh.wires.length || this.sh.texts.length) this.addSheet();
-    const before = this.snap();
-    for (const q of parts) this.sh.parts.push({ id: uid(), type: q.type, ref: q.ref, x: q.x * k, y: q.y * k, rot: q.rot, mir: false, k, val: q.val, note: '' });
-    this.sh.meta.title = 'Linie: ' + (res.st.map((t) => ST.find((q) => q[0] === t)[1]).join(' → ') || 'Förderstrecke');
-    this.commit(before);
-    this.refreshSheet();
-    this.fitContent();
-    toast('Linie erzeugt – „3D-Ansicht“ öffnen und ▶ Simulation starten', { ms: 4500 });
+    return parts;
   }
 
   /** Anlage → Stromlaufplan: Motoren, Schütze, Not-Halt, Schutztür, Sensoren – als neues, verknüpftes Buch. */

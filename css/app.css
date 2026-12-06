@@ -1129,3 +1129,6 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .p3d-chkrow.err i { background: #d93025; }
 .c3d-btn.rec { background: #d93025; color: #fff; animation: recPulse 1.4s ease-in-out infinite; }
 @keyframes recPulse { 50% { box-shadow: 0 0 0 6px rgba(217, 48, 37, .25); } }
+.wiz-prev { margin: 4px 0 8px; padding: 6px; border-radius: 12px; background: color-mix(in srgb, var(--text) 5%, transparent); }
+.wiz-prev .plant-thumb { display: block; height: 96px; }
+.wiz-prev .plant-thumb svg { width: 100%; height: 100%; }
