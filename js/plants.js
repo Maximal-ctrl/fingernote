@@ -74,6 +74,14 @@ export const PLANTS = [
     ],
   },
   {
+    id: 'oven', name: 'Härterei: Durchlaufofen mit Abkühlstrecke',
+    desc: 'Der Ofen heizt auf 860 °C; die Teile erwärmen sich im Durchlauf (Newton’sches Gesetz), glühen sichtbar und kühlen auf der langen Strecke ab. Teil antippen zeigt seine Temperatur.',
+    parts: [
+      L('pl_source', '', 2000, 2500), L('pl_conv_roll3', '-M1', 3900, 2500), L('pl_oven', '-E1', 4400, 2500), L('pl_conv_roll3', '-M2', 6900, 2500), L('pl_conv_roll', '-M3', 9400, 2500), L('pl_bin', '', 10900, 2500),
+      L('pl_tower', '-P1', 4400, 1600),
+    ],
+  },
+  {
     id: 'buffer', name: 'Pufferstrecke (Schwerkraft-Rollenbahn)',
     desc: 'Angetriebenes Band übergibt auf eine geneigte Rollenbahn ohne Antrieb: Teile rollen durch die Hangabtriebskraft (minus Rollwiderstand) und stauen sich am Endanschlag.',
     parts: [

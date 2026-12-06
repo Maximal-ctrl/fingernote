@@ -508,6 +508,7 @@ const IO = {
   camera: { sig: [['part', 'Kamera: Teil im Prüffeld'], ['ok', 'Kamera: Teil i. O.'], ['nok', 'Kamera: Teil n. i. O. (Ausschuss)']] },
   gantry: { sig: [['part', 'Teil am Abholplatz A'], ['busy', 'Umsetzer in Bewegung'], ['home', 'Umsetzer in Grundstellung']], act: [['hold', 'Umsetzer sperren (nicht greifen)']] },
   colorsens: { sig: [['part', 'Farbsensor: Teil erkannt'], ['match', 'Farbsensor: gesuchte Farbe']] },
+  oven: { sig: [['part', 'Ofen: Teil im Ofen'], ['hot', 'Ofen: Solltemperatur erreicht']], act: [['heat', 'Ofen heizen']] },
   painter: { sig: [['part', 'Lackierkabine: Teil im Tunnel'], ['done', 'Lackierkabine: Teil lackiert']], act: [['spray', 'Lackierkabine sprühen']] },
   diverter: { sig: [['part', 'Weiche: Teil an der Klappe'], ['out', 'Weiche: Klappe ausgeschwenkt']], act: [['swing', 'Weiche schwenken (Abzweig)']] },
   labeler: { sig: [['part', 'Etikettierer: Teil im Arbeitsbereich'], ['done', 'Etikettierer: Etikett aufgebracht']], act: [['stamp', 'Etikett aufbringen (Stempel ab)']] },

@@ -2470,7 +2470,7 @@ export class SchematicEditor {
     const FLOW = new Set(['conv', 'belt', 'chute', 'curve', 'lift']);
     const fam = (p) => getSym(p.type)?.model;
     const f0 = fam(part);
-    if (['camera', 'stopper', 'barrier', 'labeler', 'scale', 'diverter', 'painter', 'colorsens'].includes(f0)) { this.plantOver(part, f0); return; }
+    if (['camera', 'stopper', 'barrier', 'labeler', 'scale', 'diverter', 'painter', 'colorsens', 'oven'].includes(f0)) { this.plantOver(part, f0); return; }
     if (!FLOW.has(f0) && !['bin', 'pallet', 'source', 'turntable'].includes(f0)) return;
     // Ein- und Ausgang (Punkt + Flussrichtung) in Plan-Koordinaten
     const geo = (p) => {
@@ -2565,7 +2565,7 @@ export class SchematicEditor {
           if (!over(ax, ay)) out.push({ s: si, part: p, text: `${who}: Abholplatz A liegt über keinem Förderer – der Greifer findet keine Teile`, level: 'warn' });
           if (!over(bx, by) && !parts.some((o) => ['bin', 'pallet', 'station', 'machine', 'chute'].includes(model(o)) && inside(partBox(o), bx, by, mm(100)))) out.push({ s: si, part: p, text: `${who}: Ablage B liegt über keinem Förderer/Behälter – Teile fallen auf den Boden`, level: 'warn' });
         }
-        if (['camera', 'stopper', 'barrier', 'drill', 'labeler', 'scale', 'diverter', 'painter', 'colorsens'].includes(m)) {
+        if (['camera', 'stopper', 'barrier', 'drill', 'labeler', 'scale', 'diverter', 'painter', 'colorsens', 'oven'].includes(m)) {
           const over = parts.some((o) => ['conv', 'belt', 'curve'].includes(model(o)) && inside(partBox(o), p.x, p.y, mm(m === 'drill' ? 300 : 60)));
           if (!over) out.push({ s: si, part: p, text: `${who} steht nicht über einem Förderer – erkennt/bearbeitet keine Teile (auf das Band ziehen, es rastet mittig ein)`, level: 'warn' });
         }

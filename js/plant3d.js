@@ -490,6 +490,21 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       g.userData.led = led; g.userData.spot = spot;
       return g;
     },
+    oven(p, w, h) {
+      // Durchlaufofen: isoliertes Gehäuse über dem Band, Heizstäbe innen (glühen bei Betrieb), Schaulöcher, Abzug
+      const g = new THREE.Group(); const top = H_CONV + 650, shell = mat(0x8d949e, { m: 0.45, r: 0.45 }), ins = mat(0x5a3a2e, { r: 0.95 });
+      for (const z of [-h / 2 + 50, h / 2 - 50]) { g.add(box(w, top - H_CONV + 380, 100, shell, 0, (top + H_CONV - 380) / 2, z)); g.add(box(w - 80, top - H_CONV - 40, 20, ins, 0, (top + H_CONV) / 2, z - Math.sign(z) * 60)); }
+      g.add(box(w, 120, h, shell, 0, top + 60, 0));
+      for (const x of [-w / 2 + 40, w / 2 - 40]) g.add(box(80, top - H_CONV, h - 200, mat(0x6b5a4e, { r: 0.9, op: 0.25 }), x, (top + H_CONV) / 2 + 60, 0)); // Lamellenvorhang
+      const glow = mat(0x7a1d08, { em: 0xff4a12, ei: 0.05, unique: true });
+      for (let x = -w / 2 + 160; x < w / 2 - 120; x += 200) { const r = cyl(18, h - 260, glow, 10); r.rotation.x = Math.PI / 2; r.position.set(x, top - 70, 0); g.add(r); }
+      const ex = cyl(90, 500, mat(0x7d838c, { m: 0.6, r: 0.35 }), 18); ex.position.set(w / 2 - 200, top + 370, 0); g.add(ex);
+      const disp = box(220, 160, 30, mat(0x2b2f36), -w / 2 + 180, top - 150, h / 2 + 15); g.add(disp);
+      const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(190, 95), new THREE.MeshBasicMaterial({ map: tex })); scr.position.set(-w / 2 + 180, top - 150, h / 2 + 31); g.add(scr);
+      g.userData.glow = glow; g.userData.disp = { cv, tex, last: '' };
+      return g;
+    },
     painter(p, w, h) {
       // Lackierkabine: Tunnel aus Profilrahmen mit Sichtscheiben, oben Absaugung, innen zwei Sprühdüsen
       const g = new THREE.Group(); const top = H_CONV + 760, glass = mat(0xbcd4ee, { op: 0.28, r: 0.1 });
@@ -708,6 +723,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const diverters = items.filter((it) => it.fam === 'diverter').map((it) => ({ it, pos: 0, k: 0, n: 0, cur: null }));
   const coatName = (v) => { const c = coatColor(v); return { 0x1e63d6: 'blau', 0x2e9d4a: 'grün', 0xf2c200: 'gelb', 0x24262b: 'schwarz', 0xf4f5f7: 'weiß' }[c] || 'rot'; };
   const colSens = items.filter((it) => it.fam === 'colorsens').map((it) => ({ it, cur: null, n: 0, hit: 0, last: null }));
+  const ovens = items.filter((it) => it.fam === 'oven').map((it) => ({ it, T: 20, n: 0, cur: null }));
+  const OVEN_SET = 860, T_ROOM = 20, tmpC = new THREE.Color();
   const painters = items.filter((it) => it.fam === 'painter').map((it) => ({ it, cur: null, on: 0, n: 0, coat: mat(coatColor(it.p.val), { r: 0.25, m: 0.1 }) }));
   const scales = items.filter((it) => it.fam === 'scale').map((it) => ({ it, cur: null, shown: 0, n: 0 }));
   let nokCount = 0;
@@ -842,6 +859,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const dv of diverters) { sigVals.set(`${dv.it.p.id}:part`, !!dv.cur); sigVals.set(`${dv.it.p.id}:out`, dv.pos > 0.95); }
     for (const lb of labelers) { sigVals.set(`${lb.it.p.id}:part`, !!lb.cur); sigVals.set(`${lb.it.p.id}:done`, !!(lb.cur && lb.cur.labeled)); }
     for (const cs of colSens) { sigVals.set(`${cs.it.p.id}:part`, !!cs.cur); sigVals.set(`${cs.it.p.id}:match`, !!(cs.cur && cs.cur.colOut)); }
+    for (const ov of ovens) { sigVals.set(`${ov.it.p.id}:part`, !!ov.cur); sigVals.set(`${ov.it.p.id}:hot`, ov.T > OVEN_SET - 40); }
     for (const pt of painters) { sigVals.set(`${pt.it.p.id}:part`, !!pt.cur); sigVals.set(`${pt.it.p.id}:done`, !!(pt.cur && pt.cur.painted)); }
     for (const sc of scales) { const id = sc.it.p.id, w = sc.cur; sigVals.set(`${id}:part`, !!w); sigVals.set(`${id}:ok`, !!(w && w.wInsp && !w.overW)); sigVals.set(`${id}:nok`, !!(w && w.overW)); }
     for (const tt of turns) { sigVals.set(`${tt.it.p.id}:part`, !!tt.wp); sigVals.set(`${tt.it.p.id}:turned`, Math.abs(Math.round(tt.ang / (Math.PI / 2))) % 2 === 1 && tt.ph !== 'rot'); }
@@ -1047,6 +1065,35 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       if (w && w.colSeen !== it.p.id) { w.colSeen = it.p.id; cs.n++; cs.last = w.col; w.colOut = w.col === want; if (w.colOut) cs.hit++; }
       ud.led.material.emissiveIntensity = w ? 1.6 : 0.3;
       ud.spot.visible = !!w;
+    }
+    // Durchlaufofen: Ofenraum heizt auf Solltemperatur; Teile erwärmen sich nach Newton (dT/dt = k·(T_Ofen − T)),
+    // glühen ab ca. 500 °C sichtbar und kühlen außerhalb an der Luft wieder ab (Konvektion + Strahlung vereinfacht)
+    for (const ov of ovens) {
+      const it = ov.it, ud = it.inner.userData;
+      const f = estopActive() ? false : actOn(it, 'heat');
+      const on = f !== null ? f : running;
+      ov.T += ((on ? OVEN_SET : T_ROOM) - ov.T) * Math.min(1, dt * (on ? 0.35 : 0.04));
+      ud.glow.emissiveIntensity = Math.max(0.05, Math.min(2.2, (ov.T - 300) / 260));
+      const inside = wps.filter((w) => w.state === 'conv' && (() => { const [lx, lz] = local(it, w.m.position.x, w.m.position.z); return Math.abs(lx) < it.w / 2 - 20 && Math.abs(lz) < it.h / 2 - 80; })());
+      ov.cur = inside[0] || null;
+      for (const w of inside) { w.inOven = it; w.T = (w.T ?? T_ROOM) + (ov.T - (w.T ?? T_ROOM)) * Math.min(1, dt * 0.75); if (w.T > 800 && !w.hardened) { w.hardened = true; ov.n++; } }
+      const D = ud.disp, txt = `${Math.round(ov.T)} °C`;
+      if (D.last !== txt) { D.last = txt; const c = D.cv.getContext('2d'); c.fillStyle = '#0b0f14'; c.fillRect(0, 0, 128, 64); c.fillStyle = ov.T > 800 ? '#ff8a3d' : '#7fd1a8'; c.font = 'bold 30px system-ui'; c.textAlign = 'center'; c.fillText(txt, 64, 44); D.tex.needsUpdate = true; }
+    }
+    if (ovens.length) for (const w of wps) {
+      if (w.T == null) continue;
+      if (!ovens.some((ov) => ov.cur && w.inOven === ov.it && ov.cur.conv === w.conv && w.state === 'conv' && (() => { const [lx, lz] = local(ov.it, w.m.position.x, w.m.position.z); return Math.abs(lx) < ov.it.w / 2 - 20 && Math.abs(lz) < ov.it.h / 2 - 80; })())) {
+        const rad = 3e-12 * ((w.T + 273) ** 4 - 293 ** 4); // Strahlungsanteil
+        w.T = Math.max(T_ROOM, w.T - ((w.T - T_ROOM) * 0.045 + rad) * dt);
+      }
+      // Glühfarbe: dunkelrot (≈ 550 °C) → kirschrot → orange (≈ 900 °C)
+      const g = Math.max(0, Math.min(1, (w.T - 480) / 450));
+      if (g > 0 || w.hotMat) {
+        if (!w.hotMat) { w.hotMat = w.m.material.clone(); w.m.material = w.hotMat; }
+        if (!w.baseCol) w.baseCol = w.hotMat.color.clone();
+        w.hotMat.color.copy(w.baseCol).lerp(tmpC.setRGB(0.16, 0.13, 0.12), Math.min(1, g * 2.5)); // Zunder: Oberfläche dunkelt
+        w.hotMat.emissive.setRGB(0.9, 0.12 + g * 0.3, g * 0.03); w.hotMat.emissiveIntensity = g * 0.85;
+      }
     }
     // Lackierkabine: Teil im Tunnel → Düsen sprühen, nach ausreichender Sprühdauer ist das Teil beschichtet
     for (const pt of painters) {
@@ -1548,7 +1595,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   let follow = null;
   const showWp = (w) => {
     const where = { conv: `auf ${w.conv && w.conv.p.ref ? w.conv.p.ref + ' ' : ''}${w.conv ? w.conv.sym.name.replace(/\s*\(.*\)$/, '') : 'Förderer'}`, fall: 'fällt / rutscht', held: 'im Greifer', turn: 'auf dem Drehtisch', chute: 'auf der Rutsche', stacked: 'abgelegt im Behälter / auf der Palette', floor: 'auf dem Hallenboden (heruntergefallen)', station: 'in der Bearbeitungsstation', done: 'fertig' }[w.state] || w.state;
-    const checks = [w.nok ? '✗ n. i. O. (Ausschuss)' : w.insp || w.wInsp ? '✓ geprüft i. O.' : null, w.grams != null ? `${w.grams} g` : null, w.labeled ? 'etikettiert' : null, w.painted ? 'lackiert' : null, w.col ? `Farbe ${w.col}` : null, w.drilled ? 'gebohrt' : null].filter(Boolean);
+    const checks = [w.nok ? '✗ n. i. O. (Ausschuss)' : w.insp || w.wInsp ? '✓ geprüft i. O.' : null, w.grams != null ? `${w.grams} g` : null, w.labeled ? 'etikettiert' : null, w.painted ? 'lackiert' : null, w.T != null ? `${Math.round(w.T)} °C${w.hardened ? ' · gehärtet' : ''}` : null, w.col ? `Farbe ${w.col}` : null, w.drilled ? 'gebohrt' : null].filter(Boolean);
     card.replaceChildren();
     card.innerHTML = `<b>Werkstück Nr. ${w.id + 1}</b><span>${w.cyl ? 'Zylinder Ø 210 × 160 mm' : 'Quader 210 × 210 × 160 mm'}</span><span>Zustand: ${where}${w.jam ? ' – verklemmt!' : ''}</span>${checks.length ? `<span>${checks.join(' · ')}</span>` : ''}<span>unterwegs seit ${Math.max(0, simT - (w.t0 || 0)).toFixed(0)} s</span>`;
     const fb = el('button', { class: 'ctx-btn primary', type: 'button' }, follow === w ? 'Nicht mehr verfolgen' : 'Kamera folgt dem Teil');
@@ -1574,6 +1621,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (it.fam === 'labeler') { const lb = labelers.find((q) => q.it === it); state = `${lb.n} Etiketten aufgebracht`; }
     if (it.fam === 'drill') { const d = drills.find((q) => q.it === it); state = `${d.n} Teile gebohrt · ${d.auto ? 'Automatik: Teil hält unter dem Bohrer, Spindel fährt ab' : d.conv ? 'gesteuert über FUP/Stromlaufplan' : 'steht über keinem Förderer'}`; }
     if (it.fam === 'colorsens') { const cs = colSens.find((q) => q.it === it); state = `sucht „${it.p.val || 'rot'}“ · ${cs.n} erkannt, davon ${cs.hit} Treffer · zuletzt ${cs.last || '–'} · Farbe im Plan unter „Wert“ (blau, rot, grün, orange, gelb …)`; }
+    if (it.fam === 'oven') { const ov = ovens.find((q) => q.it === it); state = `Ofenraum ${Math.round(ov.T)} °C (Soll ${OVEN_SET} °C) · ${ov.n} Teile gehärtet (> 800 °C erreicht)`; }
     if (it.fam === 'painter') { const pt = painters.find((q) => q.it === it); state = `${pt.n} Teile lackiert · Farbe im Plan unter „Wert“ (rot, blau, grün, gelb, schwarz, weiß) · Düsen ${pt.on > 0.5 ? 'sprühen' : 'aus'}`; }
     if (it.fam === 'scale') { const sc = scales.find((q) => q.it === it); state = `${sc.n} Teile gewogen · Anzeige ${Math.round(sc.shown)} g · Toleranz 470–530 g`; }
     if (it.fam === 'source') state = `Werkstücke: ${/zyl|rund/i.test(it.p.val || '') ? 'Zylinder' : /misch/i.test(it.p.val || '') ? 'gemischt (Quader + Zylinder)' : 'Quader'} – im Plan unter „Wert“: Zylinder, gemischt`;
@@ -1585,7 +1633,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     card.innerHTML = `${flt ? `<div class="p3d-fault"><b>⚠ Gefunden: ${esc(flt.name)}</b><span>${esc(flt.why)}</span></div>` : ''}<b>${esc(it.p.ref || '')} ${esc(it.sym.name)}</b>${it.p.val ? `<span>${esc(it.p.val)}</span>` : ''}<span>${Math.round(it.w)} × ${Math.round(it.h)} mm</span>${state ? `<span>Zustand: ${esc(state)}</span>` : ''}${it.fam === 'cabinet' ? '<small>Tipp: Im Anlagenplan „Mehr → Schaltschrank-Aufbauplan verknüpfen“ – dann öffnet ein Antippen das Innenleben.</small>' : ''}`;
     if (flt) card.append(el('div', { class: 'p3d-cardbtns' }, el('button', { class: 'ctx-btn primary', onclick: () => { fixFault(); card.hidden = true; } }, flt.fix)));
     // Handbetrieb: Tipp-Tasten (halten = aktiv) bzw. Schalter für dieses Bauteil
-    const JOG = { conv: [['run', '▶ Tippen (halten)']], belt: [['run', '▶ Tippen (halten)']], curve: [['run', '▶ Tippen (halten)']], pusher: [['ext', 'Ausfahren (halten)']], stopper: [['open', 'Senken (halten)']], labeler: [['stamp', 'Stempel ab (halten)']], painter: [['spray', 'Sprühen (halten)']], drill: [['on', 'Bohren (halten)']], diverter: [['swing', 'Klappe schwenken', true]], lift: [['up', 'Heben (halten)']] }[it.fam];
+    const JOG = { conv: [['run', '▶ Tippen (halten)']], belt: [['run', '▶ Tippen (halten)']], curve: [['run', '▶ Tippen (halten)']], pusher: [['ext', 'Ausfahren (halten)']], stopper: [['open', 'Senken (halten)']], labeler: [['stamp', 'Stempel ab (halten)']], painter: [['spray', 'Sprühen (halten)']], oven: [['heat', 'Heizen (halten)']], drill: [['on', 'Bohren (halten)']], diverter: [['swing', 'Klappe schwenken', true]], lift: [['up', 'Heben (halten)']] }[it.fam];
     if (manual && JOG && !it.grav) {
       card.append(el('div', { class: 'p3d-cardbtns' }, JOG.map(([k, lab, latch]) => {
         const key = `${it.p.id}:${k}`, b = el('button', { class: `ctx-btn ${jog.get(key) ? 'on' : ''}`, type: 'button' }, lab);
