@@ -602,14 +602,27 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     mountFace(f, G);
     surfaces.push(pl);
   }
+  // LED-Schrankleuchte mit Türkontakt: geht an, sobald die Tür geöffnet wird (Punktlicht + leuchtender Streifen)
+  const cabLights = devices.filter((d) => d.p.type === 'cab_light').map((d) => {
+    const cx2 = (d.x0 + d.x1) / 2, L = new THREE.PointLight(0xfff1d6, 0, 1400, 2);
+    L.position.set(cx2, d.y0 - 30, d.z + 60); scene.add(L);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(Math.max(20, (d.x1 - d.x0) * 0.88), 5, 4), new THREE.MeshStandardMaterial({ color: 0xfffbe8, emissive: 0xfff1c8, emissiveIntensity: 0 }));
+    strip.position.set(cx2, (d.y0 + d.y1) / 2 - 4, d.z + 2); scene.add(strip);
+    return { L, strip };
+  });
   // Tür zeigen, sobald Türbauteile vorhanden sind
   const hasDoorParts = door.children.length > 3;
   setDoorMode(hasDoorParts ? 'open' : 'none');
   if (meta.face && meta.face.startsWith('door')) setDoorMode('open');
-  function setDoor(deg) { doorPivot.rotation.y = -deg * Math.PI / 180; }
+  function setDoor(deg) {
+    doorPivot.rotation.y = -deg * Math.PI / 180;
+    const on = !door.visible || deg > 12;
+    for (const c of cabLights) { c.L.intensity = on ? 1.2e5 : 0; c.strip.material.emissiveIntensity = on ? 1.6 : 0; }
+  }
   doorAng.addEventListener('input', () => setDoor(+doorAng.value));
   function setDoorMode(m) {
     door.visible = m !== 'none';
+    if (m === 'none') setDoor(+doorAng.value);
     doorWrap.hidden = m !== 'open';
     doorSeg.querySelectorAll('[data-door]').forEach((b) => b.classList.toggle('on', b.dataset.door === m));
     if (m === 'closed') { doorAng.value = '0'; setDoor(0); }
