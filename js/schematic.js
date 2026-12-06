@@ -1622,7 +1622,26 @@ export class SchematicEditor {
   /** Beispielanlagen (Sortierlinie, Drehtisch, Rutsche, Roboterzelle) als neues Blatt einfügen */
   async plantDialog() {
     const { PLANTS } = await import('./plants.js');
-    const list = el('div', { class: 'circ-list' }, PLANTS.map((c) => el('button', { class: 'circ-card', dataset: { id: c.id } }, el('b', null, c.name), el('span', null, c.desc))));
+    // Mini-Draufsicht je Beispiel (Bauteile als farbige Flächen, Förderer mit Laufrichtung)
+    const thumb = (c) => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      const rs = c.parts.map((q) => { const sy = getSym(q.type); if (!sy) return null; const sw = (q.rot || 0) % 2 ? sy.ch : sy.cw, shh = (q.rot || 0) % 2 ? sy.cw : sy.ch; const r = { x: q.x - sw / 2, y: q.y - shh / 2, w: sw, h: shh, m: sy.model, f: (sy.ops && sy.ops[0] && sy.ops[0][0] === 'r' && sy.ops[0][5]) || '#c9ccd2', rot: q.rot || 0 }; x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); return r; }).filter(Boolean);
+      const pad = 250, vb = `${x0 - pad} ${y0 - pad} ${x1 - x0 + pad * 2} ${y1 - y0 + pad * 2}`;
+      const flow = ['conv', 'belt', 'curve'];
+      const order = (r) => (flow.includes(r.m) || r.m === 'chute' ? 0 : 1);
+      const body = rs.sort((a, b) => order(a) - order(b)).map((r) => {
+        const conv = flow.includes(r.m) || r.m === 'chute';
+        const fill = conv ? 'var(--thumb-conv, #b9bec6)' : r.m === 'bin' || r.m === 'pallet' ? '#3b6fd6' : r.m === 'source' ? '#9aa0a8' : ['estop', 'tower', 'fence', 'gate', 'curtain'].includes(r.m) ? '#f2c500' : r.m === 'cabinet' || r.m === 'panel' ? '#7d838c' : '#f08c00';
+        let a = '';
+        if (conv) { const cx = r.x + r.w / 2, cy = r.y + r.h / 2, L = Math.max(r.w, r.h) * 0.28, d = [[1, 0], [0, 1], [-1, 0], [0, -1]][r.rot % 4]; a = `<path d="M${cx - d[0] * L} ${cy - d[1] * L}L${cx + d[0] * L} ${cy + d[1] * L}" stroke="#5b6370" stroke-width="70" marker-end="url(#ar)"/>`; }
+        return `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="60" fill="${fill}" ${conv ? '' : 'stroke="rgba(0,0,0,.25)" stroke-width="30"'}/>${a}`;
+      }).join('');
+      const sv = el('span', { class: 'plant-thumb' });
+      sv.innerHTML = `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet"><defs><marker id="ar" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5b6370"/></marker></defs>${body}</svg>`;
+      return sv;
+    };
+    const sorted = [...PLANTS].sort((a, b) => (b.id === 'full') - (a.id === 'full'));
+    const list = el('div', { class: 'circ-list plant-grid' }, sorted.map((c) => el('button', { class: 'circ-card plant-card', dataset: { id: c.id } }, thumb(c), el('b', null, c.name), el('span', null, c.desc))));
     const id = await dialog({ title: 'Beispielanlage einfügen', wide: true, body: el('div', null, el('p', { class: 'field-hint' }, 'Kommt als neues Blatt – fertig angeordnet und in der 3D-Ansicht sofort mit ▶ Simulation startbar. Danach frei änderbar.'), list),
       buttons: [{ label: 'Abbrechen', value: null }], onOpen: (box, close) => list.addEventListener('click', (e) => { const b = e.target.closest('.circ-card'); if (b) close(b.dataset.id); }) });
     if (!id) return;
