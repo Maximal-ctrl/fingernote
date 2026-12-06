@@ -2166,6 +2166,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   controls.target.set(0, 600, 0);
   const span = Math.max(SW, SD);
   function view(kind) {
+    if (walking && walkBtn) walkBtn.click(); // Rundgang beenden, dann normale Ansicht
     const t = controls.target;
     // Hochformat (Handy): weiter zurück, damit die ganze Anlage ins schmale Bild passt
     const sr = stage.getBoundingClientRect(), asp = sr.width / Math.max(1, sr.height);
