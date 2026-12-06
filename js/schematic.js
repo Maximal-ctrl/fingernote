@@ -1645,9 +1645,11 @@ export class SchematicEditor {
       const order = (r) => (flow.includes(r.m) || r.m === 'chute' ? 0 : 1);
       const body = rs.sort((a, b) => order(a) - order(b)).map((r) => {
         const conv = flow.includes(r.m) || r.m === 'chute';
-        const fill = conv ? 'var(--thumb-conv, #b9bec6)' : r.m === 'bin' || r.m === 'pallet' ? '#3b6fd6' : r.m === 'source' ? '#9aa0a8' : ['estop', 'tower', 'fence', 'gate', 'curtain'].includes(r.m) ? '#f2c500' : r.m === 'cabinet' || r.m === 'panel' ? '#7d838c' : '#f08c00';
+        const fill = conv ? 'var(--thumb-conv, #b9bec6)' : r.m === 'bin' || r.m === 'pallet' ? '#3b6fd6' : r.m === 'rack' ? '#2b5fae' : r.m === 'agv' ? '#f4ecc4' : r.m === 'packer' ? '#c49a6c' : r.m === 'source' ? '#9aa0a8' : ['estop', 'tower', 'fence', 'gate', 'curtain'].includes(r.m) ? '#f2c500' : r.m === 'cabinet' || r.m === 'panel' ? '#7d838c' : '#f08c00';
         let a = '';
         if (conv) { const cx = r.x + r.w / 2, cy = r.y + r.h / 2, L = Math.max(r.w, r.h) * 0.28, d = [[1, 0], [0, 1], [-1, 0], [0, -1]][r.rot % 4]; a = `<path d="M${cx - d[0] * L} ${cy - d[1] * L}L${cx + d[0] * L} ${cy + d[1] * L}" stroke="#5b6370" stroke-width="70" marker-end="url(#ar)"/>`; }
+        if (r.m === 'agv') a = `<rect x="${r.x + 40}" y="${r.y + r.h * 0.2}" width="${Math.min(r.w, r.h) * 0.9}" height="${r.h * 0.6}" rx="50" fill="#f28c28"/>`;
+        if (r.m === 'rack') a = `<rect x="${r.x + r.w * 0.2}" y="${r.y + r.h * 0.4}" width="${r.w * 0.78}" height="${r.h * 0.2}" fill="#e8edf5"/>`;
         return `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="60" fill="${fill}" ${conv ? '' : 'stroke="rgba(0,0,0,.25)" stroke-width="30"'}/>${a}`;
       }).join('');
       const sv = el('span', { class: 'plant-thumb' });
