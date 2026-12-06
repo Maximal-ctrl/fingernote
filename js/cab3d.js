@@ -953,6 +953,13 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       for (const du of ducts) if (d.x0 + e < du.x1 && du.x0 + e < d.x1 && d.y0 + e < du.y1 && du.y0 + e < d.y1) { out.push(['err', d, 'Liegt auf einem Kabelkanal.']); break; }
       if (plateMeshes.length && !plateMeshes.some((pm) => { const bb = new THREE.Box3().setFromObject(pm); return d.x0 >= bb.min.x - e && d.x1 <= bb.max.x + e && d.y0 >= bb.min.y - e && d.y1 <= bb.max.y + e; })) out.push(['err', d, 'Ragt über die Montageplatte hinaus.']);
     }
+    // Platzreserve je Hutschiene (üblich: rund 20 % frei für spätere Erweiterungen)
+    rails.forEach((r, ri) => {
+      const L = r.x1 - r.x0; if (L < 1) return;
+      const used = ds.filter((d) => d.y0 - e <= r.y && r.y <= d.y1 + e && d.x0 < r.x1 && r.x0 < d.x1).reduce((a2, d) => a2 + Math.min(d.x1, r.x1) - Math.max(d.x0, r.x0), 0);
+      const pct = Math.round(used / L * 100);
+      if (pct > 80) out.push(['warn', null, `Hutschiene ${ri + 1} ist zu ${Math.min(100, pct)} % belegt – weniger als 20 % Reserve für Erweiterungen.`]);
+    });
     const fill = meta.wiring && meta.wiring.fill ? [...meta.wiring.fill.values()] : [];
     const full = fill.filter((f) => f.pct > 70);
     if (full.length) out.push(['warn', null, `${full.length} Kabelkanal${full.length > 1 ? 'kanäle' : ''} über 70 % gefüllt (max. ${Math.max(...full.map((f) => f.pct))} %) – Reserve für Nachrüstung fehlt.`.replace('Kabelkanalkanäle', 'Kabelkanäle')]);
