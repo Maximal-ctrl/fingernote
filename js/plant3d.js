@@ -1786,6 +1786,26 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     }
     downAt = null;
   });
+  // Vorschau beim Setzen: halbtransparente Grundfläche folgt dem Zeiger über den Hallenboden
+  const ghost = new THREE.Group();
+  const ghostFill = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.28, depthWrite: false }));
+  ghostFill.rotation.x = -Math.PI / 2;
+  const ghostEdge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1)), new THREE.LineBasicMaterial({ color: 0x2563eb }));
+  ghostEdge.rotation.x = -Math.PI / 2;
+  ghost.add(ghostFill, ghostEdge); ghost.position.y = 6; ghost.visible = false; ghost.renderOrder = 5;
+  scene.add(ghost);
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    if (!placeType) { ghost.visible = false; return; }
+    ray.setFromCamera(ndc(e.clientX, e.clientY), camera);
+    const hit = ray.intersectObject(floor, false)[0];
+    if (!hit) { ghost.visible = false; return; }
+    const sym = getSym(placeType) || {};
+    const gw = Math.max(200, R((sym.cw || 20) * k)), gd = Math.max(200, R((sym.ch || 20) * k));
+    ghost.scale.set(gw, 1, gd);
+    ghost.position.set(hit.point.x, 6, hit.point.z);
+    ghost.visible = true;
+  });
+  renderer.domElement.addEventListener('pointerleave', () => { ghost.visible = false; });
 
   // ------------------------------------------------ FUP bearbeiten (mit Live-Anzeige)
   async function editFup() {
@@ -1805,7 +1825,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     placeBtn.classList.toggle('on', show);
     // Bauteilliste solange ausblenden (sonst überdeckt die Palette sie)
     if (show) { if (side.dataset.prev == null) side.dataset.prev = side.hidden ? '1' : ''; side.hidden = true; } else if (side.dataset.prev != null) { side.hidden = side.dataset.prev === '1'; delete side.dataset.prev; }
-    if (!show) { placeType = null; return; }
+    if (!show) { placeType = null; ghost.visible = false; return; }
     const all = allSymbols();
     palette.replaceChildren(el('div', { class: 'p3d-h' }, 'Bauteil wählen, dann auf den Boden tippen'),
       ...PLANT_CATEGORIES.filter((c) => c !== 'Eigene Bauteile').map((cat) => el('div', null, el('div', { class: 'p3d-sub' }, cat.replace('Anlage – ', '')),
