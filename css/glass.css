@@ -343,6 +343,9 @@ body {
 .wmeta { font: 500 12px var(--font); fill: var(--text-2); }
 .wmeta.hint { font-size: 13.5px; }
 .wtile { fill: color-mix(in srgb, var(--text) 6%, transparent); }
+/* Ordner: dezent in der gewählten Ordnerfarbe getönt */
+.wnode.folder .wtile { fill: color-mix(in srgb, var(--c) 13%, transparent); }
+.wnode.folder .wicon path { stroke: color-mix(in srgb, var(--c) 70%, var(--text-2)); }
 .wicon path { fill: none; stroke: var(--text-2); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .wicon.on path { stroke: rgba(255,255,255,.95); stroke-width: 2.3; }
 .wbook { fill: color-mix(in srgb, var(--c) 82%, #fff 0%); }
@@ -359,8 +362,8 @@ body {
 .new-btn:hover { filter: brightness(1.15); }
 
 /* ---------- Menübaum: ruhiger – Ordner neutral, Farbe nur am Buch ---------- */
-.tr-ic .fb { fill: color-mix(in srgb, var(--text) 16%, var(--bg)); }
-.tr-ic .ff { fill: color-mix(in srgb, var(--text) 30%, var(--bg)); }
+.tr-ic .fb { fill: color-mix(in srgb, color-mix(in srgb, var(--c) 45%, var(--text) 16%) 40%, var(--bg)); }
+.tr-ic .ff { fill: color-mix(in srgb, color-mix(in srgb, var(--c) 55%, var(--text) 30%) 62%, var(--bg)); }
 .tr-row.on::before { background: var(--text); opacity: .7; }
 .tr-row.on { background: var(--glass-2); box-shadow: var(--edge), 0 2px 8px rgba(20,20,40,.06); }
 .tr-ic.sec i { box-shadow: none; width: 8px; height: 8px; border-radius: 50%; }
