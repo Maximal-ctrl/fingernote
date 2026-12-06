@@ -1078,3 +1078,14 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .c3d-mat { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; margin-top: 4px; max-height: 40vh; overflow: auto; font-size: 12.5px; }
 .c3d-mat span { color: var(--text); }
 .c3d-mat b { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sch-trace { position: absolute; z-index: 6; right: 12px; bottom: calc(var(--sab) + 64px); width: min(340px, calc(100% - 24px)); max-height: 46vh; overflow: auto; padding: 10px 12px; border-radius: 18px; font-size: 12.5px; box-shadow: var(--edge), var(--lift); }
+.sch-trace[hidden] { display: none; }
+.sch-trace .p3d-h small { font-weight: 400; color: var(--muted); }
+.sch-tr { display: grid; grid-template-columns: 54px 1fr 12px; align-items: center; gap: 8px; padding: 2px 0; color: var(--muted); }
+.sch-tr b { font-weight: 650; font-variant-numeric: tabular-nums; }
+.sch-tr.on { color: var(--text); }
+.sch-tr em svg { display: block; width: 100%; height: 14px; overflow: visible; }
+.sch-tr em path { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke: #2e9e47; }
+.sch-tr.k1 em path { stroke: var(--accent, #6a5cff); }
+.sch-tr.k2 em path { stroke: #d97706; }
+.sch-tr i { font-style: normal; font-weight: 650; font-variant-numeric: tabular-nums; }

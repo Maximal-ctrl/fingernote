@@ -623,6 +623,18 @@ export class Simulator {
   }
 
   /** Kurzer Statustext. */
+  /** Signale für den Zeitverlauf: Bedienelemente (betätigt), Spulen und Verbraucher (an) – je BMK einmal */
+  traceSignals() {
+    const out = new Map();
+    for (const x of this.parts) {
+      const t = simType(x.part), r = (x.part.ref || '').trim();
+      if (!r) continue;
+      if (this.operable(x.part)) { const k = `in:${r}`; const v = !!this.actuated(x.part); out.set(k, { key: k, label: r, sub: x.part.val || x.sym.name, on: (out.get(k)?.on) || v, kind: 0 }); }
+      else if (COILS.has(t) || LOADS.has(t) || t === 'motor6') { const k = `out:${r}`; const v = this.state(x.part) === 'on'; out.set(k, { key: k, label: r, sub: x.part.val || x.sym.name, on: (out.get(k)?.on) || v, kind: COILS.has(t) ? 1 : 2 }); }
+    }
+    return [...out.values()].sort((a, b) => a.kind - b.kind || a.label.localeCompare(b.label, 'de', { numeric: true })).slice(0, 16);
+  }
+
   summary() {
     const on = [];
     for (const x of this.parts) {

@@ -1785,6 +1785,7 @@ export class SchematicEditor {
       const now = performance.now();
       this.sim.step(Math.min(0.5, (now - this.simLast) / 1000));
       this.simLast = now;
+      this.traceTick();
       this.simChanged(true);
     }, 100);
     const b = this.root.querySelector('[data-a="simulate"]');
@@ -1794,8 +1795,37 @@ export class SchematicEditor {
     toast('Simulation: Taster/Schalter antippen (gestrichelter Kreis) – Taster halten = gedrückt');
   }
 
+  // ------------------------------------------------ Zeitverlauf (Impulsdiagramm der letzten 20 s)
+  traceTick() {
+    const S = this.sim; if (!S) return;
+    this.trace = this.trace || { t: 0, h: new Map(), info: new Map() };
+    const T = this.trace;
+    if (S.t - T.t < 0.25 && T.h.size) return;
+    T.t = S.t;
+    for (const sg of S.traceSignals()) { const h = T.h.get(sg.key) || []; h.push(sg.on ? 1 : 0); if (h.length > 80) h.shift(); T.h.set(sg.key, h); T.info.set(sg.key, sg); }
+    for (const [k, h] of T.h) if (!T.info.has(k)) T.h.delete(k);
+    if (this.tracePanel && !this.tracePanel.hidden) this.drawTrace();
+  }
+  drawTrace() {
+    const T = this.trace, P = this.tracePanel; if (!T || !P) return;
+    const W = 150, HIST = 80;
+    const path = (h) => { const dx = W / HIST, x0 = W - h.length * dx, y = (v) => (v ? 2 : 12); let d = `M${x0.toFixed(1)} ${y(h[0])}`; h.forEach((v, i) => { if (i && v !== h[i - 1]) { const x = (x0 + i * dx).toFixed(1); d += `L${x} ${y(h[i - 1])}L${x} ${y(v)}`; } }); return d + `L${W} ${y(h[h.length - 1])}`; };
+    const rows = [...T.info.values()].sort((a, b) => a.kind - b.kind || a.label.localeCompare(b.label, 'de', { numeric: true }));
+    P.replaceChildren(el('div', { class: 'p3d-h' }, 'Zeitverlauf', el('small', null, ' · letzte 20 s · oben = 1')),
+      ...(rows.length ? rows.map((sg) => { const h = T.h.get(sg.key) || [0]; const on = h[h.length - 1];
+        return el('div', { class: `sch-tr k${sg.kind} ${on ? 'on' : ''}`, title: sg.sub }, el('b', null, sg.label), el('em', { html: `<svg viewBox="0 0 ${W} 14" preserveAspectRatio="none" aria-hidden="true"><path d="${path(h)}"/></svg>` }), el('i', null, on ? '1' : '0')); })
+        : [el('div', { class: 'muted' }, 'Keine Bauteile mit BMK im Plan.')]));
+  }
+  toggleTrace() {
+    if (!this.tracePanel) { this.tracePanel = el('div', { class: 'sch-trace glass', hidden: true, role: 'status', 'aria-label': 'Zeitverlauf der Simulation' }); this.root.append(this.tracePanel); }
+    this.tracePanel.hidden = !this.tracePanel.hidden;
+    if (!this.tracePanel.hidden) { this.traceTick(); this.drawTrace(); }
+    this.simBar();
+  }
+
   stopSim() {
     clearInterval(this.simTimer);
+    this.trace = null; if (this.tracePanel) this.tracePanel.hidden = true;
     this.sim = null; this.simMeasure = false; this.probe = null;
     const b = this.root.querySelector('[data-a="simulate"]');
     if (b) { b.innerHTML = icon('play'); b.classList.remove('on'); b.title = 'Simulation starten'; }
@@ -1823,8 +1853,9 @@ export class SchematicEditor {
       el('span', { class: 'ctx-hint' }, on.length ? 'Ein: ' + on.join(', ') : 'Alles aus – Taster/Schalter antippen'),
       el('span', { class: 'ctx-sep' }),
       el('button', { class: `ctx-btn ${this.simMeasure ? 'on' : ''}`, title: 'Spannung zwischen zwei Punkten messen', onclick: () => { this.simMeasure = !this.simMeasure; this.probe = null; this.simBar(); this.draw(); if (this.simMeasure) toast('Messen: auf zwei Anschlüsse oder Leitungen tippen – die Spannung wird angezeigt', { ms: 3500 }); } }, this.simMeasure ? 'Messen ✓' : 'Messen'),
+      el('button', { class: `ctx-btn ${this.tracePanel && !this.tracePanel.hidden ? 'on' : ''}`, title: 'Impulsdiagramm: wann welcher Taster, welche Spule, welcher Verbraucher an war', onclick: () => this.toggleTrace() }, 'Zeitverlauf'),
       el('button', { class: `ctx-btn ${this.sim.fault ? 'on' : ''}`, onclick: (e) => this.faultMenu(e.currentTarget) }, this.sim.fault ? 'Fehlersuche läuft' : 'Fehlersuche'),
-      el('button', { class: 'ctx-btn', onclick: () => { const S = this.sim.constructor, f = this.sim.fault; this.sim = new S(this.sheets(), this.analysis()); if (f) { this.sim.faults.set(f.part.id, f.kind); this.sim.fault = f; this.sim.step(0); } this.simChanged(); } }, 'Zurücksetzen'),
+      el('button', { class: 'ctx-btn', onclick: () => { const S = this.sim.constructor, f = this.sim.fault; this.sim = new S(this.sheets(), this.analysis()); this.trace = null; if (f) { this.sim.faults.set(f.part.id, f.kind); this.sim.fault = f; this.sim.step(0); } this.simChanged(); } }, 'Zurücksetzen'),
       el('button', { class: 'ctx-btn danger', onclick: () => this.stopSim() }, 'Beenden'));
   }
 
