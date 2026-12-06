@@ -481,6 +481,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const limits = items.filter((it) => it.fam === 'limit' || it.fam === 'prox');
   const panels = items.filter((it) => it.fam === 'panel');
   const estops = items.filter((it) => it.fam === 'estop').map((it) => ({ it, on: false }));
+  const panelSch = new Map(); // Pult-Taster → Stromlaufplan (zuletzt übertragener Zustand)
   const pressed = new Map(); // `${id}:start` → true (Pult-Taster gedrückt)
   let fupRt = nb.fup && nb.fup.blocks && nb.fup.blocks.length ? new FupRuntime(nb.fup) : null;
   const sigVals = new Map();
@@ -886,6 +887,14 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       if (ud.beams) ud.beams.children.forEach((b) => b.material.emissiveIntensity = hit ? 1.4 : 0.6);
       sn.hit = hit;
       if (sch && sn.p.ref) sch.sim.setExternal(sn.p.ref, hit);
+    }
+    // Pult-Taster Start/Stopp betätigen die Taster „EIN“/„AUS“ im verknüpften Stromlaufplan
+    if (sch) for (const pn of panels) for (const [k, type, re] of [['start', 'pb_no', /^(EIN|START)$/i], ['stop', 'pb_nc', /^(AUS|STOPP?)$/i]]) {
+      const key = `${pn.p.id}:${k}`, on = !!pressed.get(key), was = !!panelSch.get(key);
+      if (on === was) continue;
+      panelSch.set(key, on);
+      const tgt = sch.sim.parts.map((x) => x.part).find((q) => q.type === type && re.test((q.val || '').trim()));
+      if (tgt) (on ? sch.sim.press(tgt) : sch.sim.release(tgt));
     }
     // Not-Halt-Säulen mit gleichem BMK im Stromlaufplan betätigen
     if (sch) for (const e of estops) if (e.it.p.ref) sch.sim.setExternal(e.it.p.ref, e.on);
