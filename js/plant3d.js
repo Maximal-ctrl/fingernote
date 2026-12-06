@@ -103,6 +103,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const fillL = new THREE.DirectionalLight(0xffffff, 0.5); fillL.position.set(-8000, 4000, -6000); scene.add(fillL);
 
   const mats = new Map();
+  /** Lackfarbe aus dem Wert der Lackierkabine („rot“, „blau“, „grün“, „gelb“, „schwarz“, „weiß“) */
+  const coatColor = (v) => { const s = String(v || '').toLowerCase(); return /blau/.test(s) ? 0x1e63d6 : /grün|gruen/.test(s) ? 0x2e9d4a : /gelb/.test(s) ? 0xf2c200 : /schwarz/.test(s) ? 0x24262b : /weiß|weiss/.test(s) ? 0xf4f5f7 : 0xc62828; };
   const mat = (color, o = {}) => {
     const key = color + JSON.stringify(o);
     if (!o.unique && mats.has(key)) return mats.get(key);
@@ -434,6 +436,25 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       g.userData.arm = arm;
       return g;
     },
+    painter(p, w, h) {
+      // Lackierkabine: Tunnel aus Profilrahmen mit Sichtscheiben, oben Absaugung, innen zwei Sprühdüsen
+      const g = new THREE.Group(); const top = H_CONV + 760, glass = mat(0xbcd4ee, { op: 0.28, r: 0.1 });
+      for (const x of [-w / 2 + 30, w / 2 - 30]) for (const z of [-h / 2 + 30, h / 2 - 30]) g.add(box(60, top, 60, steelD, x, top / 2, z));
+      for (const z of [-h / 2 + 30, h / 2 - 30]) { g.add(box(w, 60, 60, steelD, 0, top, z)); g.add(box(w - 60, top - H_CONV - 120, 8, glass, 0, (top + H_CONV) / 2 + 30, z)); }
+      g.add(box(w, 40, h, mat(0x9aa0a8, { m: 0.4, r: 0.4 }), 0, top + 40, 0));
+      g.add(box(w * 0.45, 260, h * 0.45, mat(0x7d838c, { m: 0.5, r: 0.4 }), 0, top + 190, 0)); // Absaugung
+      const coat = coatColor(p.val);
+      g.add(box(160, 220, 160, mat(coat, { r: 0.35 }), w / 2 - 110, top + 170, -h / 2 + 110)); // Lackbehälter
+      const mist = [];
+      for (const z of [-h / 2 + 120, h / 2 - 120]) {
+        const n = cyl(28, 120, dark, 10); n.rotation.x = Math.PI / 2; n.position.set(0, H_CONV + 260, z); g.add(n);
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(130, Math.abs(z) - 40, 18, 1, true), new THREE.MeshBasicMaterial({ color: coat, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+        cone.rotation.x = z < 0 ? -Math.PI / 2 : Math.PI / 2; cone.position.set(0, H_CONV + 200, z / 2); g.add(cone); mist.push(cone);
+      }
+      const lamp = cyl(40, 60, mat(0xff8a00, { em: 0xff8a00, ei: 0.05, unique: true }), 16); lamp.position.set(-w / 2 + 110, top + 90, h / 2 - 110); g.add(lamp);
+      g.userData.mist = mist; g.userData.lamp = lamp;
+      return g;
+    },
     camera(p, w, h) {
       // Kamera-Prüfstation: Portal über dem Förderer, Kamera mit Ringlicht blickt senkrecht nach unten
       const g = new THREE.Group(); const top = H_CONV + 900;
@@ -630,6 +651,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const labelers = items.filter((it) => it.fam === 'labeler').map((it) => ({ it, pos: 0, cur: null, n: 0 }));
   const labelMat = mat(0xffffff, { r: 0.85 }), codeMat = mat(0x1d1d1f);
   const diverters = items.filter((it) => it.fam === 'diverter').map((it) => ({ it, pos: 0, k: 0, n: 0, cur: null }));
+  const painters = items.filter((it) => it.fam === 'painter').map((it) => ({ it, cur: null, on: 0, n: 0, coat: mat(coatColor(it.p.val), { r: 0.25, m: 0.1 }) }));
   const scales = items.filter((it) => it.fam === 'scale').map((it) => ({ it, cur: null, shown: 0, n: 0 }));
   let nokCount = 0;
   const G = 9810; // Erdbeschleunigung in mm/s²
@@ -762,6 +784,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const ga of gantries) { const id = ga.it.p.id; sigVals.set(`${id}:part`, !!ga.avail); sigVals.set(`${id}:busy`, ga.ph !== 'idle'); sigVals.set(`${id}:home`, ga.ph === 'idle' && ga.zd < 0.02); }
     for (const dv of diverters) { sigVals.set(`${dv.it.p.id}:part`, !!dv.cur); sigVals.set(`${dv.it.p.id}:out`, dv.pos > 0.95); }
     for (const lb of labelers) { sigVals.set(`${lb.it.p.id}:part`, !!lb.cur); sigVals.set(`${lb.it.p.id}:done`, !!(lb.cur && lb.cur.labeled)); }
+    for (const pt of painters) { sigVals.set(`${pt.it.p.id}:part`, !!pt.cur); sigVals.set(`${pt.it.p.id}:done`, !!(pt.cur && pt.cur.painted)); }
     for (const sc of scales) { const id = sc.it.p.id, w = sc.cur; sigVals.set(`${id}:part`, !!w); sigVals.set(`${id}:ok`, !!(w && w.wInsp && !w.overW)); sigVals.set(`${id}:nok`, !!(w && w.overW)); }
     for (const tt of turns) { sigVals.set(`${tt.it.p.id}:part`, !!tt.wp); sigVals.set(`${tt.it.p.id}:turned`, Math.abs(Math.round(tt.ang / (Math.PI / 2))) % 2 === 1 && tt.ph !== 'rot'); }
     for (const lm of limits) {
@@ -952,6 +975,21 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         lb.cur.labeled = true; lb.n++; ud.roll.rotation.y += 0.4;
         const lab = box(140, 3, 100, labelMat, 0, 82, 0); lb.cur.m.add(lab);
         for (let i = 0; i < 7; i++) lb.cur.m.add(box(i % 3 ? 5 : 9, 3.5, 50, codeMat, -45 + i * 13, 83, 10));
+      }
+    }
+    // Lackierkabine: Teil im Tunnel → Düsen sprühen, nach ausreichender Sprühdauer ist das Teil beschichtet
+    for (const pt of painters) {
+      const it = pt.it, ud = it.inner.userData;
+      const inside = wps.filter((w) => w.state === 'conv' && (() => { const [lx, lz] = local(it, w.m.position.x, w.m.position.z); return Math.abs(lx) < it.w / 2 - 40 && Math.abs(lz) < it.h / 2 - 60; })());
+      pt.cur = inside[0] || null;
+      const f = estopActive() ? false : actOn(it, 'spray');
+      const spray = f !== null ? f : !!(inside.some((w) => !w.painted) && running);
+      pt.on += ((spray ? 1 : 0) - pt.on) * Math.min(1, dt * 10);
+      ud.mist.forEach((c, i) => { c.material.opacity = pt.on * (0.32 + 0.1 * Math.sin(simT * 31 + i * 2)); c.scale.x = c.scale.z = 0.9 + 0.12 * Math.sin(simT * 23 + i); });
+      ud.lamp.material.emissiveIntensity = spray ? 1.4 : 0.05;
+      if (spray) for (const w of inside) if (!w.painted) {
+        w.coatT = (w.coatT || 0) + dt;
+        if (w.coatT > 1.1) { w.painted = true; pt.n++; if (!w.nok) w.m.material = pt.coat; }
       }
     }
     // Kontrollwaage: Teil liegt auf → Anzeige schwingt auf das Gewicht ein (gedämpft); außerhalb 470–530 g = Ausschuss
@@ -1435,7 +1473,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   let follow = null;
   const showWp = (w) => {
     const where = { conv: `auf ${w.conv && w.conv.p.ref ? w.conv.p.ref + ' ' : ''}${w.conv ? w.conv.sym.name.replace(/\s*\(.*\)$/, '') : 'Förderer'}`, fall: 'fällt / rutscht', held: 'im Greifer', turn: 'auf dem Drehtisch', chute: 'auf der Rutsche', stacked: 'abgelegt im Behälter / auf der Palette', floor: 'auf dem Hallenboden (heruntergefallen)', station: 'in der Bearbeitungsstation', done: 'fertig' }[w.state] || w.state;
-    const checks = [w.nok ? '✗ n. i. O. (Ausschuss)' : w.insp || w.wInsp ? '✓ geprüft i. O.' : null, w.grams != null ? `${w.grams} g` : null, w.labeled ? 'etikettiert' : null, w.drilled ? 'gebohrt' : null].filter(Boolean);
+    const checks = [w.nok ? '✗ n. i. O. (Ausschuss)' : w.insp || w.wInsp ? '✓ geprüft i. O.' : null, w.grams != null ? `${w.grams} g` : null, w.labeled ? 'etikettiert' : null, w.painted ? 'lackiert' : null, w.drilled ? 'gebohrt' : null].filter(Boolean);
     card.replaceChildren();
     card.innerHTML = `<b>Werkstück Nr. ${w.id + 1}</b><span>${w.cyl ? 'Zylinder Ø 210 × 160 mm' : 'Quader 210 × 210 × 160 mm'}</span><span>Zustand: ${where}${w.jam ? ' – verklemmt!' : ''}</span>${checks.length ? `<span>${checks.join(' · ')}</span>` : ''}<span>unterwegs seit ${Math.max(0, simT - (w.t0 || 0)).toFixed(0)} s</span>`;
     const fb = el('button', { class: 'ctx-btn primary', type: 'button' }, follow === w ? 'Nicht mehr verfolgen' : 'Kamera folgt dem Teil');
@@ -1459,6 +1497,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (it.fam === 'diverter') { const dv = diverters.find((q) => q.it === it); state = `${dv.n} Teile auf das Abzweigband geleitet · Klappe ${dv.pos > 0.5 ? 'ausgeschwenkt' : 'in Grundstellung'}`; }
     if (it.fam === 'cabinet') { const d = convs.filter((c) => !c.grav && c.p.ref).map((c) => c.p.ref).sort((a, b) => a.localeCompare(b, 'de', { numeric: true })).slice(0, 6); state = `Leuchtmelder an der Tür: weiß = Betrieb, rot blinkend = Störung${d.length ? `, grün = ${d.join(', ')} läuft` : ''}`; }
     if (it.fam === 'labeler') { const lb = labelers.find((q) => q.it === it); state = `${lb.n} Etiketten aufgebracht`; }
+    if (it.fam === 'painter') { const pt = painters.find((q) => q.it === it); state = `${pt.n} Teile lackiert · Farbe im Plan unter „Wert“ (rot, blau, grün, gelb, schwarz, weiß) · Düsen ${pt.on > 0.5 ? 'sprühen' : 'aus'}`; }
     if (it.fam === 'scale') { const sc = scales.find((q) => q.it === it); state = `${sc.n} Teile gewogen · Anzeige ${Math.round(sc.shown)} g · Toleranz 470–530 g`; }
     if (it.fam === 'source') state = `Werkstücke: ${/zyl|rund/i.test(it.p.val || '') ? 'Zylinder' : /misch/i.test(it.p.val || '') ? 'gemischt (Quader + Zylinder)' : 'Quader'} – im Plan unter „Wert“: Zylinder, gemischt`;
     if (it.speed) state = `${state ? state + ' · ' : ''}${(it.speed / 1000).toFixed(2).replace('.', ',')} m/s (im Plan unter „Wert“ änderbar, z. B. 0,5 m/s)`;
@@ -1469,7 +1508,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     card.innerHTML = `${flt ? `<div class="p3d-fault"><b>⚠ Gefunden: ${esc(flt.name)}</b><span>${esc(flt.why)}</span></div>` : ''}<b>${esc(it.p.ref || '')} ${esc(it.sym.name)}</b>${it.p.val ? `<span>${esc(it.p.val)}</span>` : ''}<span>${Math.round(it.w)} × ${Math.round(it.h)} mm</span>${state ? `<span>Zustand: ${esc(state)}</span>` : ''}${it.fam === 'cabinet' ? '<small>Tipp: Im Anlagenplan „Mehr → Schaltschrank-Aufbauplan verknüpfen“ – dann öffnet ein Antippen das Innenleben.</small>' : ''}`;
     if (flt) card.append(el('div', { class: 'p3d-cardbtns' }, el('button', { class: 'ctx-btn primary', onclick: () => { fixFault(); card.hidden = true; } }, flt.fix)));
     // Handbetrieb: Tipp-Tasten (halten = aktiv) bzw. Schalter für dieses Bauteil
-    const JOG = { conv: [['run', '▶ Tippen (halten)']], belt: [['run', '▶ Tippen (halten)']], curve: [['run', '▶ Tippen (halten)']], pusher: [['ext', 'Ausfahren (halten)']], stopper: [['open', 'Senken (halten)']], labeler: [['stamp', 'Stempel ab (halten)']], drill: [['on', 'Bohren (halten)']], diverter: [['swing', 'Klappe schwenken', true]], lift: [['up', 'Heben (halten)']] }[it.fam];
+    const JOG = { conv: [['run', '▶ Tippen (halten)']], belt: [['run', '▶ Tippen (halten)']], curve: [['run', '▶ Tippen (halten)']], pusher: [['ext', 'Ausfahren (halten)']], stopper: [['open', 'Senken (halten)']], labeler: [['stamp', 'Stempel ab (halten)']], painter: [['spray', 'Sprühen (halten)']], drill: [['on', 'Bohren (halten)']], diverter: [['swing', 'Klappe schwenken', true]], lift: [['up', 'Heben (halten)']] }[it.fam];
     if (manual && JOG && !it.grav) {
       card.append(el('div', { class: 'p3d-cardbtns' }, JOG.map(([k, lab, latch]) => {
         const key = `${it.p.id}:${k}`, b = el('button', { class: `ctx-btn ${jog.get(key) ? 'on' : ''}`, type: 'button' }, lab);

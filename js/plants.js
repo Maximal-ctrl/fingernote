@@ -48,6 +48,14 @@ export const PLANTS = [
     ],
   },
   {
+    id: 'paint', name: 'Lackierlinie mit Trocknungsstrecke',
+    desc: 'Teile laufen durch die Lackierkabine (Düsen sprühen nur, wenn ein Teil im Tunnel ist), dann über eine lange Strecke zum Abtrocknen in den Behälter. Farbe im Plan unter „Wert“ der Kabine.',
+    parts: [
+      L('pl_source', '', 2000, 2500), L('pl_conv_roll3', '-M1', 3900, 2500), L('pl_painter', '-M6', 4300, 2500, 0, 'blau'), L('pl_conv_roll3', '-M2', 6900, 2500), L('pl_bin', '', 8900, 2500),
+      L('pl_barrier', '-B1', 3300, 2500, 1), L('pl_tower', '-P1', 4300, 1700),
+    ],
+  },
+  {
     id: 'buffer', name: 'Pufferstrecke (Schwerkraft-Rollenbahn)',
     desc: 'Angetriebenes Band übergibt auf eine geneigte Rollenbahn ohne Antrieb: Teile rollen durch die Hangabtriebskraft (minus Rollwiderstand) und stauen sich am Endanschlag.',
     parts: [
