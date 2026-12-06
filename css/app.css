@@ -1105,3 +1105,8 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .sch-tr i { font-style: normal; font-weight: 650; font-variant-numeric: tabular-nums; }
 .circ-thumb { height: 110px; background: #fff; }
 .circ-list .nav-h { margin: 12px 0 6px; }
+/* Rundgang: Steuerkreuz unten mittig (gut mit dem Daumen erreichbar) */
+.p3d-walk { position: absolute; z-index: 4; left: 50%; bottom: calc(var(--sab, 0px) + 64px); transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 52px); gap: 6px; }
+.p3d-walkbtn { border: 0; border-radius: 14px; background: rgba(255,255,255,.72); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); box-shadow: 0 4px 16px rgba(0,0,0,.14), inset 0 0 0 1px rgba(255,255,255,.6); font-size: 20px; color: #1f2937; touch-action: none; user-select: none; -webkit-user-select: none; }
+.p3d-walkbtn.on { background: rgba(59,130,246,.85); color: #fff; }
+@media (prefers-color-scheme: dark) { .p3d-walkbtn { background: rgba(40,44,52,.75); color: #e5e7eb; box-shadow: 0 4px 16px rgba(0,0,0,.4), inset 0 0 0 1px rgba(255,255,255,.08); } }

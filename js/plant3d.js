@@ -40,7 +40,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const dock = el('div', { class: 'p3d-dock' }, kpiPanel, logPanel, sigPanel);
   const ctrl = el('div', { class: 'p3d-ctrl glass', hidden: true });
   const btn = (t, fn, on, cls = '') => { const b = el('button', { class: `c3d-btn ${on ? 'on' : ''} ${cls}`, type: 'button' }, t); b.addEventListener('click', () => fn(b)); return b; };
-  let orbitBtn = null, logBtn = null; // Rundflug: Kamera kreist langsam um die Szene, bis man selbst dreht
+  let orbitBtn = null, logBtn = null, walkBtn = null; // Rundflug: Kamera kreist langsam um die Szene, bis man selbst dreht
   const toggleBtn = (t, init, fn) => { let v = init; const b = btn(t, () => { v = !v; b.classList.toggle('on', v); fn(v); }, init); return b; };
   const simBtn = btn('▶ Simulation', () => (running ? stopSim() : startSim()), false, 'primary');
   const placeBtn = btn('＋ Bauteil setzen', () => togglePalette());
@@ -70,6 +70,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       toggleBtn('Beschriftung', true, (v) => { labels.visible = v; }),
       toggleBtn('Liste', true, (v) => { side.hidden = !v; }),
       (orbitBtn = toggleBtn('Rundflug', false, (v) => { controls.autoRotate = v; controls.autoRotateSpeed = 0.9; })),
+      (walkBtn = toggleBtn('🚶 Rundgang', false, (v) => setWalk(v))),
       toggleBtn('Materialfluss', false, (v) => { trailGrp.visible = v; if (!v) trailGrp.clear(); }),
       toggleBtn('Halle', true, (v) => { hall.visible = v; }),
       toggleBtn('🌙 Nacht', false, (v) => setNight(v)),
@@ -2202,6 +2203,53 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (bar) root.style.setProperty('--barb', `${Math.round(bar.getBoundingClientRect().bottom - root.getBoundingClientRect().top + 10)}px`);
   };
   if (window.ResizeObserver) { const bar0 = root.querySelector('.c3d-bar'); if (bar0) new ResizeObserver(() => resize()).observe(bar0); }
+  // ------------------------------------------------ Rundgang: auf Augenhöhe (1,65 m) durch die Halle gehen
+  let walking = false, walkSave = null;
+  const walkKeys = new Set();
+  const walkPad = el('div', { class: 'p3d-walk', hidden: true });
+  const padBtn = (k, lab, aria) => {
+    const b = el('button', { class: 'p3d-walkbtn', type: 'button', 'aria-label': aria }, lab);
+    const on = (e) => { e.preventDefault(); walkKeys.add(k); b.classList.add('on'); }, off = () => { walkKeys.delete(k); b.classList.remove('on'); };
+    b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off);
+    return b;
+  };
+  walkPad.append(el('span'), padBtn('f', '▲', 'Vorwärts'), el('span'), padBtn('l', '◀', 'Links drehen'), padBtn('b', '▼', 'Rückwärts'), padBtn('r', '▶', 'Rechts drehen'));
+  stage.append(walkPad);
+  function setWalk(v) {
+    walking = v; walkPad.hidden = !v; walkKeys.clear();
+    if (v) {
+      if (controls.autoRotate && orbitBtn) orbitBtn.click();
+      walkSave = { pos: camera.position.clone(), tgt: controls.target.clone() };
+      const t = controls.target, dir = tmpV.set(camera.position.x - t.x, 0, camera.position.z - t.z);
+      if (dir.lengthSq() < 1) dir.set(0, 0, 1);
+      dir.normalize();
+      const cl = (a2, h) => Math.max(-h / 2 + 600, Math.min(h / 2 - 600, a2));
+      const start = new THREE.Vector3(cl(t.x + dir.x * span * 0.42, SW), 1650, cl(t.z + dir.z * span * 0.42, SD));
+      camera.position.copy(start);
+      controls.target.set(start.x - dir.x * 60, 1640, start.z - dir.z * 60);
+      controls.enableZoom = false; controls.enablePan = false; controls.minPolarAngle = Math.PI * 0.3; controls.maxPolarAngle = Math.PI * 0.7;
+      toast('Rundgang: ziehen = umsehen · Pfeile (oder W A S D) = gehen und drehen', { ms: 3500 });
+    } else {
+      controls.enableZoom = true; controls.enablePan = true; controls.minPolarAngle = 0; controls.maxPolarAngle = Math.PI * 0.495;
+      if (walkSave) { camera.position.copy(walkSave.pos); controls.target.copy(walkSave.tgt); }
+    }
+    controls.update();
+  }
+  const walkStep = (dt) => {
+    if (!walking || !walkKeys.size) return;
+    const fwd = new THREE.Vector3(controls.target.x - camera.position.x, 0, controls.target.z - camera.position.z).normalize();
+    const mv = (walkKeys.has('f') ? 1 : 0) - (walkKeys.has('b') ? 1 : 0), turn = (walkKeys.has('l') ? 1 : 0) - (walkKeys.has('r') ? 1 : 0);
+    if (turn) { const off = controls.target.clone().sub(camera.position); off.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn * 1.3 * dt); controls.target.copy(camera.position).add(off); }
+    if (mv) {
+      const step = fwd.multiplyScalar(mv * 1500 * dt), lim = (a, h) => Math.max(-h / 2 + 400, Math.min(h / 2 - 400, a));
+      const nx = lim(camera.position.x + step.x, SW), nz = lim(camera.position.z + step.z, SD);
+      const d = new THREE.Vector3(nx - camera.position.x, 0, nz - camera.position.z);
+      camera.position.add(d); controls.target.add(d);
+    }
+  };
+  const WALK_KEYS = { w: 'f', arrowup: 'f', s: 'b', arrowdown: 'b', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' };
+  const onKeyUp = (e) => { const k = WALK_KEYS[e.key.toLowerCase()]; if (k) walkKeys.delete(k); };
+  document.addEventListener('keyup', onKeyUp);
   const tmpV = new THREE.Vector3();
   let anim = true, last = performance.now();
   const loop = (now) => {
@@ -2217,11 +2265,12 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       if (!wps.includes(follow)) follow = null;
       else { const d = tmpV.copy(follow.m.position).sub(controls.target).multiplyScalar(Math.min(1, dt * 4)); controls.target.add(d); camera.position.add(d); }
     }
+    walkStep(dt);
     controls.update(); if (hall.visible) hallCull(); renderer.render(scene, camera);
     requestAnimationFrame(loop);
   };
   window.addEventListener('resize', resize);
-  const onKey = (e) => { if (e.key === 'Escape') close(); if (e.key === ' ') { e.preventDefault(); running ? stopSim() : startSim(); } };
+  const onKey = (e) => { if (walking && WALK_KEYS[e.key.toLowerCase()] && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) { e.preventDefault(); walkKeys.add(WALK_KEYS[e.key.toLowerCase()]); return; } if (e.key === 'Escape') close(); if (e.key === ' ') { e.preventDefault(); running ? stopSim() : startSim(); } };
   document.addEventListener('keydown', onKey);
   setTimeout(async () => {
     // Schatten: alle Modelle werfen und empfangen Schatten, der Boden nur empfangen
@@ -2239,7 +2288,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   function close() {
     anim = false;
     window.removeEventListener('resize', resize);
-    document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDocDown, true);
+    document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp); document.removeEventListener('pointerdown', onDocDown, true);
     controls.dispose();
     scene.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
