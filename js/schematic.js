@@ -1347,6 +1347,8 @@ export class SchematicEditor {
       this.linkName = data.nb.name;
       this.cabWFor = null;
       this.draw();
+      // aus der Anlage erzeugter Schrank: beim ersten Öffnen automatisch bestücken
+      if (this.nb.autoEquipOnOpen) { delete this.nb.autoEquipOnOpen; this.saveSoon(); setTimeout(() => this.autoEquip(), 400); }
     } catch (e) { console.error(e); }
   }
 
@@ -1627,9 +1629,26 @@ export class SchematicEditor {
     });
     const nb = await store.createNotebook({ name: `${this.nb.name} – Stromlaufplan`, parent: this.nb.parent || null, color: '#1f2430', mode: 'schematic', format: 'A3', pages });
     this.nb.linkSch = nb.id;
+    // passender Schaltschrank-Aufbauplan: Montageplatte 600 × 800 mit Kanälen und Hutschienen, mit dem Stromlaufplan verknüpft
+    let cabName = '';
+    if (!this.nb.linkCab) {
+      const cab = await store.createNotebook({ name: `${this.nb.name} – Schaltschrank`, parent: this.nb.parent || null, color: '#5b6472', mode: 'cabinet', format: 'A3', cabScale: 5 });
+      const cd = await store.loadNotebook(cab.id), k = 1 / cd.nb.cabScale, ox = 60, oy = 30;
+      const P = (x, y) => [ox + x * k, oy + y * k];
+      const wall = (kind, a, b2, real) => ({ id: uid(), kind, pts: [...P(...a), ...P(...b2)], ...(real ? { t: real * k, k, label: kind === 'duct' ? `Kabelkanal ${real}` : `TS${real}` } : { label: 'Montageplatte 600 × 800 mm' }) });
+      cd.pages[0].sch.walls = [
+        wall('plate', [0, 0], [600, 800]),
+        ...[40, 270, 500, 760].map((y) => wall('duct', [20, y], [580, y], 60)),
+        ...[40, 560].map((x) => wall('duct', [x, 70], [x, 730], 60)),
+        ...[155, 385, 630].map((y) => wall('rail', [85, y], [515, y], 35)),
+      ];
+      cd.nb.linkSch = nb.id; cd.nb.autoEquipOnOpen = true;
+      await store.savePages(cd.nb, cd.pages);
+      this.nb.linkCab = cab.id; cabName = cab.name;
+    }
     this.saveSoon();
     if (window.fingernote?.library?.refresh) window.fingernote.library.refresh();
-    toast(`Stromlaufplan „${nb.name}“ erzeugt (${motors} Motor${motors === 1 ? '' : 'en'}, ${sheets.length} Blätter) und verknüpft – in 3D mit ${sheets.on} EIN starten`, { ms: 6000 });
+    toast(`Stromlaufplan „${nb.name}“ erzeugt (${motors} Motor${motors === 1 ? '' : 'en'}, ${sheets.length} Blätter) und verknüpft${cabName ? ` · Schaltschrank „${cabName}“ wird beim Öffnen automatisch bestückt` : ''} – in 3D mit ${sheets.on} EIN starten`, { ms: 6000 });
   }
 
   async plantLink(key, mode, title, hint) {
