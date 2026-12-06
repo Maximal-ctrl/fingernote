@@ -683,7 +683,20 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const LAMP_RGB = (v) => (/rot|\brd\b|red/i.test(v) ? 0xef4444 : /grün|gruen|\bgn\b|green/i.test(v) ? 0x22c55e : /blau|\bbu\b|blue/i.test(v) ? 0x3b82f6 : /weiß|weiss|\bwh\b|white/i.test(v) ? 0xf1f5f9 : 0xffd60a);
   function simParts(ref) { return sim ? sim.parts.filter((x) => (x.part.ref || '').trim() === (ref || '').trim()) : []; }
   function overlay(g, key, make) { if (!g.userData[key]) { g.userData[key] = make(); g.add(g.userData[key]); } return g.userData[key]; }
+  const glowMats = new Map();
   function simVisuals() {
+    // stromführende Leitungen leuchten (Stromfluss aus der Simulation des verknüpften Stromlaufplans)
+    const flow = sim && sim.flowNets ? sim.flowNets() : null;
+    for (const m of wireGroup.children) {
+      const w = m.userData && m.userData.w; if (!w) continue;
+      if (!m.userData.mat0) m.userData.mat0 = m.material;
+      const live = !!(flow && w.net && flow.has(w.net));
+      if (live) {
+        const c = m.userData.mat0.color.getHex();
+        if (!glowMats.has(c)) glowMats.set(c, new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, emissive: new THREE.Color(c).lerp(new THREE.Color(0xffd34d), 0.45), emissiveIntensity: 0.9 }));
+        m.material = glowMats.get(c);
+      } else m.material = m.userData.mat0;
+    }
     for (const g of pickables) {
       const p = g.userData.part, sym = g.userData.sym;
       if (!p || !p.ref) continue;
@@ -707,6 +720,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       }
     }
   }
+  window.fingernoteCab = { sim: () => sim }; // für Tests/Fehlersuche
   async function toggleSim() {
     if (sim) {
       clearInterval(simTimer); sim = null; simVisuals();
@@ -724,7 +738,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       info.textContent = on.length ? `Ein: ${on.join(', ')}` : 'Simulation: Taster an der Tür antippen';
     }, 100);
     setDoorMode('closed'); view('front');
-    showCard('<b>Simulation läuft</b><span>Taster, Not-Halt und Schalter an der Tür antippen. Leuchtmelder leuchten, Schütze zeigen grün, wenn sie angezogen haben.</span>');
+    showCard('<b>Simulation läuft</b><span>Taster, Not-Halt und Schalter an der Tür antippen. Leuchtmelder leuchten, Schütze zeigen grün, wenn sie angezogen haben, und stromführende Leitungen leuchten auf.</span>');
   }
 
   // ------------------------------------------------ Antippen: Infos
