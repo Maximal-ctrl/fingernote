@@ -2578,7 +2578,7 @@ export class SchematicEditor {
         const m = model(p), name = getSym(p.type).name.replace(/\s*\(.*\)$/, ''), who = `${p.ref ? p.ref + ' ' : ''}${name}`;
         const r = (p.ref || '').trim();
         if (r) { if (refs.has(r)) out.push({ s: si, part: p, text: `BMK ${r} doppelt vergeben (${refs.get(r)} und ${name})`, level: 'warn' }); else refs.set(r, name); }
-        if (['conv', 'belt', 'curve'].includes(m) && !r && p.type !== 'pl_conv_grav') out.push({ s: si, part: p, text: `${name} ohne BMK (z. B. -M1) – kann nicht mit einem Schütz im Stromlaufplan gekoppelt werden`, level: 'info' });
+        if (['conv', 'belt', 'curve'].includes(m) && !r && p.type !== 'pl_conv_grav') out.push({ s: si, part: p, text: `${name} ohne BMK (z. B. -M1) – kann nicht mit einem Schütz im Stromlaufplan gekoppelt werden`, level: 'info', fix: 'ref' });
         if (['conv', 'belt', 'curve'].includes(m) && p.type !== 'pl_conv_grav') {
           const e = ends(p), tx = e.outP[0] + e.dOut[0] * mm(200), ty = e.outP[1] + e.dOut[1] * mm(200);
           const ok = parts.some((o) => {
@@ -3225,6 +3225,20 @@ export class SchematicEditor {
         toast(`${bins.length} Behälter an offene Bandenden gesetzt – Rückgängig mit ↶`);
         setTimeout(() => this.checkDialog(), 250);
       } }, `Beheben: ${bins.length} Behälter an offene Bandenden setzen`));
+    }
+    const norefs = A.issues.filter((it) => it.fix === 'ref');
+    if (norefs.length) {
+      list.prepend(el('button', { class: 'btn sm primary issue-fix', onclick: () => {
+        const before = this.snapAll();
+        const used = new Set(this.pages.flatMap((pg) => pg.sch.parts.map((q) => (q.ref || '').trim())));
+        let n = 1;
+        for (const it of norefs) { while (used.has(`-M${n}`)) n++; it.part.ref = `-M${n}`; used.add(`-M${n}`); }
+        this.A = null;
+        this.commit(before); this.refreshSheet();
+        closeDlg && closeDlg(null);
+        toast(`${norefs.length} Förderer mit BMK versehen – Rückgängig mit ↶`);
+        setTimeout(() => this.checkDialog(), 250);
+      } }, `Beheben: ${norefs.length} Förderer ohne BMK durchnummerieren (-M…)`));
     }
     const overs = A.issues.filter((it) => it.fix === 'over');
     if (overs.length) {
