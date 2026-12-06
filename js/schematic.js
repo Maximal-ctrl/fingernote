@@ -2328,6 +2328,7 @@ export class SchematicEditor {
     const FLOW = new Set(['conv', 'belt', 'chute', 'curve', 'lift']);
     const fam = (p) => getSym(p.type)?.model;
     const f0 = fam(part);
+    if (['camera', 'stopper', 'barrier'].includes(f0)) { this.plantOver(part, f0); return; }
     if (!FLOW.has(f0) && !['bin', 'pallet', 'source'].includes(f0)) return;
     // Ein- und Ausgang (Punkt + Flussrichtung) in Plan-Koordinaten
     const geo = (p) => {
@@ -2361,6 +2362,30 @@ export class SchematicEditor {
       }
     }
     if (best) { part.x += best.dx; part.y += best.dy; }
+  }
+
+  /** Kamera, Stopper, Lichtschranke: mittig auf die Förderachse setzen und passend zur Förderrichtung drehen. */
+  plantOver(part, f0) {
+    const tol = Math.max(600 * this.cabK, 14 / this.view.s);
+    let best = null;
+    for (const o of this.sh.parts) {
+      const sym = getSym(o.type);
+      if (o === part || !['conv', 'belt'].includes(sym?.model)) continue;
+      const k = o.k || this.cabK, [ax, ay] = xf({ ...o, k }, -sym.cw / 2, 0), [bx, by] = xf({ ...o, k }, sym.cw / 2, 0);
+      const len = Math.hypot(bx - ax, by - ay) || 1, d = [(bx - ax) / len, (by - ay) / len];
+      const cx = (ax + bx) / 2, cy = (ay + by) / 2, vx = part.x - cx, vy = part.y - cy;
+      const along = vx * d[0] + vy * d[1], lat = -vx * d[1] + vy * d[0];
+      if (Math.abs(along) > len / 2 || Math.abs(lat) > sym.ch * k / 2 + tol) continue;
+      if (!best || Math.abs(lat) < Math.abs(best.lat)) best = { lat, x: cx + d[0] * along, y: cy + d[1] * along, d };
+    }
+    if (!best) return;
+    part.x = best.x; part.y = best.y;
+    // Drehung: Kamera/Stopper längs zur Förderrichtung, Lichtschranke quer darüber
+    const want = f0 === 'barrier' ? [-best.d[1], best.d[0]] : best.d;
+    for (let r = 0; r < 4; r++) {
+      const [px, py] = xf({ ...part, rot: r, x: 0, y: 0, k: 1 }, 1, 0);
+      if (Math.abs(Math.abs(px * want[0] + py * want[1]) - 1) < 0.01) { part.rot = r; break; }
+    }
   }
 
   /** Gerät auf eine Hutschiene einrasten und an Nachbargeräte andocken. */
