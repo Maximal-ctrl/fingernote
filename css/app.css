@@ -1116,3 +1116,5 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .wiz-opt { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line, rgba(0,0,0,.12)); border-radius: 10px; cursor: pointer; font-size: 14px; }
 .wiz-opt:has(input:checked) { border-color: var(--accent, #3b6fd6); background: color-mix(in srgb, var(--accent, #3b6fd6) 10%, transparent); }
 .wiz-opt input { margin: 0; accent-color: var(--accent, #3b6fd6); }
+.wiz-opt .wiz-n { margin-left: auto; font-style: normal; font-weight: 700; font-size: 12px; min-width: 20px; height: 20px; border-radius: 10px; display: grid; place-items: center; background: var(--accent, #3b6fd6); color: #fff; }
+.wiz-opt .wiz-n:empty { display: none; }

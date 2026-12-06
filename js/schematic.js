@@ -1677,13 +1677,18 @@ export class SchematicEditor {
     const ST = [['pl_drill', 'Bohren', 'M'], ['pl_painter', 'Lackieren', 'M'], ['pl_oven', 'Härten (Ofen)', 'E'], ['pl_welder', 'Schweißen', 'M'], ['pl_camera', 'Kamera prüfen', 'B'], ['pl_scale', 'Wiegen', 'B'], ['pl_labeler', 'Etikettieren', 'M'], ['pl_packer', 'Verpacken', 'M']];
     const ENDS = [['bin', 'Behälter'], ['rack', 'Hochregallager'], ['agv', 'FTS → Behälter']];
     const chk = (v, t, on) => el('label', { class: 'wiz-opt' }, el('input', { type: 'checkbox', value: v, checked: !!on }), el('span', null, t));
-    const stBox = el('div', { class: 'wiz-grid' }, ST.map(([v, t], i) => chk(v, t, i === 0 || i === 4)));
+    const stBox = el('div', { class: 'wiz-grid' }, ST.map(([v, t], i) => { const o = chk(v, t, i === 0 || i === 4); o.append(el('i', { class: 'wiz-n' })); return o; }));
+    // Reihenfolge der Stationen = Reihenfolge des Ankreuzens (Nummer am Kästchen)
+    let order = ['pl_drill', 'pl_camera'];
+    const renum = () => stBox.querySelectorAll('.wiz-opt').forEach((o) => { const v = o.querySelector('input').value, i = order.indexOf(v); o.querySelector('.wiz-n').textContent = i >= 0 ? String(i + 1) : ''; });
+    stBox.addEventListener('change', (e) => { const v = e.target.value; order = order.filter((q) => q !== v); if (e.target.checked) order.push(v); renum(); });
+    renum();
     const endBox = el('div', { class: 'wiz-grid' }, ENDS.map(([v, t], i) => el('label', { class: 'wiz-opt' }, el('input', { type: 'radio', name: 'wizend', value: v, checked: i === 0 }), el('span', null, t))));
     const safe = chk('safe', 'Not-Halt und Signalsäule', true), rej = chk('rej', 'Ausschuss über Weiche ausschleusen (bei Kamera/Waage)', true);
-    const body = el('div', null, el('p', { class: 'field-hint' }, 'Stationen in Flussrichtung ankreuzen – jede bekommt ein eigenes Förderband. Die Linie kommt als neues Blatt und ist sofort simulierbar.'),
+    const body = el('div', null, el('p', { class: 'field-hint' }, 'Stationen in der gewünschten Reihenfolge ankreuzen (Nummer = Position in der Linie) – jede bekommt ein eigenes Förderband. Die Linie kommt als neues Blatt und ist sofort simulierbar.'),
       el('b', { class: 'wiz-h' }, 'Stationen'), stBox, el('b', { class: 'wiz-h' }, 'Linienende'), endBox, el('div', { class: 'wiz-grid' }, safe, rej));
     const res = await dialog({ title: 'Linien-Assistent', body, buttons: [{ label: 'Abbrechen', value: null }, { label: 'Linie erzeugen', primary: true,
-      value: () => ({ st: [...stBox.querySelectorAll('input:checked')].map((i) => i.value), end: endBox.querySelector('input:checked').value, safe: safe.querySelector('input').checked, rej: rej.querySelector('input').checked }) }] });
+      value: () => ({ st: order.filter((v) => stBox.querySelector(`input[value="${v}"]`).checked), end: endBox.querySelector('input:checked').value, safe: safe.querySelector('input').checked, rej: rej.querySelector('input').checked }) }] });
     if (!res) return;
     const Y = 2500, parts = [], L = (type, ref, x, y, rot = 0, val = '') => parts.push({ type, ref, x, y, rot, val });
     const cnt = { M: 10, B: 1, E: 1 };
