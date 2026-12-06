@@ -43,6 +43,11 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   }));
   const closeBtn = el('button', { class: 'c3d-close', type: 'button', 'aria-label': 'Schließen', title: 'Schließen', html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>' });
   closeBtn.addEventListener('click', () => close());
+  // Simulationstempo: ½× zum genauen Hinsehen, 2×/4× für lange Abläufe
+  const TEMPOS = [1, 2, 4, 0.5];
+  let tempo = 1;
+  const tempoBtn = el('button', { class: 'c3d-btn', type: 'button', title: 'Simulationstempo' }, 'Tempo 1×');
+  tempoBtn.addEventListener('click', () => { tempo = TEMPOS[(TEMPOS.indexOf(tempo) + 1) % TEMPOS.length]; tempoBtn.textContent = `Tempo ${tempo === 0.5 ? '½' : tempo}×`; tempoBtn.classList.toggle('on', tempo !== 1); });
   root.append(el('div', { class: 'c3d-bar glass' },
     el('div', { class: 'c3d-row' },
       closeBtn,
@@ -55,6 +60,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       toggleBtn('Signale', false, (v) => { sigPanel.hidden = !v; sigT = 0; renderSignals(); }),
       toggleBtn('Schatten', true, (v) => { renderer.shadowMap.enabled = v; scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } }); }),
       el('span', { class: 'c3d-sep' }),
+      tempoBtn,
       btn('FUP-Logik', () => editFup()),
       nb.linkCab ? btn('Schrank öffnen', () => openCabinet()) : null)), stage, side, ctrl, sigPanel, palette, card,
   el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · Bauteil antippen = Infos · Schutztür antippen = öffnen/schließen'));
@@ -1262,7 +1268,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const loop = (now) => {
     if (!anim) return;
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    if (running) stepSim(dt);
+    if (running) { if (tempo < 1) stepSim(dt * tempo); else for (let i = 0; i < tempo; i++) stepSim(dt); }
     else if (sch) { sch.sim.step(dt); updateStatus(); }
     controls.update(); renderer.render(scene, camera);
     requestAnimationFrame(loop);
