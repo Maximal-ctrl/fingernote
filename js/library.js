@@ -73,7 +73,7 @@ export class Library {
             </div>
           </div>
           <div class="lib-actions">
-            <label class="search">${icon('search')}<input type="search" placeholder="Suchen – auch in Texten" autocomplete="off" aria-label="Suchen"></label>
+            <label class="search">${icon('search')}<input type="search" placeholder="${matchMedia("(max-width: 680px)").matches ? "Suchen" : "Suchen – auch in Texten"}" autocomplete="off" aria-label="Suchen – auch in Texten"></label>
             <button class="ib" data-a="sort" title="Sortieren" aria-label="Sortieren">${icon('sort')}</button>
             <button class="ib" data-a="settings" title="Einstellungen" aria-label="Einstellungen">${icon('settings')}</button>
             <button class="btn primary new-btn" data-a="new">${icon('plus')}<span>Neu</span></button>

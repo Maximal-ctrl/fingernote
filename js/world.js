@@ -1,6 +1,6 @@
 // „Meine Welt“: alle Ordner und Bücher als Netzwerk rund um dich.
 // Ziehen = bewegen, zwei Finger / Mausrad = zoomen, Antippen = öffnen.
-import { el, clamp } from './util.js';
+import { el, clamp, relTime } from './util.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const sv = (tag, attrs = {}, ...kids) => {
@@ -29,7 +29,8 @@ export class World {
     this.bindGestures();
   }
 
-  /** items: nicht gelöschte Ordner/Bücher, me: {name, color} */
+  /** items: nicht gelöschte Ordner/Bücher, me: {name, color}
+   *  Darstellung: aufgeräumter Baum von links nach rechts (wie eine Mindmap) mit ruhigen Glas-Karten. */
   render(items, me) {
     const byParent = new Map();
     for (const it of items) {
@@ -38,118 +39,102 @@ export class World {
       byParent.get(k).push(it);
     }
     for (const list of byParent.values()) list.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name, 'de') : a.kind === 'folder' ? -1 : 1));
-    // Gewicht = Anzahl Blätter im Teilbaum
-    const weight = new Map();
-    const w = (id) => {
-      const kids = byParent.get(id) || [];
-      const v = kids.length ? kids.reduce((s, k) => s + w(k.id), 0) : 1;
-      weight.set(id, v);
-      return v;
-    };
-    w(null);
+    const CW = 232, CH = 58, COL = 286, ROW = 70;
+    // schmaler Bildschirm (Handy): eingerückte Liste untereinander statt Baum nach rechts
+    const narrow = (this.el.getBoundingClientRect().width || innerWidth) < 600;
+    this.narrow = narrow;
+    const IND = 30;
     const nodes = [];
     const edges = [];
-    let maxDepth = 0;
-    // Ringabstände: genug Platz, damit Knoten einer Ebene sich nicht überlappen
-    const perDepth = [];
-    const count = (id, d) => { for (const k of byParent.get(id) || []) { perDepth[d] = (perDepth[d] || 0) + 1; count(k.id, d + 1); } };
-    count(null, 1);
-    const ring = [0];
-    for (let d = 1; d < perDepth.length; d++) ring[d] = Math.max(ring[d - 1] + (d === 1 ? 170 : 150), (perDepth[d] * 128) / (2 * Math.PI));
-    const place = (parentId, depth, a0, a1, px, py) => {
-      const kids = byParent.get(parentId) || [];
-      const total = kids.reduce((s, k) => s + weight.get(k.id), 0) || 1;
-      let a = a0;
-      for (const k of kids) {
-        const span = ((a1 - a0) * weight.get(k.id)) / total;
-        const mid = a + span / 2;
-        const r = ring[depth];
-        const x = Math.cos(mid) * r, y = Math.sin(mid) * r;
-        nodes.push({ it: k, x, y, depth, kids: (byParent.get(k.id) || []).length });
-        edges.push({ x0: px, y0: py, x1: x, y1: y, color: k.color, depth });
-        maxDepth = Math.max(maxDepth, depth);
-        // Kinder eng hinter dem Ordner bündeln (nur so viel Winkel wie nötig), statt über den ganzen Sektor zu streuen
-        const nk = weight.get(k.id);
-        const rNext = ring[depth + 1] || ring[depth] + 150;
-        const need = Math.max(0.35, (nk * 118) / rNext);
-        const cs = Math.min(span, need);
-        place(k.id, depth + 1, mid - cs / 2, mid + cs / 2, x, y);
-        a += span;
+    let row = 0;
+    const place = (it, depth) => {
+      const kids = byParent.get(it ? it.id : null) || [];
+      const mine = [];
+      let n;
+      if (narrow) {
+        // Zeile für sich, dann die Kinder darunter (eingerückt)
+        n = { it, x: depth * IND, y: row * 70 + (it ? 12 : 0), depth, kids: kids.length };
+        row++;
+        for (const k of kids) mine.push(place(k, depth + 1));
+      } else {
+        // Blätter bekommen fortlaufende Zeilen, Ordner sitzen mittig vor ihren Kindern
+        let y;
+        if (kids.length) {
+          for (const k of kids) mine.push(place(k, depth + 1));
+          y = (mine[0].y + mine[mine.length - 1].y) / 2;
+        } else { y = row * ROW; row++; }
+        n = { it, x: depth * COL, y, depth, kids: kids.length };
       }
+      for (const m of mine) edges.push({ a: n, b: m });
+      if (it) nodes.push(n);
+      return n;
     };
-    place(null, 1, -Math.PI / 2, Math.PI * 1.5, 0, 0);
+    const rootN = place(null, 0);
+    if (!items.length) rootN.y = 0;
 
     const svg = sv('svg', { class: 'world-svg' + (this.view ? '' : ' enter'), width: '100%', height: '100%' });
-    const defs = sv('defs');
-    const g = sv('linearGradient', { id: 'wroot', x1: '0', y1: '1', x2: '1', y2: '0' },
-      sv('stop', { offset: '0', 'stop-color': '#5b8cff' }), sv('stop', { offset: '.55', 'stop-color': '#8b5cf6' }), sv('stop', { offset: '1', 'stop-color': '#ff6fb1' }));
-    const glow = sv('radialGradient', { id: 'wglow' }, sv('stop', { offset: '0', 'stop-color': '#8b5cf6', 'stop-opacity': '.3' }), sv('stop', { offset: '1', 'stop-color': '#8b5cf6', 'stop-opacity': '0' }));
-    // Glanzlicht für Kugeln („Glas“)
-    const shine = sv('linearGradient', { id: 'wshine', x1: '0', y1: '0', x2: '0', y2: '1' },
-      sv('stop', { offset: '0', 'stop-color': '#fff', 'stop-opacity': '.42' }), sv('stop', { offset: '1', 'stop-color': '#fff', 'stop-opacity': '0' }));
-    const shade = sv('radialGradient', { id: 'wshade', cx: '.5', cy: '.25', r: '.8' },
-      sv('stop', { offset: '.55', 'stop-color': '#000', 'stop-opacity': '0' }), sv('stop', { offset: '1', 'stop-color': '#000', 'stop-opacity': '.18' }));
-    defs.append(g, glow, shine, shade);
-    svg.append(defs);
     const layer = sv('g', { class: 'world-layer' });
     svg.append(layer);
-    // Umlaufbahnen
-    for (let d = 1; d <= maxDepth; d++) layer.append(sv('circle', { cx: 0, cy: 0, r: ring[d], class: 'orbit' }));
-    layer.append(sv('circle', { cx: 0, cy: 0, r: 170, fill: 'url(#wglow)' }));
-    // Verbindungen
+    // Verbindungen: feine, neutrale Kurven von rechter Kartenkante zur linken Kante des Kindes
+    const links = sv('g', { class: 'wlinks' });
     for (const e of edges) {
-      const mx = (e.x0 + e.x1) / 2, my = (e.y0 + e.y1) / 2;
-      const bend = 0.12;
-      const cx = mx - (e.y1 - e.y0) * bend, cy = my + (e.x1 - e.x0) * bend;
-      layer.append(sv('path', { d: `M${e.x0} ${e.y0}Q${cx} ${cy} ${e.x1} ${e.y1}`, class: 'link', stroke: e.color || '#888', style: `--i:${e.depth}` }));
+      if (narrow) {
+        // Ellbogen: vom Symbol des Elternteils senkrecht nach unten, mit runder Ecke zum Kind
+        const x0 = e.a.x + (e.a.it ? 28 : 34), y0 = e.a.y + (e.a.it ? CH / 2 : 34), x1 = e.b.x, y1 = e.b.y, r = 10;
+        links.append(sv('path', { d: `M${x0} ${y0}V${y1 - r}Q${x0} ${y1} ${x0 + r} ${y1}H${x1}`, class: 'wlink' }));
+        continue;
+      }
+      const x0 = e.a.x + (e.a.it ? CW : 236) - 2, y0 = e.a.y, x1 = e.b.x, y1 = e.b.y;
+      const mx = (x0 + x1) / 2;
+      links.append(sv('path', { d: `M${x0} ${y0}C${mx} ${y0} ${mx} ${y1} ${x1} ${y1}`, class: 'wlink', style: `--i:${e.b.depth}` }));
     }
-    // Mitte: du
-    const root = sv('g', { class: 'wnode root', 'data-root': '1', transform: 'translate(0 0)', tabindex: '0', role: 'button', 'aria-label': 'Meine Welt – Neu' },
-      sv('g', { class: 'wn-in' },
-        sv('circle', { r: 64, class: 'root-pulse' }),
-        sv('circle', { r: 50, fill: 'url(#wroot)', class: 'root-ball' }),
-        sv('ellipse', { cx: 0, cy: -29, rx: 26, ry: 12, fill: 'url(#wshine)', 'pointer-events': 'none' }),
-        sv('text', { class: 'root-initial', y: 2, 'text-anchor': 'middle', 'dominant-baseline': 'middle' }, document.createTextNode(initials(me.name))),
-        pill('Meine Welt', 80, true)));
+    layer.append(links);
+    // Wurzel: du
+    const books = items.filter((i) => i.kind === 'notebook').length;
+    const root = sv('g', { class: 'wnode root', 'data-root': '1', transform: `translate(0 ${rootN.y})`, tabindex: '0', role: 'button', 'aria-label': 'Meine Welt – Neu' },
+      sv('g', { class: 'wn-in', style: '--i:0' },
+        sv('rect', { x: 0, y: -34, width: 236, height: 68, rx: 22, class: 'wcard' }),
+        sv('circle', { cx: 34, cy: 0, r: 20, class: 'wavatar', style: `--c:${me.color || '#6a5cff'}` }),
+        txt(initials(me.name), 34, 1, 'wavatar-t', 'middle'),
+        txt('Meine Welt', 66, -8, 'wname strong'),
+        txt(`${books} ${books === 1 ? 'Buch' : 'Bücher'} · tippen für Neu`, 66, 12, 'wmeta')));
     layer.append(root);
-    // Knoten
-    let i = 0;
+    // Karten
+    let i = 1;
     for (const n of nodes) {
       const it = n.it;
       const folder = it.kind === 'folder';
-      const c = it.color || (folder ? '#64748b' : '#6a5cff');
+      const c = it.color || (folder ? '#8a8f98' : '#6a5cff');
       const grp = sv('g', { class: `wnode ${folder ? 'folder' : 'book'}`, 'data-id': it.id, transform: `translate(${n.x} ${n.y})`, tabindex: '0', role: 'button', 'aria-label': `${folder ? 'Ordner' : 'Buch'} ${it.name}` });
-      const inner = sv('g', { class: 'wn-in', style: `--c:${c};--i:${i++}` });
+      const inner = sv('g', { class: 'wn-in', style: `--c:${c};--i:${Math.min(i++, 40)}` });
+      inner.append(sv('rect', { x: 0, y: -CH / 2, width: CW, height: CH, rx: 18, class: 'wcard' }));
       if (folder) {
-        inner.append(sv('rect', { x: -32, y: -32, width: 64, height: 64, rx: 21, class: 'nbg' }));
-        inner.append(sv('rect', { x: -32, y: -32, width: 64, height: 64, rx: 21, class: 'nring' }));
+        inner.append(sv('rect', { x: 10, y: -19, width: 38, height: 38, rx: 11, class: 'wtile' }));
+        inner.append(sv('g', { transform: 'translate(17.5 -11.5) scale(.96)', class: 'wicon' }, sv('path', { d: ICON.folder })));
       } else {
-        inner.append(sv('circle', { r: 32, class: 'nbg' }));
-        inner.append(sv('circle', { r: 32, fill: 'url(#wshade)', 'pointer-events': 'none' }));
-        inner.append(sv('ellipse', { cx: 0, cy: -15, rx: 17, ry: 9, fill: 'url(#wshine)', 'pointer-events': 'none' }));
+        // kleines Buch: Farbe nur als Umschlag, Symbol hell darauf
+        inner.append(sv('rect', { x: 12, y: -21, width: 32, height: 42, rx: 6, class: 'wbook' }));
+        inner.append(sv('rect', { x: 12, y: -21, width: 6, height: 42, rx: 3, class: 'wspine' }));
+        inner.append(sv('g', { transform: 'translate(21 -8) scale(.68)', class: 'wicon on' }, sv('path', { d: ICON[it.mode] || ICON.pages })));
       }
-      inner.append(sv('g', { transform: 'translate(-13 -13) scale(1.08)', class: 'nicon' }, sv('path', { d: folder ? ICON.folder : it.mode === 'canvas' ? ICON.canvas : it.mode === 'schematic' ? ICON.schematic : it.mode === 'install' ? ICON.install : it.mode === 'cabinet' ? ICON.cabinet : it.mode === 'plant' ? ICON.plant : ICON.pages })));
-      if (folder && n.kids) inner.append(sv('g', { class: 'nbadge', transform: 'translate(25 -25)' }, sv('circle', { r: 11 }), sv('text', { y: 0.5, 'text-anchor': 'middle', 'dominant-baseline': 'middle' }, document.createTextNode(String(n.kids)))));
-      if (it.fav) inner.append(sv('path', { class: 'nfav', transform: `translate(${folder ? -26 : -23} -26) scale(.62)`, d: 'M12 2l3 6.3 6.9.9-5 4.8 1.2 6.8L12 17.6 5.9 20.8 7.1 14l-5-4.8 6.9-.9z' }));
-      inner.append(pill(short(it.name), 58));
+      inner.append(txt(short(it.name), 60, -8, 'wname'));
+      inner.append(txt(meta(it, n.kids), 60, 12, 'wmeta'));
+      if (it.fav) inner.append(sv('path', { class: 'nfav', transform: `translate(${CW - 26} -21) scale(.6)`, d: 'M12 2l3 6.3 6.9.9-5 4.8 1.2 6.8L12 17.6 5.9 20.8 7.1 14l-5-4.8 6.9-.9z' }));
+      if (folder && n.kids) inner.append(sv('path', { class: 'wchev', d: `M${CW - 18} -5l5 5-5 5` }));
       grp.append(inner);
       layer.append(grp);
     }
-    if (!items.length) {
-      layer.append(sv('text', { class: 'wlabel hint', y: 140, 'text-anchor': 'middle' }, document.createTextNode('Tippe auf „+ Neu“, um dein erstes Buch oder einen Ordner zu erstellen')));
-    }
+    if (!items.length) layer.append(txt('Tippe auf „+ Neu“, um dein erstes Buch oder einen Ordner zu erstellen', 118, 70, 'wmeta hint', 'middle'));
     this.el.replaceChildren(svg);
     this.svg = svg;
     this.layer = layer;
-    // Ausdehnung aus den echten Positionen (plus Platz für Beschriftungen)
-    let x0 = -90, x1 = 90, y0 = -80, y1 = 110;
-    for (const n of nodes) { x0 = Math.min(x0, n.x - 80); x1 = Math.max(x1, n.x + 80); y0 = Math.min(y0, n.y - 50); y1 = Math.max(y1, n.y + 85); }
+    let x0 = -20, x1 = 256, y0 = rootN.y - 50, y1 = rootN.y + 50;
+    for (const n of nodes) { x1 = Math.max(x1, n.x + CW + 20); y0 = Math.min(y0, n.y - 40); y1 = Math.max(y1, n.y + 40); }
     this.box = { x0, x1, y0, y1 };
-    // Neu einpassen beim ersten Mal und wenn Bücher/Ordner dazukommen oder wegfallen
-    const n = nodes.length;
-    if (!this.view || n !== this.count) requestAnimationFrame(() => this.fit());
+    const cnt = nodes.length;
+    if (!this.view || cnt !== this.count) requestAnimationFrame(() => this.fit());
     else this.apply();
-    this.count = n;
+    this.count = cnt;
   }
 
   fit() {
@@ -167,13 +152,23 @@ export class World {
       if (right < r.width * 0.6) areas.push({ x: right, y: 0, w: r.width - right, h: r.height });
       if (!areas.length) areas.push({ x: 0, y: 0, w: r.width, h: r.height });
     }
+    if (this.narrow) {
+      // Liste: volle Breite nutzen, oben beginnen, nach unten ziehen zum Scrollen
+      const a = areas.reduce((m, x) => (x.w * x.h > m.w * m.h ? x : m));
+      const k = clamp((a.w - 28) / (b.x1 - b.x0), 0.6, 1);
+      this.view = { x: a.x + 14 - b.x0 * k, y: a.y + 14 - b.y0 * k, k };
+      this.apply();
+      return;
+    }
     let best = null;
     for (const a of areas) {
-      const k = clamp(Math.min((a.w - 40) / (b.x1 - b.x0), (a.h - 110) / (b.y1 - b.y0)), 0.3, 1);
+      const k = clamp(Math.min((a.w - 40) / (b.x1 - b.x0), (a.h - 100) / (b.y1 - b.y0)), a.w < 600 ? 0.62 : 0.4, 1.05);
       if (!best || k > best.k) best = { a, k };
     }
     const { a, k } = best;
-    this.view = { x: a.x + a.w / 2 - ((b.x0 + b.x1) / 2) * k, y: a.y + (a.h - 70) / 2 - ((b.y0 + b.y1) / 2) * k + 6, k };
+    // passt alles hinein → mittig; sonst oben links beginnen (Wurzel sichtbar), Rest per Ziehen
+    const fitsW = (b.x1 - b.x0) * k <= a.w - 30, fitsH = (b.y1 - b.y0) * k <= a.h - 90;
+    this.view = { x: fitsW ? a.x + a.w / 2 - ((b.x0 + b.x1) / 2) * k : a.x + 24 - b.x0 * k, y: fitsH ? a.y + (a.h - 70) / 2 - ((b.y0 + b.y1) / 2) * k : a.y + 20 - b.y0 * k, k };
     this.apply();
   }
 
@@ -264,7 +259,13 @@ export class World {
 }
 
 function initials(n) { return (n || '?').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase(); }
-function short(s) { return s.length > 20 ? s.slice(0, 19) + '…' : s; }
+function short(s) { return s.length > 21 ? s.slice(0, 20) + '…' : s; }
+const MODE = { canvas: 'Leinwand', schematic: 'Stromlaufplan', install: 'Installationsplan', cabinet: 'Aufbauplan', plant: 'Anlage' };
+function meta(it, kids) {
+  if (it.kind === 'folder') return kids ? `${kids} ${kids === 1 ? 'Eintrag' : 'Einträge'}` : 'leer';
+  return `${MODE[it.mode] || 'Notizbuch'} · ${relTime(it.updated)}`;
+}
+function txt(t, x, y, cls, anchor) { return sv('text', { x, y, class: cls, 'text-anchor': anchor || 'start', 'dominant-baseline': 'middle' }, document.createTextNode(t)); }
 // Beschriftung als kleine Glas-Pille (Breite grob aus der Zeichenzahl geschätzt)
 function pill(txt, y, strong) {
   const w = Math.max(44, txt.length * (strong ? 8.6 : 7.9) + 24);
