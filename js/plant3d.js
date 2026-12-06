@@ -757,6 +757,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
 
   // ------------------------------------------------ Simulation
   let running = false, simT = 0, produced = 0, spawnT = 0;
+  let takt = 4.5;   // Taktzeit der Teilezuführung in s (live in der Infokarte der Zuführung einstellbar)
   const wps = []; // Werkstücke
   // Werkstück: Quader 220 × 160 × 220 mm mit gerundeten Kanten (Fase) statt scharfkantigem Würfel
   const wpGeo = (() => {
@@ -1034,7 +1035,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     const v = 350; // mm/s
     // Zuführen
     spawnT -= dt;
-    if (spawnT <= 0) { spawnT = 4.5; for (const c of feeders) if (convRunning(c) && !sources.some((src) => fupOn(src, 'feed') !== null)) spawnOn(c); }
+    if (spawnT <= 0) { spawnT = takt; for (const c of feeders) if (convRunning(c) && !sources.some((src) => fupOn(src, 'feed') !== null)) spawnOn(c); }
     // Förderer
     for (const w of wps) {
       if (w.state !== 'conv') continue;
@@ -1683,7 +1684,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (kpiPanel.hidden) return;
     const done = sinks.reduce((a, q) => a + q.n, 0), up = Math.max(0, simT - kpi.tDown);
     const A = simT > 0 ? up / simT : 1;
-    const ideal = up / 4.5 * Math.max(1, feeders.length);
+    const ideal = up / takt * Math.max(1, feeders.length);
     const L = ideal > 0.5 ? Math.min(1, done / ideal) : 0;
     const Q = done + scrap ? kpi.good / (done + scrap) : 1;
     const pct = (v) => `${Math.round(v * 100)} %`;
@@ -1694,7 +1695,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       el('div', { class: 'p3d-oee' }, el('b', null, simT > 5 ? pct(A * L * Q) : '–'), el('span', null, 'OEE (Gesamtanlageneffektivität)')),
       sparkKpi(),
       bar('Verfügbarkeit', A, `${kpi.tDown.toFixed(0)} s Stillstand`),
-      bar('Leistung', L, `${done} von ${Math.round(ideal)} möglichen Teilen (Takt 4,5 s)`),
+      bar('Leistung', L, `${done} von ${Math.round(ideal)} möglichen Teilen (Takt ${takt.toFixed(1).replace('.', ',')} s)`),
       bar('Qualität', Q, `${kpi.good} gut · ${nokCount} Ausschuss · ${scrap} heruntergefallen`),
       el('div', { class: 'p3d-kline' }, `Leistungsaufnahme ≈ ${(kpi.P / 1000).toFixed(2).replace('.', ',')} kW · Energie ${(kwh * 1000).toFixed(1).replace('.', ',')} Wh${kpi.good ? ` · ${(kwh * 1000 / kpi.good).toFixed(2).replace('.', ',')} Wh je Gutteil` : ''}`),
       (() => { const b = convs.filter((c) => (c.qT || 0) > 0).sort((a, b2) => b2.qT - a.qT)[0]; if (!b || simT < 10 || b.qT / simT < 0.05) return el('div', { class: 'p3d-kline' }, 'Engpass: keiner – alle Förderer laufen frei'); return el('div', { class: 'p3d-kline warn' }, `Engpass: ${b.p.ref ? b.p.ref + ' ' : ''}${b.sym.name.replace(/\s*\(.*\)$/, '')} – Teile stauen sich ${Math.round(b.qT / simT * 100)} % der Zeit${b.grav ? ' (Pufferbahn: gewollt)' : ''}`); })(),
@@ -1704,7 +1705,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   async function shiftReport() {
     const title = (meta.title || 'Anlage').replace(/ – 3D$/, '');
     const done = sinks.reduce((a2, q) => a2 + q.n, 0), up = Math.max(0, simT - kpi.tDown);
-    const A = simT > 0 ? up / simT : 1, ideal = up / 4.5 * Math.max(1, feeders.length);
+    const A = simT > 0 ? up / simT : 1, ideal = up / takt * Math.max(1, feeders.length);
     const L = ideal > 0.5 ? Math.min(1, done / ideal) : 0, Q = done + scrap ? kpi.good / (done + scrap) : 1;
     const n = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
     const q = (t) => `"${String(t).replace(/"/g, '""')}"`;
@@ -1833,6 +1834,14 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     card.replaceChildren();
     card.innerHTML = `${flt ? `<div class="p3d-fault"><b>⚠ Gefunden: ${esc(flt.name)}</b><span>${esc(flt.why)}</span></div>` : ''}<b>${esc(it.p.ref || '')} ${esc(it.sym.name)}</b>${it.p.val ? `<span>${esc(it.p.val)}</span>` : ''}<span>${Math.round(it.w)} × ${Math.round(it.h)} mm</span>${state ? `<span>Zustand: ${esc(state)}</span>` : ''}${it.fam === 'cabinet' ? '<small>Tipp: Im Anlagenplan „Mehr → Schaltschrank-Aufbauplan verknüpfen“ – dann öffnet ein Antippen das Innenleben.</small>' : ''}`;
     if (flt) card.append(el('div', { class: 'p3d-cardbtns' }, el('button', { class: 'ctx-btn primary', onclick: () => { fixFault(); card.hidden = true; } }, flt.fix)));
+    if (it.fam === 'source') {
+      // Taktzeit der Zuführung live verstellen: alle x Sekunden ein neues Teil
+      const fmt = () => `${takt.toFixed(1).replace('.', ',')} s`;
+      const lab = el('span', { class: 'p3d-spdval' }, fmt());
+      const rg = el('input', { type: 'range', min: '1.5', max: '12', step: '0.5', value: String(takt), class: 'p3d-spd', 'aria-label': 'Taktzeit der Zuführung' });
+      rg.addEventListener('input', () => { takt = +rg.value; spawnT = Math.min(spawnT, takt); lab.textContent = fmt(); });
+      card.append(el('label', { class: 'p3d-spdrow' }, el('span', {}, 'Takt'), rg, lab));
+    }
     if (it.speed) {
       // Fördergeschwindigkeit live verstellen (nur in dieser Ansicht, dauerhaft über „Wert“ im Plan)
       const lab = el('span', { class: 'p3d-spdval' }, `${(it.speed / 1000).toFixed(2).replace('.', ',')} m/s`);
