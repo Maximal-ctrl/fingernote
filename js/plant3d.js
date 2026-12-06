@@ -96,6 +96,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       tempoBtn,
       modeBtn,
       faultBtn,
+      btn('✓ Prüfen', () => plantCheck()),
       btn('📷 Foto', () => photo()),
       btn('FUP-Logik', () => editFup()),
       nb.linkCab ? btn('Schrank öffnen', () => openCabinet()) : null)), stage, side, ctrl, dock, palette, card, viewMenu,
@@ -2193,6 +2194,45 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     else if (kind === 'top') camera.position.set(t.x, t.y + sp * 1.2, t.z + 10);
     else camera.position.set(t.x + sp * 0.6, t.y + sp * 0.55, t.z + sp * 0.7);
     camera.lookAt(t); controls.update();
+  }
+  /** Anlage prüfen: offene Bandenden, Stationen ohne Förderer, Überschneidungen, Not-Halt – Einträge antippen springt zum Bauteil */
+  function plantCheck() {
+    const out = []; // [Stufe, Bauteil, Text]
+    const nm = (it) => `${it.p.ref ? it.p.ref + ' ' : ''}${it.sym.name.replace(/\s*\(.*\)$/, '')}`;
+    for (const c of convs) {
+      if (c.grav) continue;
+      const len = convLen(c), [ex, ez] = posOn(c, len), [dx, dz] = posOn(c, len - 10);
+      const ux = (ex - dx) / 10, uz = (ez - dz) / 10, nx = ex + ux * 120, nz = ez + uz * 120;
+      const ok = convs.some((o) => o !== c && onConv(o, nx, nz, 60)) || turnAt(nx, nz, 60)
+        || agvs.some((q) => { const [lx, lz] = local(q.it, nx, nz); return Math.abs(lx - (-q.it.w / 2 + 430)) < 600 && Math.abs(lz) < 400; })
+        || sinks.some((q) => { const [lx, lz] = local(q.it, nx, nz); return Math.abs(lx) < q.it.w / 2 + 500 && Math.abs(lz) < q.it.h / 2 + 500; })
+        || chutes.some((q) => { const [lx, lz] = local(q, nx, nz); return lx > -q.w / 2 - 350 && lx < q.w / 2 && Math.abs(lz) < q.h / 2 + 150; })
+        || gantries.some((ga) => { const [gx, gz] = world(ga.it, -ga.it.w / 2 + 300, 0); return Math.hypot(gx - ex, gz - ez) < 450; })
+        || robots.some((rb) => inReach(rb, ex, ez));
+      if (!ok) out.push(['err', c, 'Bandende offen – Teile fallen herunter. Förderer, Behälter, Rutsche oder Roboter anschließen.']);
+    }
+    const over = ['drill', 'welder', 'packer', 'painter', 'labeler', 'camera', 'scale', 'oven', 'stopper', 'diverter'];
+    for (const it of items) if (over.includes(it.fam)) {
+      const [bx, bz] = world(it, 0, 0);
+      if (!convs.some((c) => onConv(c, bx, bz, 150))) out.push(['err', it, 'Steht nicht über einem Förderer – die Station bekommt keine Teile.']);
+    }
+    const solid = ['conv', 'belt', 'curve', 'bin', 'pallet', 'rack', 'agv', 'source', 'turntable', 'cabinet', 'panel'];
+    const box = (it) => { const sw = it.rot % 2 ? it.h : it.w, sh = it.rot % 2 ? it.w : it.h, x = it.g.position.x, z = it.g.position.z, m = 60; return [x - sw / 2 + m, x + sw / 2 - m, z - sh / 2 + m, z + sh / 2 - m]; };
+    const so = items.filter((it) => solid.includes(it.fam));
+    for (let i = 0; i < so.length; i++) for (let j = i + 1; j < so.length; j++) {
+      const a = box(so[i]), b = box(so[j]);
+      if (a[0] < b[1] && b[0] < a[1] && a[2] < b[3] && b[2] < a[3]) out.push(['warn', so[i], `Überschneidet sich mit ${nm(so[j])}.`]);
+    }
+    if (!estops.length) out.push(['warn', null, 'Kein Not-Halt in der Anlage – „Not-Halt-Säule“ aus der Bibliothek setzen.']);
+    if (robots.length && !gates.length && !items.some((it) => ['fence', 'curtain'].includes(it.fam))) out.push(['warn', robots[0].it, 'Roboter ohne Schutzzaun oder Lichtvorhang.']);
+    if (!sinks.length && !chutes.length && !agvs.length && !convs.some((c) => c.grav)) out.push(['warn', null, 'Keine Ablage (Behälter, Palette, Lager) – fertige Teile haben kein Ziel.']);
+    card.replaceChildren(el('b', null, out.length ? `Anlage prüfen – ${out.length} Hinweis${out.length > 1 ? 'e' : ''}` : 'Anlage prüfen'),
+      out.length ? el('div', { class: 'p3d-chk' }, out.map(([lv, it, t]) => {
+        const r = el('button', { class: `p3d-chkrow ${lv}`, type: 'button' }, el('i', null, lv === 'err' ? '✕' : '!'), el('span', null, it ? el('b', null, nm(it)) : null, it ? ' – ' : '', t));
+        if (it) r.addEventListener('click', () => { focusOn(it); }); else r.disabled = true;
+        return r;
+      })) : el('span', null, '✓ Keine Auffälligkeiten: alle Bandenden angeschlossen, Stationen sitzen auf Förderern, nichts überschneidet sich.'));
+    card.hidden = false;
   }
   function focusOn(it) {
     // auf die tatsächliche Größe des Modells schauen (hohe Teile wie Schaltschrank, Roboter ganz im Bild)
