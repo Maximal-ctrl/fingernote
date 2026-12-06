@@ -35,19 +35,26 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const simBtn = btn('▶ Simulation', () => (running ? stopSim() : startSim()), false, 'primary');
   const placeBtn = btn('＋ Bauteil setzen', () => togglePalette());
   const palette = el('div', { class: 'p3d-pal glass', hidden: true });
+  const viewSeg = el('div', { class: 'c3d-seg views' }, ...[['iso', 'Isometrie'], ['front', 'Vorne'], ['top', 'Oben']].map(([k, l]) => {
+    const b = el('button', { class: 'c3d-btn' + (k === 'iso' ? ' on' : ''), type: 'button' }, l);
+    b.addEventListener('click', () => { viewSeg.querySelectorAll('.c3d-btn').forEach((x) => x.classList.toggle('on', x === b)); view(k); });
+    return b;
+  }));
+  const closeBtn = el('button', { class: 'c3d-close', type: 'button', 'aria-label': 'Schließen', title: 'Schließen', html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>' });
+  closeBtn.addEventListener('click', () => close());
   root.append(el('div', { class: 'c3d-bar glass' },
-    el('b', null, meta.title || 'Anlage 3D'), info, el('span', { class: 'c3d-sp' }),
-    btn('Isometrie', () => view('iso')), btn('Vorne', () => view('front')), btn('Oben', () => view('top')),
-    el('span', { class: 'c3d-sep' }),
-    toggleBtn('Beschriftung', true, (v) => { labels.visible = v; }),
-    toggleBtn('Liste', true, (v) => { side.hidden = !v; }),
-    nb.linkCab ? btn('Schrank öffnen', () => openCabinet()) : null,
-    el('span', { class: 'c3d-sep' }),
-    btn('FUP-Logik', () => editFup()),
-    placeBtn,
-    el('span', { class: 'c3d-sep' }),
-    simBtn, btn('Zurücksetzen', () => resetSim()),
-    btn('Schließen', () => close())), stage, side, ctrl, palette, card,
+    el('div', { class: 'c3d-row' },
+      closeBtn,
+      el('div', { class: 'c3d-title' }, el('b', null, meta.title || 'Anlage 3D'), info),
+      el('span', { class: 'c3d-sp' }),
+      viewSeg, simBtn, btn('↺ Zurücksetzen', () => resetSim()), placeBtn),
+    el('div', { class: 'c3d-row sub' },
+      toggleBtn('Beschriftung', true, (v) => { labels.visible = v; }),
+      toggleBtn('Liste', true, (v) => { side.hidden = !v; }),
+      toggleBtn('Schatten', true, (v) => { renderer.shadowMap.enabled = v; scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } }); }),
+      el('span', { class: 'c3d-sep' }),
+      btn('FUP-Logik', () => editFup()),
+      nb.linkCab ? btn('Schrank öffnen', () => openCabinet()) : null)), stage, side, ctrl, palette, card,
   el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · Bauteil antippen = Infos · Schutztür antippen = öffnen/schließen'));
   document.body.append(root);
   requestAnimationFrame(() => root.classList.add('show'));
@@ -55,12 +62,19 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // weiche Schatten + filmische Tonwerte → wirkt deutlich räumlicher
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
   stage.append(renderer.domElement);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xf3f4f7);
   const camera = new THREE.PerspectiveCamera(38, 1, 50, 200000);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.45));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(6000, 12000, 8000); scene.add(sun);
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(6000, 12000, 8000); scene.add(sun);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 20; sun.shadow.radius = 4;
+  scene.add(sun.target);
   const fillL = new THREE.DirectionalLight(0xffffff, 0.5); fillL.position.set(-8000, 4000, -6000); scene.add(fillL);
 
   const mats = new Map();
@@ -83,6 +97,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   const X = (sx) => R(sx - cx), Z = (sy) => R(sy - cy);
   const SW = R(x1 - x0) + 4000, SD = R(y1 - y0) + 4000;
+  { const S2 = Math.max(SW, SD) * 0.6, sc = sun.shadow.camera; sc.left = -S2; sc.right = S2; sc.top = S2; sc.bottom = -S2; sc.near = 100; sc.far = 60000; sun.position.set(S2 * 0.5, Math.max(9000, S2 * 1.6), S2 * 0.7); sc.updateProjectionMatrix(); }
 
   // Boden mit Raster und Sicherheitsmarkierung
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(SW, SD), mat(0xd5d8dd, { r: 0.95 }));
@@ -244,6 +259,17 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       return g;
     },
     pallet(p, w, h) { const g = new THREE.Group(); for (const z of [-h / 2 + 50, 0, h / 2 - 50]) g.add(box(w, 100, 100, mat(0xb88a52), 0, 50, z)); for (let i = 0; i < 7; i++) g.add(box(w, 22, h / 8, mat(0xd9b27c), 0, 111, -h / 2 + h / 14 + (h / 7) * i)); return g; },
+    chute(p, w, h) {
+      // Rutsche: schiefe Ebene vom Förderer (oben, links) zum Behälter (unten, rechts), mit Seitenwangen
+      const g = new THREE.Group();
+      const yTop = H_CONV - 20, yBot = 380, th = Math.atan2(yTop - yBot, w);
+      const len = Math.hypot(w, yTop - yBot);
+      const plate = box(len, 12, h - 40, mat(0xc8ccd2, { m: 0.75, r: 0.22 }), 0, (yTop + yBot) / 2, 0); plate.rotation.z = -th; g.add(plate);
+      for (const z of [-h / 2 + 10, h / 2 - 10]) { const s2 = box(len, 110, 16, steel, 0, (yTop + yBot) / 2 + 50, z); s2.rotation.z = -th; g.add(s2); }
+      for (const [x, y] of [[-w / 2 + 60, yTop], [w / 2 - 60, yBot]]) for (const z of [-h / 2 + 30, h / 2 - 30]) g.add(box(40, y - 10, 40, steelD, x, (y - 10) / 2, z));
+      g.userData.slope = { yTop, yBot, th };
+      return g;
+    },
     bin(p, w, h) {
       const g = new THREE.Group(); const m = mat(0x3a63ad, { r: 0.5 });
       g.add(box(w, 30, h, m, 0, 15, 0), box(w, 400, 20, m, 0, 200, h / 2), box(w, 400, 20, m, 0, 200, -h / 2), box(20, 400, h, m, w / 2, 200, 0), box(20, 400, h, m, -w / 2, 200, 0));
@@ -413,6 +439,21 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const towers = items.filter((it) => it.fam === 'tower');
   const sources = items.filter((it) => it.fam === 'source');
   const sinks = items.filter((it) => ['pallet', 'bin'].includes(it.fam)).map((it) => ({ it, n: 0 }));
+  const chutes = items.filter((it) => it.fam === 'chute');
+  const G = 9810; // Erdbeschleunigung in mm/s²
+  let scrap = 0;   // Teile, die auf dem Boden gelandet sind
+  /** Teil in Behälter / auf Palette ablegen (gestapelt) */
+  const stackInto = (sinkAt, w) => {
+    w.state = 'stacked'; sinkAt.n++;
+    const i = sinkAt.n - 1, per = 6;
+    const [lx, lz] = [((i % 3) - 1) * 300, ((Math.floor(i / 3) % 2) - 0.5) * 260];
+    const [px, pz] = world(sinkAt.it, lx, lz);
+    w.m.position.set(px, (sinkAt.it.fam === 'bin' ? 110 : 200) + Math.floor(i / per) * 165, pz);
+    w.m.rotation.set(0, 0, 0);
+  };
+  const sinkUnder = (x, z, pad = 0) => sinks.find((q) => { const [lx, lz] = local(q.it, x, z); return Math.abs(lx) < q.it.w / 2 + pad && Math.abs(lz) < q.it.h / 2 + pad; });
+  /** Teil wird frei beweglich (Schwerkraft, Aufprall, Reibung) */
+  const release = (w, vx, vy, vz) => { w.state = 'fall'; w.vel = new THREE.Vector3(vx, vy, vz); w.spin = (Math.random() - 0.5) * 6; w.conv = null; };
 
   async function loadSchematic() {
     if (!nb.linkSch) return null;
@@ -482,6 +523,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     const m = new THREE.Mesh(wpGeo, wpMats[produced % wpMats.length]);
     const [wx, wz] = posOn(conv, 110);
     m.position.set(wx, H_CONV + 80, wz);
+    m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
     wps.push({ m, conv, s: 110, state: 'conv' });
     produced++;
@@ -560,15 +602,12 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         const nx = ex + ux * 120, nz = ez + uz * 120;
         const next = convs.find((o) => o !== c && onConv(o, nx, nz, 60));
         const sinkAt = !next && sinks.find((q) => { const [lx, lz] = local(q.it, nx, nz); return Math.abs(lx) < q.it.w / 2 + 500 && Math.abs(lz) < q.it.h / 2 + 500; });
-        if (sinkAt) {
-          // am Bandende auf Palette / in Behälter ablegen (gestapelt)
-          w.state = 'stacked'; sinkAt.n++;
-          const i = sinkAt.n - 1, per = 6;
-          const [lx, lz] = [((i % 3) - 1) * 300, ((Math.floor(i / 3) % 2) - 0.5) * 260];
-          const [px, pz] = world(sinkAt.it, lx, lz);
-          w.m.position.set(px, (sinkAt.it.fam === 'bin' ? 110 : 200) + Math.floor(i / per) * 165, pz);
-          continue;
-        }
+        if (sinkAt) { stackInto(sinkAt, w); continue; }
+        // Rutsche am Bandende: Teil gleitet mit Hangabtrieb hinunter
+        const chute = !next && chutes.find((q) => { const [lx, lz] = local(q, nx, nz); return lx > -q.w / 2 - 350 && lx < q.w / 2 && Math.abs(lz) < q.h / 2 + 150; });
+        if (chute) { w.state = 'chute'; w.ch = chute; w.s = 0; w.v = v; continue; }
+        // kein Anschluss und kein Roboter zum Greifen → Teil kippt über die Bandkante und fällt
+        if (!next && !robots.some((rb) => inReach(rb, ex, ez))) { const [px, pz] = posOn(c, len - 110); w.m.position.set(px, H_CONV + 80, pz); release(w, ux * v, 0, uz * v); continue; }
         if (next) {
           const q = onConv(next, nx, nz, 60);
           if (!wps.some((o) => o.conv === next && o.state === 'conv' && Math.abs(o.s - q.s) < 250)) { w.conv = next; w.s = Math.max(0, q.s); w.blocked = false; }
@@ -589,13 +628,13 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         // FUP: ausfahren solange 1, sonst einfahren; beim Ausfahren wird ein Teil davor abgeschoben
         const target = f ? 1 : 0;
         ps.pos += Math.sign(target - ps.pos) * Math.min(Math.abs(target - ps.pos), dt * 1.6);
-        if (f && ps.pos > 0.25) { const w = wps.find(inFront); if (w) { w.state = 'pushed'; w.push = 0; w.pdir = dir(); } }
+        if (f && ps.pos > 0.25) { const w = wps.find(inFront); if (w) { const d = dir(); release(w, d[0] * 1500, 0, d[1] * 1500); } }
         it.inner.userData.rod.position.x = it.w * 0.25 + ps.pos * 450;
         continue;
       }
       ps.cool -= dt;
       const target = wps.find(inFront);
-      if (target && ps.cool <= 0 && !estopActive()) { ps.ext = 1; ps.cool = 2; target.state = 'pushed'; target.push = 0; target.pdir = dir(); }
+      if (target && ps.cool <= 0 && !estopActive()) { ps.ext = 1; ps.cool = 2; const d = dir(); release(target, d[0] * 1500, 0, d[1] * 1500); }
       ps.ext = Math.max(0, ps.ext - dt * 0.8);
       ps.pos = Math.sin(Math.min(1, ps.ext) * Math.PI);
       it.inner.userData.rod.position.x = it.w * 0.25 + ps.pos * 450;
@@ -618,12 +657,51 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     }
     // Hubtisch
     for (const l of lifts) { const f = fupOn(l.it, 'up'); if (f === null) continue; l.pos += Math.sign((f ? 1 : 0) - l.pos) * Math.min(Math.abs((f ? 1 : 0) - l.pos), dt * 0.8); l.it.inner.userData.table.position.y = H_CONV - 30 - (1 - l.pos) * 400; }
-    for (const w of wps) if (w.state === 'pushed') {
-      w.push += dt;
-      w.m.position.x += w.pdir[0] * 900 * dt; w.m.position.z += w.pdir[1] * 900 * dt;
-      if (w.push > 0.8) w.m.position.y = Math.max(250, w.m.position.y - 2500 * dt);
-      if (w.push > 1.4) { w.state = 'done'; const s = sinks.find((q) => q.it.g.position.distanceTo(w.m.position) < 1500); if (s) s.n++; }
+    // ---- Physik: Rutsche (Hangabtrieb minus Gleitreibung) und freier Fall (Schwerkraft, Aufprall, Reibung)
+    const MU_CHUTE = 0.18, MU_FLOOR = 0.55, BOUNCE = 0.28;
+    for (const w of wps) if (w.state === 'chute') {
+      const q = w.ch, sl = q.inner.userData.slope;
+      w.v = Math.min(2500, w.v + G * (Math.sin(sl.th) - MU_CHUTE * Math.cos(sl.th)) * dt);
+      w.s += w.v * dt;
+      const L = q.w / Math.cos(sl.th);
+      const lx = -q.w / 2 + Math.min(w.s, L) * Math.cos(sl.th);
+      const [px, pz] = world(q, lx, 0);
+      w.m.position.set(px, sl.yTop - Math.min(w.s, L) * Math.sin(sl.th) + 85, pz);
+      w.m.rotation.set(0, -q.g.rotation.y, -sl.th * (q.mir ? -1 : 1));
+      if (w.s >= L) { const [ax, az] = world(q, 0, 0), [bx, bz] = world(q, 1, 0); release(w, (bx - ax) * w.v * Math.cos(sl.th), -w.v * Math.sin(sl.th), (bz - az) * w.v * Math.cos(sl.th)); w.spin = 0; }
     }
+    for (const w of wps) if (w.state === 'fall') {
+      const P = w.m.position;
+      // Auflage: solange das Teil noch über einem Förderer liegt, trägt dieser es (Kippkante)
+      const onBelt = convs.some((c) => onConv(c, P.x, P.z, -60));
+      w.vel.y -= G * dt;
+      P.addScaledVector(w.vel, dt);
+      const sk = sinkUnder(P.x, P.z, -40);
+      let floorY = onBelt ? H_CONV + 80 : sk ? (sk.it.fam === 'bin' ? 110 : 200) : 80;
+      // liegt schon ein Teil am Boden darunter? → darauf landen (Haufen statt Durchdringen)
+      if (!onBelt && !sk) {
+        const pileAt = () => { let y = 80; for (const o of wps) if (o !== w && o.state === 'floor' && Math.abs(o.m.position.x - P.x) < 200 && Math.abs(o.m.position.z - P.z) < 200) y = Math.max(y, o.m.position.y + 160); return y; };
+        floorY = pileAt();
+        // höher als zwei Lagen kippt das Teil seitlich vom Haufen herunter
+        for (let n = 0; n < 4 && floorY > 300 && P.y <= floorY; n++) { const a = Math.random() * Math.PI * 2; P.x += Math.cos(a) * 230; P.z += Math.sin(a) * 230; floorY = pileAt(); }
+      }
+      if (!onBelt) { w.m.rotation.x += w.spin * dt; w.m.rotation.z += w.spin * 0.6 * dt; }
+      if (P.y <= floorY) {
+        P.y = floorY;
+        if (sk && !onBelt) { stackInto(sk, w); continue; }
+        if (onBelt) { w.vel.y = 0; continue; }
+        if (w.vel.y < -700) { w.vel.y = -w.vel.y * BOUNCE; w.vel.x *= 0.6; w.vel.z *= 0.6; w.spin *= 0.5; }
+        else {
+          // rutscht aus: Gleitreibung bremst mit μ·g
+          w.vel.y = 0;
+          const sp = Math.hypot(w.vel.x, w.vel.z), dv = MU_FLOOR * G * dt;
+          if (sp <= dv) { w.state = 'floor'; w.t = 0; scrap++; w.m.rotation.set(0, w.m.rotation.y, 0); }
+          else { w.vel.x *= (sp - dv) / sp; w.vel.z *= (sp - dv) / sp; }
+        }
+      }
+    }
+    // am Boden liegende Teile nach einer Weile wegräumen
+    for (const w of wps) if (w.state === 'floor') { w.t += dt; if (w.t > 25) w.state = 'done'; }
     // Roboter
     for (const rb of robots) stepRobot(rb, dt);
     // Stationen
@@ -756,7 +834,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   }
   function updateStatus() {
     const done = sinks.reduce((s, q) => s + q.n, 0);
-    info.textContent = `${running ? '● läuft' : '■ gestoppt'} · ${simT.toFixed(0)} s · ${wps.filter((w) => w.state !== 'stacked').length} Teile unterwegs · ${done} fertig abgelegt${gates.some((g) => g.open) ? ' · Schutztür offen!' : ''}`;
+    info.textContent = `${running ? '● läuft' : '■ gestoppt'} · ${simT.toFixed(0)} s · ${wps.filter((w) => w.state !== 'stacked' && w.state !== 'floor').length} Teile unterwegs · ${done} fertig abgelegt${scrap ? ` · ${scrap} heruntergefallen` : ''}${gates.some((g) => g.open) ? ' · Schutztür offen!' : ''}`;
     const me = motorsEl();
     if (me && sch) {
       const ms = items.filter((it) => it.p.ref && sch.sim.loadOn(it.p.ref) !== null);
@@ -775,6 +853,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     wps.length = 0; produced = 0; simT = 0; spawnT = 0;
     for (const s of stations) { s.wp = null; s.t = 0; }
     for (const s of sinks) s.n = 0;
+    scrap = 0;
     for (const rb of robots) { rb.state = 'idle'; rb.carry = null; rb.pose = homePose(rb); applyPose(rb, rb.pose); }
     if (sch) { const S = sch.sim.constructor; sch.sim = new S(sch.sim.sheets, sch.sim.A); buildCtrl(); }
     updateStatus();
@@ -922,6 +1001,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const onKey = (e) => { if (e.key === 'Escape') close(); if (e.key === ' ') { e.preventDefault(); running ? stopSim() : startSim(); } };
   document.addEventListener('keydown', onKey);
   setTimeout(async () => {
+    // Schatten: alle Modelle werfen und empfangen Schatten, der Boden nur empfangen
+    scene.traverse((o) => { if (o.isMesh) { o.castShadow = o !== floor; o.receiveShadow = true; } });
     resize(); view('iso');
     if (meta.cam) { camera.position.fromArray(meta.cam.pos); controls.target.fromArray(meta.cam.tgt); controls.update(); }
     if (meta.place) { togglePalette(true); placeType = meta.place; palette.querySelectorAll('.p3d-chip').forEach((x) => x.classList.toggle('on', x.textContent === getSym(meta.place).name.replace(/\s*\(.*\)$/, ''))); }
