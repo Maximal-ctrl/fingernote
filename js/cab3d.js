@@ -108,6 +108,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       toggleBtn('Verdrahtung', true, (v) => { wireGroup.visible = v; }),
       toggleBtn('Kanaldeckel', false, (v) => { lids.visible = v; }),
       toggleBtn('Gehäuse', true, (v) => { housing.visible = v; outside.visible = v; }),
+      btn('Wärme', () => heatCard()),
       el('span', { class: 'c3d-sep' }),
       doorSeg, doorWrap,
       el('span', { class: 'c3d-sep' }),
@@ -729,6 +730,32 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   // ------------------------------------------------ Antippen: Infos
   const ray = new THREE.Raycaster();
   let hl = null;
+  // ------------------------------------------------ Wärmebilanz (vereinfacht nach DIN EN 60890 / IEC TR 60890)
+  // Verlustleistung der Geräte → Übertemperatur ΔT = P / (k · A_eff), Stahlblech k ≈ 5,5 W/(m²·K), Wandmontage
+  const LOSS = { cab_contactor: 2.5, cab_aux: 1.2, cab_mpcb: 6, cab_ovl: 2.5, cab_mcb1: 2.2, cab_mcb3: 6.6, cab_rcd2: 3, cab_rcd4: 5, cab_rcbo: 3, cab_main: 4, cab_spd: 0.5,
+    cab_timer: 1.5, cab_coupler: 0.8, cab_impulse: 1, cab_stair: 1, cab_psu: 12, cab_bell: 3, cab_meter: 2, cab_logo: 3, cab_logo_dm: 1.5, cab_1214: 12, cab_1212: 10, cab_sm1200: 2.5,
+    cab_1511: 6, cab_sm1500: 2.5, cab_pm1500: 9, cab_et200: 3, cab_term: 0.3, cab_term_pe: 0, cab_term_n: 0.3, cab_term_fuse: 1, cab_term_2: 0.5, cab_smps: 30, cab_smps_s: 8,
+    cab_rpi: 6, cab_board: 8, cab_relay8: 4, cab_switch: 5, cab_safety: 3, cab_coupler_pi: 0.6, cab_io_rem: 3, cab_vfd: 30, cab_soft: 12, cab_thermo: 0.2, cab_neozed: 6, cab_hmi: 8, cab_heater: 0, cab_light: 0, cab_holder: 0, cab_term_end: 0 };
+  function heatCard() {
+    const parts = allParts.filter((p) => mountOf(p) === 'plate');
+    let P = 0; const top = [];
+    for (const p of parts) { const v = LOSS[p.type] ?? 1; P += v; if (v >= 5) top.push([p.ref || getSym(p.type).name, v]); }
+    const Wm = HW / 1000, Hm = HH / 1000, Dm = HD / 1000;
+    const A = 1.4 * Wm * (Hm + Dm) + 1.8 * Dm * Hm; // Wandmontage: Rückwand trägt nicht bei
+    const dT = P / (5.5 * A), amb = 35, inside = amb + dT, max = 55;
+    const fan = allParts.some((p) => ['cab_fan', 'cab_fan_out'].includes(p.type)), heat = allParts.some((p) => p.type === 'cab_heater');
+    const flow = dT > max - amb ? 3.1 * P / Math.max(1, max - amb - 5) : 0; // Lüfter: V = f · P / ΔT_zul (f ≈ 3,1 m³·K/Wh auf Meereshöhe)
+    const ok = inside <= max;
+    top.sort((a, b) => b[1] - a[1]);
+    showCard(`<b>Wärmebilanz Schaltschrank</b>
+      <div class="muted" style="font-size:12px;margin:2px 0 8px">Vereinfacht nach IEC TR 60890 · Wandmontage · Umgebung ${amb} °C</div>
+      Verlustleistung ≈ <b>${P.toFixed(0)} W</b> (${parts.length} Geräte)<br>
+      Wirksame Oberfläche ≈ ${A.toFixed(2).replace('.', ',')} m²<br>
+      Übertemperatur ≈ <b>${dT.toFixed(1).replace('.', ',')} K</b> → innen ca. <b style="color:${ok ? '#16a34a' : '#dc2626'}">${inside.toFixed(0)} °C</b> (zulässig ≈ ${max} °C)<br>
+      ${top.length ? `<div style="margin-top:6px;font-size:12px">Größte Wärmequellen: ${top.slice(0, 4).map(([r, v]) => `${r} ${v} W`).join(' · ')}</div>` : ''}
+      <div style="margin-top:8px;font-size:13px">${ok ? (fan ? 'Gut – der Filterlüfter wäre nicht nötig.' : 'Gut – natürliche Konvektion reicht aus.') : fan ? `Filterlüfter vorhanden – Luftstrom mind. ${flow.toFixed(0)} m³/h wählen.` : `Zu warm – Filterlüfter mit mind. ${flow.toFixed(0)} m³/h oder größeres Gehäuse einplanen.`}
+      ${heat ? '<br>Heizung vorhanden: verhindert Kondenswasser bei Kälte (mit Thermostat regeln).' : ''}</div>`);
+  }
   const showCard = (html) => { card.innerHTML = html; card.hidden = false; };
   const pick = (cx2, cy2) => {
     const r = renderer.domElement.getBoundingClientRect();
