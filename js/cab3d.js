@@ -976,6 +976,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       setTimeout(() => {
         if (!meta.onEdit) return;
         card.append(el('div', { class: 'p3d-cardbtns' },
+          mountOf(p) === 'plate' ? el('button', { class: 'ctx-btn', onclick: () => startMoveDev(p, sym) }, 'Verschieben') : null,
           el('button', { class: 'ctx-btn', onclick: () => reopen(() => meta.onEdit(p.id, 'rot')) }, 'Drehen'),
           el('button', { class: 'ctx-btn', onclick: () => reopen(() => meta.onEdit(p.id, 'props')) }, 'Eigenschaften'),
           el('button', { class: 'ctx-btn danger', onclick: () => reopen(() => meta.onEdit(p.id, 'del')) }, 'Löschen')));
@@ -988,7 +989,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   renderer.domElement.addEventListener('pointerup', (e) => {
     if (!downAt) return;
     const moved = Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]);
-    if (moved < 6 && performance.now() - downAt[2] < 500) { if (placeType) placeAt(e.clientX, e.clientY); else pick(e.clientX, e.clientY); }
+    if (moved < 6 && performance.now() - downAt[2] < 500) { if (moveDev) moveDevTo(e.clientX, e.clientY); else if (placeType) placeAt(e.clientX, e.clientY); else pick(e.clientX, e.clientY); }
     downAt = null;
   });
   // Vorschau beim Setzen: Umriss des Geräts liegt auf Platte, Tür oder Wand unter dem Zeiger
@@ -998,14 +999,30 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   ghost.visible = false; ghost.renderOrder = 5;
   scene.add(ghost);
   const gN = new THREE.Vector3();
+  // Gerät auf der Montageplatte verschieben: „Verschieben“ → Zielpunkt antippen → rastet auf der nächsten Hutschiene ein
+  let moveDev = null;
+  function startMoveDev(p, sym) {
+    moveDev = { p, sym };
+    card.replaceChildren(el('b', null, `${p.ref || ''} ${sym.name} verschieben`.trim()), el('span', null, 'Jetzt die Zielstelle auf der Montageplatte antippen – das Gerät rastet auf der nächsten Hutschiene ein.'),
+      el('div', { class: 'p3d-cardbtns' }, el('button', { class: 'ctx-btn', onclick: () => { moveDev = null; ghost.visible = false; card.hidden = true; } }, 'Abbrechen')));
+    card.hidden = false;
+  }
+  function moveDevTo(cx2, cy2) {
+    const md = moveDev; moveDev = null; ghost.visible = false;
+    const r = renderer.domElement.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((cx2 - r.left) / r.width) * 2 - 1, -((cy2 - r.top) / r.height) * 2 + 1), camera);
+    const hit = ray.intersectObjects(plateMeshes, false)[0];
+    if (!hit) { showCard('<b>Daneben</b><span>Zum Verschieben auf die Montageplatte tippen.</span>'); return; }
+    reopen(() => meta.onEdit(md.p.id, 'move', cx + hit.point.x * k, cy - hit.point.y * k));
+  }
   renderer.domElement.addEventListener('pointermove', (e) => {
-    if (!placeType) { ghost.visible = false; return; }
+    if (!placeType && !moveDev) { ghost.visible = false; return; }
     const r = renderer.domElement.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
     const targets = [...plateMeshes, ...surfaces.filter((sf) => { let o = sf; while (o) { if (!o.visible) return false; o = o.parent; } return true; })];
-    const hit = ray.intersectObjects(targets, false)[0];
+    const hit = ray.intersectObjects(moveDev ? plateMeshes : targets, false)[0];
     if (!hit || !hit.face) { ghost.visible = false; return; }
-    const sym = getSym(placeType) || {};
+    const sym = moveDev ? moveDev.sym : getSym(placeType) || {};
     ghost.scale.set(Math.max(12, sym.cw || 40), Math.max(12, sym.ch || 40), 1);
     gN.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
     if (gN.dot(ray.ray.direction) > 0) gN.negate();
