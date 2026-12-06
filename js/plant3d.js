@@ -627,7 +627,9 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const stackInto = (sinkAt, w) => {
     w.state = 'stacked'; sinkAt.n++; if (!w.nok) kpi.good++;
     const i = sinkAt.n - 1, per = 6;
-    const [lx, lz] = [((i % 3) - 1) * 300, ((Math.floor(i / 3) % 2) - 0.5) * 260];
+    // Ablageraster an die Behältergröße anpassen (Teil 210 mm breit, Wand 20 mm) – nichts ragt durch die Wand
+    const sx = Math.max(0, Math.min(300, sinkAt.it.w / 2 - 135)), sz = Math.max(0, Math.min(130, sinkAt.it.h / 2 - 135));
+    const [lx, lz] = [((i % 3) - 1) * sx, ((Math.floor(i / 3) % 2) - 0.5) * 2 * sz];
     const [px, pz] = world(sinkAt.it, lx, lz);
     w.m.position.set(px, (sinkAt.it.fam === 'bin' ? 110 : 200) + Math.floor(i / per) * 165, pz);
     w.m.rotation.set(0, 0, 0);
@@ -713,7 +715,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     m.position.set(wx, H_CONV + 80, wz);
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
-    wps.push({ m, conv, s: 110, state: 'conv', id: produced });
+    wps.push({ m, conv, s: 110, state: 'conv', id: produced, t0: simT, cyl: cylShape });
     produced++;
   };
   const startConvs = () => {
@@ -1287,7 +1289,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   function updateStatus() {
     const nowT = performance.now(); if (nowT - sigT >= 200) { sigT = nowT; renderSignals(); renderKpi(); }
     const done = sinks.reduce((s, q) => s + q.n, 0);
-    info.textContent = `${running ? '● läuft' : '■ gestoppt'} · ${simT.toFixed(0)} s · ${wps.filter((w) => w.state !== 'stacked' && w.state !== 'floor').length} Teile unterwegs · ${done} fertig abgelegt${simT > 10 && done ? ` (${(done / simT * 60).toFixed(1).replace('.', ',')} Teile/min)` : ''}${nokCount ? ` · ${nokCount} Ausschuss` : ''}${scrap ? ` · ${scrap} heruntergefallen` : ''}${gates.some((g) => g.open) ? ' · Schutztür offen!' : ''}${fault ? ' · ⚠ Störung' : ''}`;
+    info.textContent = `${running ? '● läuft' : '■ gestoppt'} · ${simT.toFixed(0)} s · ${wps.filter((w) => w.state !== 'stacked' && w.state !== 'floor').length} Teile unterwegs · ${done} fertig abgelegt${simT > 10 && done ? ` (${(done / simT * 60).toFixed(1).replace('.', ',')} Teile/min)` : ''}${nokCount ? ` · ${nokCount} Ausschuss` : ''}${scrap ? ` · ${scrap} heruntergefallen` : ''}${gates.some((g) => g.open) ? ' · Schutztür offen!' : ''}${fault ? ' · ⚠ Störung' : ''}${follow ? ` · Kamera folgt Teil ${follow.id + 1}` : ''}`;
     const me = motorsEl();
     if (me && sch) {
       const ms = items.filter((it) => it.p.ref && sch.sim.loadOn(it.p.ref) !== null);
@@ -1367,7 +1369,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       el('div', { class: 'p3d-kline' }, `Leistungsaufnahme ≈ ${(kpi.P / 1000).toFixed(2).replace('.', ',')} kW · Energie ${(kwh * 1000).toFixed(1).replace('.', ',')} Wh${kpi.good ? ` · ${(kwh * 1000 / kpi.good).toFixed(2).replace('.', ',')} Wh je Gutteil` : ''}`));
   }
   function resetSim() {
-    Object.assign(kpi, { tDown: 0, E: 0, P: 0, good: 0 });
+    Object.assign(kpi, { tDown: 0, E: 0, P: 0, good: 0 }); follow = null;
     sigHist.clear(); sigLast = 0; if (fault) fixFault(true);
     for (const w of wps) scene.remove(w.m);
     wps.length = 0; produced = 0; simT = 0; spawnT = 0;
@@ -1407,11 +1409,29 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     const r = renderer.domElement.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((cx2 - r.left) / r.width) * 2 - 1, -((cy2 - r.top) / r.height) * 2 + 1), camera);
     const hits = ray.intersectObjects(items.filter((i) => i.visible).map((i) => i.g), true);
+    // Werkstück angetippt? → Steckbrief mit „Verfolgen“
+    const wh = ray.intersectObjects(wps.map((w) => w.m), true)[0];
+    if (wh && (!hits.length || wh.distance <= hits[0].distance + 1)) { let m = wh.object; while (m && !wps.some((w) => w.m === m)) m = m.parent; const w = wps.find((q) => q.m === m); if (w) { showWp(w); return; } }
     if (!hits.length) { card.hidden = true; return; }
     let o = hits[0].object;
     while (o && !o.userData.part) o = o.parent;
     if (!o) return;
     showCard(items.find((i) => i.g === o));
+  };
+  // ------------------------------------------------ Werkstück-Steckbrief und Kamera-Verfolgung
+  let follow = null;
+  const showWp = (w) => {
+    const where = { conv: `auf ${w.conv && w.conv.p.ref ? w.conv.p.ref + ' ' : ''}${w.conv ? w.conv.sym.name.replace(/\s*\(.*\)$/, '') : 'Förderer'}`, fall: 'fällt / rutscht', held: 'im Greifer', turn: 'auf dem Drehtisch', chute: 'auf der Rutsche', stacked: 'abgelegt im Behälter / auf der Palette', floor: 'auf dem Hallenboden (heruntergefallen)', station: 'in der Bearbeitungsstation', done: 'fertig' }[w.state] || w.state;
+    const checks = [w.nok ? '✗ n. i. O. (Ausschuss)' : w.insp || w.wInsp ? '✓ geprüft i. O.' : null, w.grams != null ? `${w.grams} g` : null, w.labeled ? 'etikettiert' : null, w.drilled ? 'gebohrt' : null].filter(Boolean);
+    card.replaceChildren();
+    card.innerHTML = `<b>Werkstück Nr. ${w.id + 1}</b><span>${w.cyl ? 'Zylinder Ø 210 × 160 mm' : 'Quader 210 × 210 × 160 mm'}</span><span>Zustand: ${where}${w.jam ? ' – verklemmt!' : ''}</span>${checks.length ? `<span>${checks.join(' · ')}</span>` : ''}<span>unterwegs seit ${Math.max(0, simT - (w.t0 || 0)).toFixed(0)} s</span>`;
+    const fb = el('button', { class: 'ctx-btn primary', type: 'button' }, follow === w ? 'Nicht mehr verfolgen' : 'Kamera folgt dem Teil');
+    fb.addEventListener('click', () => {
+      follow = follow === w ? null : w; card.hidden = true;
+      if (follow) { const off = camera.position.clone().sub(controls.target).normalize().multiplyScalar(2600); controls.target.copy(w.m.position); camera.position.copy(w.m.position).add(off); }
+    });
+    card.append(el('div', { class: 'p3d-cardbtns' }, fb));
+    card.hidden = false;
   };
   const showCard = (it) => {
     const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -1553,6 +1573,11 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     else if (sch) { sch.sim.step(dt); updateStatus(); }
     // Beschriftungen bei Nahansicht verkleinern (gleichbleibend gut lesbar statt bildfüllend)
     if (labels.visible) for (const it of items) { const l = it.lab; if (!l || !l.userData.base) continue; const wp = l.getWorldPosition(tmpV); const f = Math.max(0.3, Math.min(1.3, camera.position.distanceTo(wp) / 7000)); l.scale.copy(l.userData.base).multiplyScalar(f); }
+    // Kamera folgt einem Werkstück (gedämpft, Blickwinkel bleibt)
+    if (follow) {
+      if (!wps.includes(follow)) follow = null;
+      else { const d = tmpV.copy(follow.m.position).sub(controls.target).multiplyScalar(Math.min(1, dt * 4)); controls.target.add(d); camera.position.add(d); }
+    }
     controls.update(); renderer.render(scene, camera);
     requestAnimationFrame(loop);
   };
@@ -1585,5 +1610,6 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     root.classList.remove('show');
     setTimeout(() => root.remove(), 180);
   }
-  return { close, api: { startSim, stopSim, state: () => ({ running, simT, wps: wps.length, done: sinks.reduce((s, q) => s + q.n, 0), robots: robots.map((r) => r.state), stations: stations.map((s) => !!s.wp), sensors: sensors.map((s) => !!s.hit), parts: wps.map((w) => [w.state, Math.round(w.m.position.x), Math.round(w.m.position.y), Math.round(w.m.position.z)]) }), sch: () => sch } };
+  const wpScreen = (i) => { const w = wps.filter((q) => q.state === 'conv')[i]; if (!w) return null; const v = w.m.position.clone().project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; };
+  return { close, api: { startSim, stopSim, wpScreen, following: () => (follow ? follow.id : null), state: () => ({ running, simT, wps: wps.length, done: sinks.reduce((s, q) => s + q.n, 0), robots: robots.map((r) => r.state), stations: stations.map((s) => !!s.wp), sensors: sensors.map((s) => !!s.hit), parts: wps.map((w) => [w.state, Math.round(w.m.position.x), Math.round(w.m.position.y), Math.round(w.m.position.z)]) }), sch: () => sch } };
 }
