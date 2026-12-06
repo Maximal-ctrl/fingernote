@@ -2600,7 +2600,7 @@ export class SchematicEditor {
         }
         if (['camera', 'stopper', 'barrier', 'drill', 'labeler', 'scale', 'diverter', 'painter', 'colorsens', 'oven'].includes(m)) {
           const over = parts.some((o) => ['conv', 'belt', 'curve'].includes(model(o)) && inside(partBox(o), p.x, p.y, mm(m === 'drill' ? 300 : 60)));
-          if (!over) out.push({ s: si, part: p, text: `${who} steht nicht über einem Förderer – erkennt/bearbeitet keine Teile (auf das Band ziehen, es rastet mittig ein)`, level: 'warn' });
+          if (!over) out.push({ s: si, part: p, text: `${who} steht nicht über einem Förderer – erkennt/bearbeitet keine Teile (auf das Band ziehen, es rastet mittig ein)`, level: 'warn', fix: m === 'drill' ? null : 'over', fam: m });
         }
       }
       // Überlappungen fester Teile (Förderer, die nur aneinanderstoßen, sind in Ordnung)
@@ -2619,8 +2619,8 @@ export class SchematicEditor {
   }
 
   /** Kamera, Stopper, Lichtschranke: mittig auf die Förderachse setzen und passend zur Förderrichtung drehen. */
-  plantOver(part, f0) {
-    const tol = Math.max(600 * this.cabK, 14 / this.view.s);
+  plantOver(part, f0, tolMM = 600) {
+    const tol = Math.max(tolMM * this.cabK, 14 / this.view.s);
     let best = null;
     for (const o of this.sh.parts) {
       const sym = getSym(o.type);
@@ -3225,6 +3225,19 @@ export class SchematicEditor {
         toast(`${bins.length} Behälter an offene Bandenden gesetzt – Rückgängig mit ↶`);
         setTimeout(() => this.checkDialog(), 250);
       } }, `Beheben: ${bins.length} Behälter an offene Bandenden setzen`));
+    }
+    const overs = A.issues.filter((it) => it.fix === 'over');
+    if (overs.length) {
+      list.prepend(el('button', { class: 'btn sm primary issue-fix', onclick: () => {
+        const before = this.snapAll(), idx0 = this.idx;
+        let n = 0;
+        for (const it of overs) { this.idx = it.s; const x0 = it.part.x, y0 = it.part.y; this.plantOver(it.part, it.fam, 3000); if (it.part.x !== x0 || it.part.y !== y0) n++; }
+        this.idx = idx0; this.A = null;
+        this.commit(before); this.refreshSheet();
+        closeDlg && closeDlg(null);
+        toast(n ? `${n} Bauteil${n === 1 ? '' : 'e'} auf den nächsten Förderer gesetzt – Rückgängig mit ↶` : 'Kein Förderer in der Nähe (bis 3 m) gefunden');
+        setTimeout(() => this.checkDialog(), 250);
+      } }, `Beheben: ${overs.length} Bauteil${overs.length === 1 ? '' : 'e'} auf den nächsten Förderer setzen`));
     }
     const fixable = A.issues.filter((it) => it.fix === 'rail');
     if (fixable.length) {
