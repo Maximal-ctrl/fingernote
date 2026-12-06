@@ -772,7 +772,9 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
 
   // ------------------------------------------------ Antippen: Infos
   const ray = new THREE.Raycaster();
-  let hl = null;
+  let hl = null; // hervorgehobene Leitungen (ganzes Potential): [{ m, mat }]
+  const ghostMat = new THREE.MeshStandardMaterial({ color: 0xb9bec6, transparent: true, opacity: 0.18, depthWrite: false });
+  const unHl = () => { if (hl) { for (const q of hl) q.m.material = q.mat; hl = null; } };
   // ------------------------------------------------ Wärmebilanz (vereinfacht nach DIN EN 60890 / IEC TR 60890)
   // Verlustleistung der Geräte → Übertemperatur ΔT = P / (k · A_eff), Stahlblech k ≈ 5,5 W/(m²·K), Wandmontage
   const LOSS = { cab_contactor: 2.5, cab_aux: 1.2, cab_mpcb: 6, cab_ovl: 2.5, cab_mcb1: 2.2, cab_mcb3: 6.6, cab_rcd2: 3, cab_rcd4: 5, cab_rcbo: 3, cab_main: 4, cab_spd: 0.5,
@@ -877,7 +879,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     ray.setFromCamera(v, camera);
     const objs = [...(wireGroup.visible ? wireGroup.children : []), ...pickables];
     const hits = ray.intersectObjects(objs, true);
-    if (hl) { hl.material = hl.userData.origMat; hl = null; }
+    unHl();
     if (!hits.length) { card.hidden = true; return; }
     let o = hits[0].object;
     while (o && !o.userData.kind) o = o.parent;
@@ -895,11 +897,17 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
     if (o.userData.kind === 'wire') {
       const w = o.userData.w;
-      o.userData.origMat = o.material;
-      o.material = mat(0xff9f1c, { em: 0xff7b00, ei: 0.6 });
-      hl = o;
+      // ganzes Potential verfolgen: alle Leitungen desselben Netzes leuchten, der Rest wird blass
+      const hot = mat(0xff9f1c, { em: 0xff7b00, ei: 0.6 }), hot2 = mat(0xffc46b, { em: 0xff9f1c, ei: 0.35 });
+      const same = !w.demo && w.net ? wireGroup.children.filter((m) => m.userData.w && m.userData.w.net === w.net) : [o];
+      hl = wireGroup.children.filter((m) => m.isMesh).map((m) => ({ m, mat: m.material }));
+      for (const q of hl) q.m.material = q.m === o ? hot : same.includes(q.m) ? hot2 : ghostMat;
+      const ends = [...new Set(same.filter((m) => !m.userData.marker).flatMap((m) => [m.userData.w.from, m.userData.w.to]).filter(Boolean))];
+      const tot = same.filter((m) => !m.userData.marker).reduce((a, m) => a + (m.userData.w.len || 0), 0);
       showCard(w.demo ? `<b>Schema-Leitung</b><span>${esc(w.from)} → Kabelkanal</span><small>Für echte Leitungen: im Aufbauplan „Mehr → Stromlaufplan verknüpfen“.</small>`
-        : `<b>Leitung ${esc(w.id || '')} · ${esc(w.net)}</b><span>${esc(w.from)} → ${esc(w.to)}</span><span>Farbe: ${esc(w.colorName)} · ${String(w.mm2).replace('.', ',')} mm² · ca. ${w.len} mm</span>`);
+        : `<b>Leitung ${esc(w.id || '')} · ${esc(w.net)}</b><span>${esc(w.from)} → ${esc(w.to)}</span><span>Farbe: ${esc(w.colorName)} · ${String(w.mm2).replace('.', ',')} mm² · ca. ${w.len} mm</span>`
+          + (ends.length > 2 ? `<span>Potential ${esc(w.net)}: ${same.filter((m) => !m.userData.marker).length} Leitungen · ${(tot / 1000).toFixed(1).replace('.', ',')} m · verbindet ${ends.slice(0, 12).map(esc).join(', ')}${ends.length > 12 ? ' …' : ''}</span>` : '')
+          + '<small>Hell = dieses Potential, blass = andere Leitungen. Leer antippen = alles wieder normal.</small>');
     } else {
       const p = o.userData.part, sym = o.userData.sym;
       setTimeout(() => {
