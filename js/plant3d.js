@@ -2212,7 +2212,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         || gantries.some((ga) => { const [gx, gz] = world(ga.it, -ga.it.w / 2 + 300, 0); return Math.hypot(gx - ex, gz - ez) < 450; })
         || robots.some((rb) => inReach(rb, ex, ez));
       if (!ok) out.push(['err', c, 'Bandende offen – Teile fallen herunter. Förderer, Behälter, Rutsche oder Roboter anschließen.',
-        meta.onPlace ? ['Behälter anhängen', () => reopen(() => meta.onPlace('pl_bin', cx + (ex + ux * 520) * k, cy + (ez + uz * 520) * k))] : null]);
+        meta.onPlace ? ['Behälter anhängen', () => reopen(() => meta.onPlace('pl_bin', cx + (ex + ux * 520) * k, cy + (ez + uz * 520) * k), { check: true })] : null]);
     }
     const over = ['drill', 'welder', 'packer', 'painter', 'labeler', 'camera', 'scale', 'oven', 'stopper', 'diverter'];
     for (const it of items) if (over.includes(it.fam)) {
@@ -2222,7 +2222,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       let best = null;
       for (const c of convs) if (c.fam !== 'curve') for (let s2 = 400; s2 <= convLen(c) - 400; s2 += 100) { const [px, pz] = posOn(c, s2), d = Math.hypot(px - bx, pz - bz); if (!best || d < best.d) best = { d, px, pz }; }
       out.push(['err', it, 'Steht nicht über einem Förderer – die Station bekommt keine Teile.',
-        best && meta.onEdit ? ['Auf den nächsten Förderer setzen', () => reopen(() => meta.onEdit(it.p.id, 'move', cx + best.px * k, cy + best.pz * k))] : null]);
+        best && meta.onEdit ? ['Auf den nächsten Förderer setzen', () => reopen(() => meta.onEdit(it.p.id, 'move', cx + best.px * k, cy + best.pz * k), { check: true })] : null]);
     }
     const solid = ['conv', 'belt', 'curve', 'bin', 'pallet', 'rack', 'agv', 'source', 'turntable', 'cabinet', 'panel'];
     const box = (it) => { const sw = it.rot % 2 ? it.h : it.w, sh = it.rot % 2 ? it.w : it.h, x = it.g.position.x, z = it.g.position.z, m = 60; return [x - sw / 2 + m, x + sw / 2 - m, z - sh / 2 + m, z + sh / 2 - m]; };
@@ -2233,7 +2233,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     }
     if (!estops.length) {
       const ref = sources[0] || convs[0];
-      out.push(['warn', null, 'Kein Not-Halt in der Anlage.', ref && meta.onPlace ? ['Not-Halt-Säule setzen', () => reopen(() => meta.onPlace('pl_estop', cx + (ref.g.position.x - ref.w / 2 - 600) * k, cy + ref.g.position.z * k))] : null]);
+      out.push(['warn', null, 'Kein Not-Halt in der Anlage.', ref && meta.onPlace ? ['Not-Halt-Säule setzen', () => reopen(() => meta.onPlace('pl_estop', cx + (ref.g.position.x - ref.w / 2 - 600) * k, cy + ref.g.position.z * k), { check: true })] : null]);
     }
     if (robots.length && !gates.length && !items.some((it) => ['fence', 'curtain'].includes(it.fam))) out.push(['warn', robots[0].it, 'Roboter ohne Schutzzaun oder Lichtvorhang.']);
     if (!sinks.length && !chutes.length && !agvs.length && !convs.some((c) => c.grav)) out.push(['warn', null, 'Keine Ablage (Behälter, Palette, Lager) – fertige Teile haben kein Ziel.']);
@@ -2398,6 +2398,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     hall.traverse((o) => { if (o.isMesh) o.castShadow = false; });
     resize(); view('iso');
     if (meta.cam) { camera.position.fromArray(meta.cam.pos); controls.target.fromArray(meta.cam.tgt); controls.update(); }
+    if (meta.check) plantCheck();
     if (meta.place) { togglePalette(true); placeType = meta.place; palette.querySelectorAll('.p3d-chip').forEach((x) => x.classList.toggle('on', x.textContent === getSym(meta.place).name.replace(/\s*\(.*\)$/, ''))); }
     if (nb.linkSch) sch = await loadSchematic();
     buildCtrl();
