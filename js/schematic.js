@@ -1679,19 +1679,26 @@ export class SchematicEditor {
     const chk = (v, t, on) => el('label', { class: 'wiz-opt' }, el('input', { type: 'checkbox', value: v, checked: !!on }), el('span', null, t));
     const stBox = el('div', { class: 'wiz-grid' }, ST.map(([v, t], i) => chk(v, t, i === 0 || i === 4)));
     const endBox = el('div', { class: 'wiz-grid' }, ENDS.map(([v, t], i) => el('label', { class: 'wiz-opt' }, el('input', { type: 'radio', name: 'wizend', value: v, checked: i === 0 }), el('span', null, t))));
-    const safe = chk('safe', 'Not-Halt und Signalsäule', true);
+    const safe = chk('safe', 'Not-Halt und Signalsäule', true), rej = chk('rej', 'Ausschuss über Weiche ausschleusen (bei Kamera/Waage)', true);
     const body = el('div', null, el('p', { class: 'field-hint' }, 'Stationen in Flussrichtung ankreuzen – jede bekommt ein eigenes Förderband. Die Linie kommt als neues Blatt und ist sofort simulierbar.'),
-      el('b', { class: 'wiz-h' }, 'Stationen'), stBox, el('b', { class: 'wiz-h' }, 'Linienende'), endBox, el('div', { class: 'wiz-grid' }, safe));
+      el('b', { class: 'wiz-h' }, 'Stationen'), stBox, el('b', { class: 'wiz-h' }, 'Linienende'), endBox, el('div', { class: 'wiz-grid' }, safe, rej));
     const res = await dialog({ title: 'Linien-Assistent', body, buttons: [{ label: 'Abbrechen', value: null }, { label: 'Linie erzeugen', primary: true,
-      value: () => ({ st: [...stBox.querySelectorAll('input:checked')].map((i) => i.value), end: endBox.querySelector('input:checked').value, safe: safe.querySelector('input').checked }) }] });
+      value: () => ({ st: [...stBox.querySelectorAll('input:checked')].map((i) => i.value), end: endBox.querySelector('input:checked').value, safe: safe.querySelector('input').checked, rej: rej.querySelector('input').checked }) }] });
     if (!res) return;
     const Y = 2500, parts = [], L = (type, ref, x, y, rot = 0, val = '') => parts.push({ type, ref, x, y, rot, val });
     const cnt = { M: 10, B: 1, E: 1 };
     L('pl_source', '', 2000, Y);
     const n = Math.max(1, res.st.length);
     for (let i = 0; i < n; i++) L('pl_conv_roll3', `-M${i + 1}`, 3900 + 3000 * i, Y);
-    res.st.forEach((t, i) => { const pf = ST.find((q) => q[0] === t)[2]; L(t, `-${pf}${cnt[pf]++}`, 3900 + 3000 * i, Y, 0, t === 'pl_painter' ? 'blau' : ''); });
-    let end = 2400 + 3000 * n, mi = n + 1;
+    // letzte Prüfstation (Kamera/Waage) bekommt bei Bedarf eine Weiche mit Abzweigband und Ausschussbehälter dahinter
+    const chkI = res.rej ? res.st.reduce((a, t, i) => (t === 'pl_camera' || t === 'pl_scale' ? i : a), -1) : -1;
+    let mi = n + 1;
+    res.st.forEach((t, i) => {
+      const pf = ST.find((q) => q[0] === t)[2], c = 3900 + 3000 * i;
+      L(t, `-${pf}${cnt[pf]++}`, i === chkI ? c - 600 : c, Y, 0, t === 'pl_painter' ? 'blau' : '');
+      if (i === chkI) { L('pl_diverter', `-M${cnt.M++}`, c + 600, Y); L('pl_conv_roll', `-M${mi++}`, c + 900, Y + 1300, 1); L('pl_bin', '', c + 900, Y + 2900); }
+    });
+    let end = 2400 + 3000 * n;
     if (res.end === 'agv') { L('pl_agv', '-T1', end + 2080, Y); L('pl_conv_roll', `-M${mi++}`, end + 5080, Y); L('pl_bin', '', end + 6560, Y); }
     else { L('pl_conv_roll', `-M${mi++}`, end + 1000, Y); end += 2000; if (res.end === 'rack') L('pl_rack', '-U1', end + 1280, Y); else L('pl_bin', '', end + 500, Y); }
     if (res.safe) { L('pl_estop', '-S2', 2400, Y + 1300); L('pl_tower', '-P1', 3900, Y - 900); }
