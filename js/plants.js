@@ -1,7 +1,7 @@
 // Beispielanlagen für den Anlagenplan – fertig angeordnet, sofort in 3D simulierbar.
 // Koordinaten in Millimetern (Hallenboden); beim Einfügen in den Planmaßstab umgerechnet.
 
-const L = (type, ref, x, y, rot = 0) => ({ type, ref, x, y, rot });
+const L = (type, ref, x, y, rot = 0, val = '') => ({ type, ref, x, y, rot, val });
 
 export const PLANTS = [
   {
@@ -41,9 +41,9 @@ export const PLANTS = [
   },
   {
     id: 'chute', name: 'Gurtband mit Rutsche',
-    desc: 'Teile laufen über ein Gurtband, gleiten die Rutsche hinunter (Hangabtrieb, Reibung) und landen im Behälter.',
+    desc: 'Quader und Zylinder (Zuführung „gemischt“) laufen mit 0,5 m/s über ein Gurtband, gleiten die Rutsche hinunter (Hangabtrieb, Reibung) und landen im Behälter.',
     parts: [
-      L('pl_source', '', 2000, 2500), L('pl_conv_belt', '-M1', 3400, 2500), L('pl_chute', '', 5000, 2500), L('pl_bin', '', 6000, 2500),
+      L('pl_source', '', 2000, 2500, 0, 'gemischt'), L('pl_conv_belt', '-M1', 3400, 2500, 0, '0,5 m/s'), L('pl_chute', '', 5000, 2500), L('pl_bin', '', 6000, 2500),
       L('pl_prox', '-B2', 4200, 2150),
     ],
   },

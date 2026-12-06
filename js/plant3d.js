@@ -540,6 +540,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     g.rotateX(-Math.PI / 2); g.center(); g.computeVertexNormals();
     return g;
   })();
+  const wpCyl = new THREE.CylinderGeometry(105, 105, 160, 32);
   const wpMats = [mat(0x4a90e2), mat(0xe57373), mat(0x81c784), mat(0xffb74d)];
   const nokMat = mat(0x6b2b2b, { r: 0.8 }), okMat = mat(0x4caf50, { em: 0x2e7d32, ei: 0.4 });
   let sch = null; // verknüpfter Stromlaufplan
@@ -655,7 +656,12 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (wps.length > 40) return;
     // Platz am Anfang?
     if (wps.some((w) => w.conv === conv && w.s < 300)) return;
-    const m = new THREE.Mesh(wpGeo, wpMats[produced % wpMats.length]);
+    // Werkstückform aus dem Wert der nächsten Zuführung: „Zylinder“, „gemischt“ oder (Standard) Quader
+    const [cx0, cz0] = posOn(conv, 0);
+    const src = sources.find((q) => Math.hypot(q.g.position.x - cx0, q.g.position.z - cz0) < Math.max(q.w, q.h) + 900);
+    const sv = String(src?.p.val || '').toLowerCase();
+    const cylShape = /zyl|rund/.test(sv) || (/gemischt|misch/.test(sv) && produced % 2 === 1);
+    const m = new THREE.Mesh(cylShape ? wpCyl : wpGeo, wpMats[produced % wpMats.length]);
     const [wx, wz] = posOn(conv, 110);
     m.position.set(wx, H_CONV + 80, wz);
     m.castShadow = true; m.receiveShadow = true;
@@ -1235,6 +1241,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (it.fam === 'gate') state = gates.find((q) => q.it === it).open ? 'offen – Anlage steht' : 'geschlossen';
     if (['barrier', 'curtain'].includes(it.fam)) state = it.hit ? 'unterbrochen' : 'frei';
     if (it.fam === 'camera') { const cm = cams.find((q) => q.it === it); state = `${cm.n} geprüft · ${cm.last === null ? '–' : cm.last ? 'letztes Teil n. i. O.' : 'letztes Teil i. O.'}`; }
+    if (it.fam === 'source') state = `Werkstücke: ${/zyl|rund/i.test(it.p.val || '') ? 'Zylinder' : /misch/i.test(it.p.val || '') ? 'gemischt (Quader + Zylinder)' : 'Quader'} – im Plan unter „Wert“: Zylinder, gemischt`;
     if (it.speed) state = `${state ? state + ' · ' : ''}${(it.speed / 1000).toFixed(2).replace('.', ',')} m/s (im Plan unter „Wert“ änderbar, z. B. 0,5 m/s)`;
     if (it.fam === 'stopper') { const sp = stoppers.find((q) => q.it === it); state = sp.pos > 0.5 ? 'gesenkt (frei)' : sp.waiting ? 'oben – Teil wartet' : 'oben'; }
     card.replaceChildren();

@@ -1619,7 +1619,7 @@ export class SchematicEditor {
     const c = PLANTS.find((q) => q.id === id), k = this.cabK;
     if (this.sh.parts.length || this.sh.wires.length || this.sh.texts.length) this.addSheet();
     const before = this.snap();
-    for (const q of c.parts) this.sh.parts.push({ id: uid(), type: q.type, ref: q.ref, x: q.x * k, y: q.y * k, rot: q.rot || 0, mir: false, k, val: '', note: '' });
+    for (const q of c.parts) this.sh.parts.push({ id: uid(), type: q.type, ref: q.ref, x: q.x * k, y: q.y * k, rot: q.rot || 0, mir: false, k, val: q.val || '', note: '' });
     this.sh.meta.title = c.name;
     this.commit(before);
     this.refreshSheet();
