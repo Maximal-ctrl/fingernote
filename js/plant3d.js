@@ -74,6 +74,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       toggleBtn('Materialfluss', false, (v) => { trailGrp.visible = v; if (!v) trailGrp.clear(); }),
       toggleBtn('Halle', true, (v) => { hall.visible = v; }),
       toggleBtn('🌙 Nacht', false, (v) => setNight(v)),
+      toggleBtn('🔊 Ton', false, (v) => setSound(v)),
       toggleBtn('Schatten', true, (v) => { renderer.shadowMap.enabled = v; scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } }); }));
   const viewBtn = btn('Ansicht ▾', () => {
     viewMenu.hidden = !viewMenu.hidden; viewBtn.classList.toggle('on', !viewMenu.hidden);
@@ -939,6 +940,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         : [el('div', { class: 'p3d-lg info' }, el('span', null, 'Noch keine Meldungen – Simulation starten.'))]));
   }
   const stackInto = (sinkAt, w) => {
+    thunk(sinkAt.it.fam === 'bin' ? 0.5 : 0.35);
     if (sinkAt.rk) { const [px, pz] = world(sinkAt.it, sinkAt.rk.L.xIn, 0); w.m.position.set(px, 190, pz); w.state = 'rackq'; sinkAt.n++; if (w.nok) sinkAt.bad++; else kpi.good++; badgeDraw(sinkAt); w.m.rotation.set(0, 0, 0); sinkAt.rk.q.push(w); return; }
     w.state = 'stacked'; sinkAt.n++; if (w.nok) sinkAt.bad++; else kpi.good++; badgeDraw(sinkAt);
     const i = sinkAt.n - 1, per = 6;
@@ -2244,6 +2246,45 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       })) : el('span', null, '✓ Keine Auffälligkeiten: alle Bandenden angeschlossen, Stationen sitzen auf Förderern, nichts überschneidet sich.'));
     card.hidden = false;
   }
+  // ------------------------------------------------ Ton (rein synthetisch per WebAudio, keine Audiodateien)
+  // Motorbrummen je laufendem Antrieb, Rollgeräusch je Teil, Lichtbogen-Knistern beim Schweißen, dumpfer Schlag beim Ablegen
+  let snd = null;
+  function setSound(on) {
+    if (!on) { if (snd) { try { snd.ctx.close(); } catch { /* schon zu */ } snd = null; } return; }
+    if (snd) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { toast('Ton wird von diesem Browser nicht unterstützt.'); return; }
+    const ctx = new AC(), master = ctx.createGain(); master.gain.value = 0.6; master.connect(ctx.destination);
+    const hum = ctx.createOscillator(); hum.type = 'sawtooth'; hum.frequency.value = 50;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 160;
+    const humG = ctx.createGain(); humG.gain.value = 0; hum.connect(lp).connect(humG).connect(master); hum.start();
+    const nb = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = nb.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const noise = ctx.createBufferSource(); noise.buffer = nb; noise.loop = true;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 0.8;
+    const rollG = ctx.createGain(); rollG.gain.value = 0; noise.connect(bp).connect(rollG).connect(master);
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2600;
+    const weldG = ctx.createGain(); weldG.gain.value = 0; noise.connect(hp).connect(weldG).connect(master);
+    noise.start();
+    snd = { ctx, master, humG, rollG, weldG, nb };
+  }
+  function soundStep() {
+    if (!snd) return;
+    const t = snd.ctx.currentTime, on = running && !estopActive();
+    const nRun = on ? convs.filter((c) => !c.grav && convRunning(c)).length : 0;
+    snd.humG.gain.setTargetAtTime(Math.min(0.22, nRun * 0.035) * (tempo > 1 ? 1.2 : 1), t, 0.25);
+    snd.rollG.gain.setTargetAtTime(on ? Math.min(0.1, wps.filter((w) => w.state === 'conv' && w.conv && convRunning(w.conv)).length * 0.012) : 0, t, 0.2);
+    const arc = on && welders.some((wd) => wd.cur && !wd.cur.welded);
+    snd.weldG.gain.setTargetAtTime(arc ? 0.04 + Math.random() * 0.14 : 0, t, 0.02);
+  }
+  function thunk(vol = 0.4) {
+    if (!snd) return;
+    const { ctx } = snd, t = ctx.currentTime;
+    const src = ctx.createBufferSource(); src.buffer = snd.nb;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 260;
+    const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    src.connect(f).connect(g).connect(snd.master); src.start(t, Math.random()); src.stop(t + 0.18);
+  }
   function focusOn(it) {
     // auf die tatsächliche Größe des Modells schauen (hohe Teile wie Schaltschrank, Roboter ganz im Bild)
     const bb = new THREE.Box3().setFromObject(it.g), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
@@ -2335,6 +2376,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       else { const d = tmpV.copy(follow.m.position).sub(controls.target).multiplyScalar(Math.min(1, dt * 4)); controls.target.add(d); camera.position.add(d); }
     }
     walkStep(dt);
+    soundStep();
     controls.update(); if (hall.visible) hallCull(); renderer.render(scene, camera);
     requestAnimationFrame(loop);
   };
@@ -2356,6 +2398,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
 
   function close() {
     anim = false;
+    setSound(false);
     window.removeEventListener('resize', resize);
     document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp); document.removeEventListener('pointerdown', onDocDown, true);
     controls.dispose();
