@@ -71,6 +71,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       toggleBtn('Liste', true, (v) => { side.hidden = !v; }),
       toggleBtn('Signale', false, (v) => { sigPanel.hidden = !v; renderSignals(); }),
       toggleBtn('Kennzahlen', false, (v) => { kpiPanel.hidden = !v; renderKpi(); }),
+      toggleBtn('Halle', true, (v) => { hall.visible = v; }),
       toggleBtn('Schatten', true, (v) => { renderer.shadowMap.enabled = v; scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } }); }),
       el('span', { class: 'c3d-sep' }),
       tempoBtn,
@@ -160,6 +161,47 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       scene.add(m);
     }
   }
+
+  // Halle: Rückwände mit Betonsockel, Trapezblech und Fensterband, Stahlstützen; Wände blenden sich aus, wenn die Kamera dahinter steht
+  const hall = new THREE.Group(); scene.add(hall);
+  const hallWalls = [];
+  {
+    const HH = 6500, gap = 2600;
+    const sheetTex = texOf(256, 512, (c, w2, h2) => {
+      const g2 = c.createLinearGradient(0, 0, w2, 0);
+      for (let i = 0; i <= 8; i++) g2.addColorStop(i / 8, i % 2 ? (DARK ? '#3a3e47' : '#dfe2e7') : (DARK ? '#30343c' : '#cdd1d8'));
+      c.fillStyle = g2; c.fillRect(0, 0, w2, h2);
+    });
+    const winTex = texOf(256, 64, (c, w2, h2) => {
+      c.fillStyle = DARK ? '#2a3a4f' : '#bcd6ef'; c.fillRect(0, 0, w2, h2);
+      c.fillStyle = DARK ? '#3b4f69' : '#e4f0fb'; c.fillRect(0, 0, w2, h2 * 0.35);
+      c.fillStyle = '#5b6370'; for (let x = 0; x < w2; x += 64) c.fillRect(x, 0, 6, h2); c.fillRect(0, h2 - 5, w2, 5); c.fillRect(0, 0, w2, 4);
+    });
+    const concrete = mat(DARK ? 0x4a4d55 : 0xb4b7bd, { r: 0.95 }), colM = mat(0x41576f, { m: 0.4, r: 0.45 });
+    const wall = (len, axis, pos) => {
+      const g = new THREE.Group();
+      const st = sheetTex.clone(); st.needsUpdate = true; st.repeat.set(len / 1200, 1);
+      const sm = new THREE.MeshStandardMaterial({ map: st, roughness: 0.75, metalness: 0.15 });
+      const wt = winTex.clone(); wt.needsUpdate = true; wt.repeat.set(len / 1500, 1);
+      const wm = new THREE.MeshStandardMaterial({ map: wt, roughness: 0.15, metalness: 0.2, emissive: DARK ? 0x0e1726 : 0x30465c, emissiveIntensity: 0.35 });
+      g.add(box(len, 1100, 200, concrete, 0, 550, 0));
+      g.add(box(len, 2300, 80, sm, 0, 1100 + 1150, 40));
+      g.add(box(len, 1100, 60, wm, 0, 3400 + 550, 40));
+      g.add(box(len, HH - 4500, 80, sm, 0, 4500 + (HH - 4500) / 2, 40));
+      g.add(box(len, 120, 140, mat(0x8a909a, { m: 0.5 }), 0, 4500, 70));
+      for (let x = -len / 2; x <= len / 2 + 1; x += 6000) { g.add(box(300, HH + 300, 300, colM, x, (HH + 300) / 2, 220)); g.add(box(420, 30, 420, steelD0, x, 15, 220)); }
+      if (axis === 'x') g.rotation.y = Math.PI / 2;
+      g.position.copy(pos); hall.add(g); hallWalls.push({ g, axis, at: axis === 'z' ? pos.z : pos.x });
+    };
+    const steelD0 = mat(0x5f6670, { m: 0.6, r: 0.4 });
+    const hx0 = -SW / 2 - gap, hz0 = -SD / 2 - gap, HW = SW + gap * 2, HD = SD + gap * 2;
+    wall(HW, 'z', new THREE.Vector3(0, 0, hz0));
+    wall(HD, 'x', new THREE.Vector3(hx0, 0, 0));
+    // Hallenboden (Beschichtung) um die Anlagenfläche herum
+    const hf = new THREE.Mesh(new THREE.PlaneGeometry(HW + 4000, HD + 4000), mat(DARK ? 0x2f3238 : 0xc4c8ce, { r: 0.8 }));
+    hf.rotation.x = -Math.PI / 2; hf.position.set(2000 - 0, -2, 2000); hf.userData.hallFloor = true; hall.add(hf);
+  }
+  const hallCull = () => { for (const w of hallWalls) w.g.visible = (w.axis === 'z' ? camera.position.z : camera.position.x) > w.at + 400; };
 
   // ------------------------------------------------ Bausteine für Modelle
   const steel = mat(0x9aa0a8, { m: 0.55, r: 0.35 });
@@ -1686,7 +1728,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       if (!wps.includes(follow)) follow = null;
       else { const d = tmpV.copy(follow.m.position).sub(controls.target).multiplyScalar(Math.min(1, dt * 4)); controls.target.add(d); camera.position.add(d); }
     }
-    controls.update(); renderer.render(scene, camera);
+    controls.update(); if (hall.visible) hallCull(); renderer.render(scene, camera);
     requestAnimationFrame(loop);
   };
   window.addEventListener('resize', resize);
@@ -1695,6 +1737,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   setTimeout(async () => {
     // Schatten: alle Modelle werfen und empfangen Schatten, der Boden nur empfangen
     scene.traverse((o) => { if (o.isMesh) { o.castShadow = o !== floor; o.receiveShadow = true; } });
+    hall.traverse((o) => { if (o.isMesh) o.castShadow = false; });
     resize(); view('iso');
     if (meta.cam) { camera.position.fromArray(meta.cam.pos); controls.target.fromArray(meta.cam.tgt); controls.update(); }
     if (meta.place) { togglePalette(true); placeType = meta.place; palette.querySelectorAll('.p3d-chip').forEach((x) => x.classList.toggle('on', x.textContent === getSym(meta.place).name.replace(/\s*\(.*\)$/, ''))); }
