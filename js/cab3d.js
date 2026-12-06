@@ -108,6 +108,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       toggleBtn('Verdrahtung', true, (v) => { wireGroup.visible = v; }),
       toggleBtn('Kanaldeckel', false, (v) => { lids.visible = v; }),
       toggleBtn('Gehäuse', true, (v) => { housing.visible = v; outside.visible = v; }),
+      toggleBtn('Füllgrad', false, (v) => { fillGrp.visible = v; if (v) { const f = meta.wiring && meta.wiring.fill ? [...meta.wiring.fill.values()] : []; showCard(f.length ? `<b>Kanal-Füllgrad</b><span>${f.length} Kanäle · max. ${Math.max(...f.map((q) => q.pct))} % · grün ≤ 50 %, gelb ≤ 70 %, rot = zu voll (Reserve für Nachrüstung fehlt)</span>` : '<b>Kanal-Füllgrad</b><span>Erst einen Stromlaufplan verknüpfen – dann wird die Belegung jedes Kanals berechnet.</span>'); } }),
       btn('Wärme', () => heatCard()),
       el('span', { class: 'c3d-sep' }),
       doorSeg, doorWrap,
@@ -391,7 +392,8 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const ductMat = mat(0x9aa0a8, { r: 0.75 });
   const lidMat = mat(0xa7adb5, { r: 0.65 });
   const lids = new THREE.Group(); lids.visible = false;
-  scene.add(lids);
+  const fillGrp = new THREE.Group(); fillGrp.visible = false;
+  scene.add(lids); scene.add(fillGrp);
   const ducts = [];
   for (const w of walls) {
     if (w.kind !== 'rail' && w.kind !== 'duct') continue;
@@ -426,6 +428,13 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       g.position.set(mx, my, 0);
       scene.add(g);
       lids.add(box(gw + 1.5, gh + 1.5, 2, lidMat, mx, my, dep + 1));
+      // Füllgrad-Anzeige (Belegung aus der Verdrahtung): grün ≤ 50 %, gelb ≤ 70 %, rot darüber
+      const fl = meta.wiring && meta.wiring.fill && meta.wiring.fill.get(w.id);
+      if (fl) {
+        const col = fl.pct > 70 ? 0xef4444 : fl.pct > 50 ? 0xf59e0b : 0x22c55e;
+        const fm = box(gw - 4, gh - 4, 1, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55 }), mx, my, 2.6);
+        fm.userData = { kind: 'fill', pct: fl.pct, n: fl.n }; fillGrp.add(fm);
+      }
       ducts.push({ id: w.id, horiz, x0: mx - gw / 2, x1: mx + gw / 2, y0: my - gh / 2, y1: my + gh / 2, cx: mx, cy: my, dep });
     }
   }
