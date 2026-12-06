@@ -2504,7 +2504,7 @@ export class SchematicEditor {
         const m = model(p), name = getSym(p.type).name.replace(/\s*\(.*\)$/, ''), who = `${p.ref ? p.ref + ' ' : ''}${name}`;
         const r = (p.ref || '').trim();
         if (r) { if (refs.has(r)) out.push({ s: si, part: p, text: `BMK ${r} doppelt vergeben (${refs.get(r)} und ${name})`, level: 'warn' }); else refs.set(r, name); }
-        if (['conv', 'belt', 'curve'].includes(m) && !r) out.push({ s: si, part: p, text: `${name} ohne BMK (z. B. -M1) – kann nicht mit einem Schütz im Stromlaufplan gekoppelt werden`, level: 'info' });
+        if (['conv', 'belt', 'curve'].includes(m) && !r && p.type !== 'pl_conv_grav') out.push({ s: si, part: p, text: `${name} ohne BMK (z. B. -M1) – kann nicht mit einem Schütz im Stromlaufplan gekoppelt werden`, level: 'info' });
         if (['conv', 'belt', 'curve'].includes(m)) {
           const e = ends(p), tx = e.outP[0] + e.dOut[0] * mm(200), ty = e.outP[1] + e.dOut[1] * mm(200);
           const ok = parts.some((o) => {

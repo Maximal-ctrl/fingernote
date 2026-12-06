@@ -40,6 +40,13 @@ export const PLANTS = [
     ],
   },
   {
+    id: 'buffer', name: 'Pufferstrecke (Schwerkraft-Rollenbahn)',
+    desc: 'Angetriebenes Band übergibt auf eine geneigte Rollenbahn ohne Antrieb: Teile rollen durch die Hangabtriebskraft (minus Rollwiderstand) und stauen sich am Endanschlag.',
+    parts: [
+      L('pl_source', '', 2000, 2500), L('pl_conv_roll3', '-M1', 3900, 2500), L('pl_conv_grav', '', 6900, 2500), L('pl_tower', '-P1', 6900, 1900),
+    ],
+  },
+  {
     id: 'chute', name: 'Gurtband mit Rutsche',
     desc: 'Quader und Zylinder (Zuführung „gemischt“) laufen mit 0,5 m/s über ein Gurtband, gleiten die Rutsche hinunter (Hangabtrieb, Reibung) und landen im Behälter.',
     parts: [

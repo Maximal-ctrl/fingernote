@@ -16,6 +16,7 @@ async function load() {
 }
 
 const H_CONV = 800; // Förderhöhe (mm)
+const GRAV_TILT = 2.5 * Math.PI / 180; // Gefälle der Schwerkraft-Rollenbahn
 
 export async function openPlant3D(sheet, scale, meta = {}) {
   await load();
@@ -157,6 +158,11 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       g.add(box(w, 120, 40, steel, 0, H_CONV - 20, -h / 2 + 20), box(w, 120, 40, steel, 0, H_CONV - 20, h / 2 - 20));
       const rollers = [];
       for (let x = -w / 2 + 50; x < w / 2; x += 100) { const r = cyl(25, h - 80, rollMat, 14); r.rotation.x = Math.PI / 2; r.position.set(x, H_CONV - 25, 0); g.add(r); rollers.push(r); }
+      if (p.type === 'pl_conv_grav') {
+        // Schwerkraftbahn: kein Antrieb, gelber Endanschlag, leicht geneigt (Teile rollen von selbst)
+        g.add(box(40, 140, h - 40, yellow, w / 2 - 20, H_CONV + 50, 0));
+        g.rotation.z = -GRAV_TILT; g.position.y = -(w / 2) * Math.sin(GRAV_TILT); g.userData.rollers = rollers; return g;
+      }
       gearMotor(g, w / 2 - 110, H_CONV - 25, h / 2);
       g.userData.rollers = rollers;
       return g;
@@ -505,6 +511,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const convs = items.filter((it) => ['conv', 'belt', 'curve'].includes(it.fam));
   // Bandgeschwindigkeit aus dem Wert des Förderers (z. B. „0,5 m/s“ oder „20 m/min“), sonst 0,35 m/s
   for (const c of convs) {
+    c.grav = c.p.type === 'pl_conv_grav';
     const m = String(c.p.val || '').replace(',', '.').match(/([\d.]+)\s*m\s*\/\s*(s|min)/i);
     c.speed = m ? Math.max(50, Math.min(2000, parseFloat(m[1]) * 1000 / (m[2].toLowerCase() === 'min' ? 60 : 1))) : 350;
   }
@@ -652,6 +659,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const motorsEl = () => ctrl.querySelector('.p3d-motors');
 
   const convRunning = (it) => {
+    if (it.grav) return true; // ohne Antrieb: Schwerkraft wirkt immer
     if (gates.some((g) => g.open) || estopActive()) return false; // Schutztür offen / Not-Halt → Stillstand
     const f = fupOn(it, 'run'); if (f !== null) return f;
     if (sch && it.p.ref) { const on = sch.sim.loadOn(it.p.ref); if (on !== null) return on; }
@@ -743,12 +751,14 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       if (w.state !== 'conv') continue;
       const c = w.conv;
       if (!convRunning(c)) continue;
-      const v = c.speed;
+      let v = c.speed;
       const len = convLen(c);
+      // Schwerkraftbahn: a = g · (sin θ − μ_R · cos θ), Rollwiderstand μ_R ≈ 0,02
+      if (c.grav) { w.gv = Math.min(900, (w.gv || 120) + G * (Math.sin(GRAV_TILT) - 0.02 * Math.cos(GRAV_TILT)) * dt); v = w.gv; }
       let ns = w.s + v * dt;
       // Stau: Teil davor auf demselben Förderer
       const ahead = wps.filter((o) => o !== w && o.state === 'conv' && o.conv === c && o.s > w.s);
-      if (ahead.some((o) => o.s - ns < 250)) ns = Math.min(w.s, Math.min(...ahead.map((o) => o.s)) - 250);
+      if (ahead.some((o) => o.s - ns < 250)) { ns = Math.min(w.s, Math.min(...ahead.map((o) => o.s)) - 250); if (c.grav) w.gv = 0; }
       // Stopper oben → Teil bleibt davor stehen
       for (const sp of stoppers) if (sp.conv === c && sp.pos < 0.5 && w.s <= sp.s - 130 && ns > sp.s - 130) { ns = sp.s - 130; sp.waiting = w; }
       if (ns > len - 110) {
@@ -771,7 +781,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         // kein Anschluss und kein Roboter zum Greifen → Teil kippt über die Bandkante und fällt
         // Portal-Umsetzer holt am Bandende ab → Teil staut dort statt herunterzufallen
         const gEnd = !next && gantries.some((ga) => { const [gx, gz] = world(ga.it, -ga.it.w / 2 + 300, 0); return Math.hypot(gx - ex, gz - ez) < 450; });
-        if (!next && !gEnd && !robots.some((rb) => inReach(rb, ex, ez))) {  const [px, pz] = posOn(c, len - 110); w.m.position.set(px, H_CONV + 80, pz); release(w, ux * v, 0, uz * v); continue; }
+        if (!next && c.grav) { ns = len - 110; w.gv = 0; w.blocked = true; } // Endanschlag: Teile stauen sich als Puffer
+        else if (!next && !gEnd && !robots.some((rb) => inReach(rb, ex, ez))) {  const [px, pz] = posOn(c, len - 110); w.m.position.set(px, H_CONV + 80, pz); release(w, ux * v, 0, uz * v); continue; }
         if (next) {
           const q = onConv(next, nx, nz, 60);
           if (!wps.some((o) => o.conv === next && o.state === 'conv' && Math.abs(o.s - q.s) < 250)) { w.conv = next; w.s = Math.max(0, q.s); w.blocked = false; }
@@ -780,12 +791,16 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       } else w.blocked = false;
       if (w.conv === c) w.s = Math.max(w.s, ns);
       const [px, pz] = posOn(w.conv, w.s);
-      w.m.position.set(px, H_CONV + 80, pz);
+      w.m.position.set(px, w.conv.grav ? (H_CONV + 80) * Math.cos(GRAV_TILT) - w.s * Math.sin(GRAV_TILT) : H_CONV + 80, pz);
+      w.m.rotation.z = w.conv.grav ? (w.conv.mir ? 1 : -1) * GRAV_TILT * Math.cos(w.conv.g.rotation.y) : 0;
+      w.m.rotation.x = w.conv.grav ? (w.conv.mir ? 1 : -1) * GRAV_TILT * Math.sin(w.conv.g.rotation.y) : 0;
     }
     // Rollen drehen sich / Gurt läuft, solange der Förderer läuft (ω = v / r)
     for (const c of convs) {
       if (!convRunning(c)) continue;
-      const ud = c.inner.userData, v = c.speed;
+      const ud = c.inner.userData;
+      let v = c.speed;
+      if (c.grav) { const on = wps.filter((w) => w.conv === c && w.state === 'conv'); v = on.length ? on.reduce((a, w) => a + (w.gv || 0), 0) / on.length : 0; }
       if (ud.rollers) for (const r of ud.rollers) r.rotateY(-dt * v / (ud.curveRoll ? 22 : 25));
       if (ud.beltTex) ud.beltTex.offset.x -= dt * v / 120;
     }
