@@ -860,25 +860,33 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     });
     card.append(el('div', { class: 'p3d-cardbtns' }, dl));
   }
+  let heatAmb = 35;   // Umgebungstemperatur für die Wärmebilanz (in der Karte einstellbar)
   function heatCard() {
     const parts = allParts.filter((p) => mountOf(p) === 'plate');
     let P = 0; const top = [];
     for (const p of parts) { const v = LOSS[p.type] ?? 1; P += v; if (v >= 5) top.push([p.ref || getSym(p.type).name, v]); }
     const Wm = HW / 1000, Hm = HH / 1000, Dm = HD / 1000;
     const A = 1.4 * Wm * (Hm + Dm) + 1.8 * Dm * Hm; // Wandmontage: Rückwand trägt nicht bei
-    const dT = P / (5.5 * A), amb = 35, inside = amb + dT, max = 55;
+    const dT = P / (5.5 * A), amb = heatAmb, inside = amb + dT, max = 55;
     const fan = allParts.some((p) => ['cab_fan', 'cab_fan_out'].includes(p.type)), heat = allParts.some((p) => p.type === 'cab_heater');
-    const flow = dT > max - amb ? 3.1 * P / Math.max(1, max - amb - 5) : 0; // Lüfter: V = f · P / ΔT_zul (f ≈ 3,1 m³·K/Wh auf Meereshöhe)
+    const flow = dT > max - amb ? 3.1 * P / Math.max(1, max - amb - 5) : 0, sizeNeed = Math.max(0, P - 5.5 * A * Math.max(0, max - amb)); // Lüfter: V = f · P / ΔT_zul (f ≈ 3,1 m³·K/Wh auf Meereshöhe)
     const ok = inside <= max;
     top.sort((a, b) => b[1] - a[1]);
     showCard(`<b>Wärmebilanz Schaltschrank</b>
       <div class="muted" style="font-size:12px;margin:2px 0 8px">Vereinfacht nach IEC TR 60890 · Wandmontage · Umgebung ${amb} °C</div>
-      Verlustleistung ≈ <b>${P.toFixed(0)} W</b> (${parts.length} Geräte)<br>
+      <div style="line-height:1.5">Verlustleistung ≈ <strong>${P.toFixed(0)} W</strong> (${parts.length} Geräte)<br>
       Wirksame Oberfläche ≈ ${A.toFixed(2).replace('.', ',')} m²<br>
-      Übertemperatur ≈ <b>${dT.toFixed(1).replace('.', ',')} K</b> → innen ca. <b style="color:${ok ? '#16a34a' : '#dc2626'}">${inside.toFixed(0)} °C</b> (zulässig ≈ ${max} °C)<br>
+      Übertemperatur ≈ <strong>${dT.toFixed(1).replace('.', ',')} K</strong> → innen ca. <strong style="color:${ok ? '#16a34a' : '#dc2626'}">${inside.toFixed(0)} °C</strong> (zulässig ≈ ${max} °C)</div>
       ${top.length ? `<div style="margin-top:6px;font-size:12px">Größte Wärmequellen: ${top.slice(0, 4).map(([r, v]) => `${r} ${v} W`).join(' · ')}</div>` : ''}
       <div style="margin-top:8px;font-size:13px">${ok ? (fan ? 'Gut – der Filterlüfter wäre nicht nötig.' : 'Gut – natürliche Konvektion reicht aus.') : fan ? `Filterlüfter vorhanden – Luftstrom mind. ${flow.toFixed(0)} m³/h wählen.` : `Zu warm – Filterlüfter mit mind. ${flow.toFixed(0)} m³/h oder größeres Gehäuse einplanen.`}
       ${heat ? '<br>Heizung vorhanden: verhindert Kondenswasser bei Kälte (mit Thermostat regeln).' : ''}</div>`);
+    // Umgebungstemperatur verstellen → Bilanz rechnet sofort neu
+    const lab = el('span', { class: 'p3d-spdval' }, `${amb} °C`);
+    const rg = el('input', { type: 'range', min: '15', max: '50', step: '1', value: String(amb), class: 'p3d-spd', 'aria-label': 'Umgebungstemperatur' });
+    rg.addEventListener('input', () => { lab.textContent = `${rg.value} °C`; });
+    rg.addEventListener('change', () => { heatAmb = +rg.value; heatCard(); });
+    card.append(el('label', { class: 'p3d-spdrow' }, el('span', {}, 'Umgebung'), rg, lab));
+    if (sizeNeed > 0) card.append(el('div', { class: 'muted', style: 'font-size:12px;margin-top:4px' }, `Kühlgerät alternativ: Nutzkühlleistung ≈ ${Math.ceil(sizeNeed / 50) * 50} W`));
   }
   const showCard = (html) => { card.innerHTML = html; card.hidden = false; };
   // ------------------------------------------------ Zweipoliger Spannungsprüfer: zwei Leitungen antippen → Spannung zwischen ihren Potentialen
