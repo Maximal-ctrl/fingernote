@@ -265,6 +265,7 @@ body {
 .issue { background: var(--glass-soft); box-shadow: var(--edge); }
 .issue.err .issue-dot { background: var(--danger); }
 .issue.info .issue-dot { background: var(--accent); }
+.issue.warn .issue-dot { background: #e0a000; }
 
 /* ---------- Tastaturbedienung: deutlicher Fokusring (nur bei Tastatur, nicht beim Tippen) ---------- */
 :where(button, a, [role="button"], [tabindex], select, summary):focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; border-radius: 12px; }

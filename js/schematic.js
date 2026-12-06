@@ -2467,6 +2467,59 @@ export class SchematicEditor {
     if (best) { part.x += best.dx; part.y += best.dy; }
   }
 
+  /** Anlagenplan prüfen: offene Bandenden, Sensoren neben dem Band, überlappende Maschinen, fehlende/doppelte BMK. */
+  plantIssues() {
+    const out = [], model = (p) => getSym(p.type)?.model;
+    const FLOW = new Set(['conv', 'belt', 'curve', 'chute']);
+    const SOLID = new Set(['conv', 'belt', 'curve', 'chute', 'bin', 'pallet', 'source', 'turntable', 'machine', 'station', 'robot', 'cabinet', 'panel', 'rctrl', 'lift', 'drill']);
+    const ends = (p) => {
+      const sym = getSym(p.type), k = p.k || this.cabK, w = sym.cw, h = sym.ch, q = { ...p, k };
+      const dir = (lx, ly) => { const [ax, ay] = xf(q, 0, 0), [bx, by] = xf(q, lx, ly); const L = Math.hypot(bx - ax, by - ay) || 1; return [(bx - ax) / L, (by - ay) / L]; };
+      if (model(p) === 'curve') { const rm = (w / 2 + w * 13 / 14) / 2; return { inP: xf(q, -w / 2, h / 2 - rm), outP: xf(q, -w / 2 + rm, h / 2), dOut: dir(0, 1) }; }
+      return { inP: xf(q, -w / 2, 0), outP: xf(q, w / 2, 0), dOut: dir(1, 0) };
+    };
+    const inside = (b, x, y, pad = 0) => x > b.x0 - pad && x < b.x1 + pad && y > b.y0 - pad && y < b.y1 + pad;
+    this.pages.forEach((pg, si) => {
+      const refs = new Map(); // doppelte BMK je Blatt (jedes Blatt = eigener Hallenbereich)
+      const parts = pg.sch.parts.filter((p) => getSym(p.type)?.plant);
+      const k = this.cabK, mm = (v) => v * k;
+      for (const p of parts) {
+        const m = model(p), name = getSym(p.type).name.replace(/\s*\(.*\)$/, ''), who = `${p.ref ? p.ref + ' ' : ''}${name}`;
+        const r = (p.ref || '').trim();
+        if (r) { if (refs.has(r)) out.push({ s: si, part: p, text: `BMK ${r} doppelt vergeben (${refs.get(r)} und ${name})`, level: 'warn' }); else refs.set(r, name); }
+        if (['conv', 'belt', 'curve'].includes(m) && !r) out.push({ s: si, part: p, text: `${name} ohne BMK (z. B. -M1) – kann nicht mit einem Schütz im Stromlaufplan gekoppelt werden`, level: 'info' });
+        if (['conv', 'belt', 'curve'].includes(m)) {
+          const e = ends(p), tx = e.outP[0] + e.dOut[0] * mm(200), ty = e.outP[1] + e.dOut[1] * mm(200);
+          const ok = parts.some((o) => {
+            if (o === p) return false;
+            const om = model(o);
+            if (FLOW.has(om) && om !== 'chute') { const g = ends(o); return Math.hypot(g.inP[0] - e.outP[0], g.inP[1] - e.outP[1]) < mm(350); }
+            if (['chute', 'bin', 'pallet', 'turntable', 'machine', 'station'].includes(om)) return inside(partBox(o), tx, ty, mm(500));
+            if (om === 'robot') return Math.hypot(o.x - e.outP[0], o.y - e.outP[1]) < mm(2000);
+            return false;
+          });
+          if (!ok) out.push({ s: si, part: p, text: `Bandende von ${who} ohne Anschluss – Teile fallen dort herunter (Förderer, Rutsche, Behälter oder Roboter anschließen)`, level: 'warn' });
+        }
+        if (['camera', 'stopper', 'barrier', 'drill'].includes(m)) {
+          const over = parts.some((o) => ['conv', 'belt', 'curve'].includes(model(o)) && inside(partBox(o), p.x, p.y, mm(m === 'drill' ? 300 : 60)));
+          if (!over) out.push({ s: si, part: p, text: `${who} steht nicht über einem Förderer – erkennt/bearbeitet keine Teile (auf das Band ziehen, es rastet mittig ein)`, level: 'warn' });
+        }
+      }
+      // Überlappungen fester Teile (Förderer, die nur aneinanderstoßen, sind in Ordnung)
+      const solid = parts.filter((p) => SOLID.has(model(p)));
+      for (let i = 0; i < solid.length; i++) for (let j = i + 1; j < solid.length; j++) {
+        const a = partBox(solid[i]), b = partBox(solid[j]);
+        const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+        if (ox <= mm(50) || oy <= mm(50)) continue;
+        const area = Math.min((a.x1 - a.x0) * (a.y1 - a.y0), (b.x1 - b.x0) * (b.y1 - b.y0));
+        if (ox * oy < area * 0.08) continue;
+        const nm = (p) => `${p.ref ? p.ref + ' ' : ''}${getSym(p.type).name.replace(/\s*\(.*\)$/, '')}`;
+        out.push({ s: si, part: solid[j], text: `${nm(solid[i])} und ${nm(solid[j])} überlappen sich`, level: 'warn' });
+      }
+    });
+    return out;
+  }
+
   /** Kamera, Stopper, Lichtschranke: mittig auf die Förderachse setzen und passend zur Förderrichtung drehen. */
   plantOver(part, f0) {
     const tol = Math.max(600 * this.cabK, 14 / this.view.s);
@@ -3041,9 +3094,9 @@ export class SchematicEditor {
 
   checkDialog() {
     const A0 = analyze(this.sheets());
-    const A = this.kind === 'cabinet' ? { ...A0, issues: [...this.cabIssues(), ...A0.issues] } : A0;
+    const A = this.kind === 'cabinet' ? { ...A0, issues: [...this.cabIssues(), ...A0.issues] } : this.kind === 'plant' ? { ...A0, issues: [...this.plantIssues(), ...A0.issues.filter((it) => !(it.part && getSym(it.part.type)?.plant))] } : A0;
     const list = el('div', { class: 'issue-list' });
-    if (!A.issues.length) list.append(el('div', { class: 'issue ok' }, el('span', { html: icon('check') }), el('span', null, this.kind === 'cabinet' ? 'Keine Probleme gefunden – nichts überlappt, Geräte auf Hutschienen, Kanäle mit Reserve.' : 'Keine Probleme gefunden – alle Anschlüsse verbunden, keine doppelten BMK.')));
+    if (!A.issues.length) list.append(el('div', { class: 'issue ok' }, el('span', { html: icon('check') }), el('span', null, this.kind === 'cabinet' ? 'Keine Probleme gefunden – nichts überlappt, Geräte auf Hutschienen, Kanäle mit Reserve.' : this.kind === 'plant' ? 'Keine Probleme gefunden – alle Bänder angeschlossen, Sensoren über den Förderern, nichts überlappt.' : 'Keine Probleme gefunden – alle Anschlüsse verbunden, keine doppelten BMK.')));
     A.issues.slice(0, 80).forEach((it) => {
       const b = el('button', { class: 'issue' + (it.level ? ' ' + it.level : '') }, el('span', { class: 'issue-dot' }), el('span', null, `Blatt ${it.s + 1}: ${it.text}`));
       b.addEventListener('click', () => {
@@ -3075,7 +3128,7 @@ export class SchematicEditor {
     dialog({
       title: A.issues.length ? `Prüfung: ${A.issues.length} Hinweis${A.issues.length === 1 ? '' : 'e'}` : 'Prüfung bestanden',
       wide: true,
-      body: el('div', null, el('p', { class: 'muted' }, `${A.nets.length} Netze · ${this.sheets().reduce((s, x) => s + x.parts.length, 0)} Bauteile · ${this.pages.length} Blatt/Blätter`), list),
+      body: el('div', null, el('p', { class: 'muted' }, `${this.kind === 'plant' ? '' : A.nets.length + ' Netze · '}${this.sheets().reduce((s, x) => s + x.parts.length, 0)} Bauteile · ${this.pages.length} Blatt/Blätter`), list),
       buttons: [{ label: 'Schließen', value: true, primary: true }],
       onOpen: (box, c) => { closeDlg = c; },
     });
