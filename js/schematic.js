@@ -2590,7 +2590,7 @@ export class SchematicEditor {
             if (om === 'gantry') { const a = xf({ ...o, k: o.k || this.cabK }, -getSym(o.type).cw / 2 + 300, 0); return Math.hypot(a[0] - e.outP[0], a[1] - e.outP[1]) < mm(450); }
             return false;
           });
-          if (!ok) out.push({ s: si, part: p, text: `Bandende von ${who} ohne Anschluss – Teile fallen dort herunter (Förderer, Rutsche, Behälter oder Roboter anschließen)`, level: 'warn' });
+          if (!ok) out.push({ s: si, part: p, text: `Bandende von ${who} ohne Anschluss – Teile fallen dort herunter (Förderer, Rutsche, Behälter oder Roboter anschließen)`, level: 'warn', fix: 'bin', end: e.outP, dir: e.dOut });
         }
         if (m === 'gantry') {
           const cw = getSym(p.type).cw, q = { ...p, k: p.k || this.cabK }, [ax, ay] = xf(q, -cw / 2 + 300, 0), [bx, by] = xf(q, cw / 2 - 300, 0);
@@ -3210,6 +3210,22 @@ export class SchematicEditor {
       list.append(b);
     });
     let closeDlg;
+    const bins = A.issues.filter((it) => it.fix === 'bin');
+    if (bins.length) {
+      list.prepend(el('button', { class: 'btn sm primary issue-fix', onclick: () => {
+        const before = this.snapAll();
+        const bs = getSym('pl_bin'), off = (Math.max(bs.cw, bs.ch) / 2 + 60) * this.cabK;
+        for (const it of bins) {
+          const sh = this.pages[it.s].sch;
+          sh.parts.push({ id: uid(), type: 'pl_bin', ref: '', x: it.end[0] + it.dir[0] * off, y: it.end[1] + it.dir[1] * off, rot: 0, mir: false, k: this.cabK, val: '', note: '' });
+        }
+        this.A = null;
+        this.commit(before); this.refreshSheet();
+        closeDlg && closeDlg(null);
+        toast(`${bins.length} Behälter an offene Bandenden gesetzt – Rückgängig mit ↶`);
+        setTimeout(() => this.checkDialog(), 250);
+      } }, `Beheben: ${bins.length} Behälter an offene Bandenden setzen`));
+    }
     const fixable = A.issues.filter((it) => it.fix === 'rail');
     if (fixable.length) {
       list.prepend(el('button', { class: 'btn sm primary issue-fix', onclick: () => {
