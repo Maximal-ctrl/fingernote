@@ -955,6 +955,14 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       for (const du of ducts) if (d.x0 + e < du.x1 && du.x0 + e < d.x1 && d.y0 + e < du.y1 && du.y0 + e < d.y1) { out.push(['err', d, 'Liegt auf einem Kabelkanal.']); break; }
       if (plateMeshes.length && !plateMeshes.some((pm) => { const bb = new THREE.Box3().setFromObject(pm); return d.x0 >= bb.min.x - e && d.x1 <= bb.max.x + e && d.y0 >= bb.min.y - e && d.y1 <= bb.max.y + e; })) out.push(['err', d, 'Ragt über die Montageplatte hinaus.']);
     }
+    // Betriebsmittelkennzeichen: fehlend oder doppelt (Klemmen -X… dürfen sich wiederholen)
+    const refs = new Map();
+    for (const d of ds) {
+      const r = String(d.p.ref || '').trim();
+      if (!r) { if (!/klemm|kanal|schiene|duct|rail|endhalter|abdeck|brücke|querverbind|schild|beschrift|trennplatte|zubehör/i.test(d.sym.name + ' ' + d.p.type)) out.push(['warn', d, 'Ohne Betriebsmittelkennzeichen (z. B. -K1) – im Plan unter „Eigenschaften“ eintragen.']); continue; }
+      if (/^-?X/i.test(r) || /klemm/i.test(d.sym.name)) continue;
+      if (refs.has(r)) out.push(['warn', d, `Kennzeichen ${r} ist doppelt vergeben (auch ${refs.get(r).sym.name.replace(/\s*\(.*\)$/, '')}).`]); else refs.set(r, d);
+    }
     // Platzreserve je Hutschiene (üblich: rund 20 % frei für spätere Erweiterungen)
     rails.forEach((r, ri) => {
       const L = r.x1 - r.x0; if (L < 1) return;
