@@ -912,6 +912,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const l of lifts) { sigVals.set(`${l.it.p.id}:top`, l.pos > 0.97); sigVals.set(`${l.it.p.id}:bottom`, l.pos < 0.03); }
     for (const g of gates) sigVals.set(`${g.it.p.id}:closed`, !g.open);
     for (const st of stations) sigVals.set(`${st.it.p.id}:busy`, !!(st.wp && st.t > 0));
+    if (sch) for (const cs of colSens) if (cs.it.p.ref) { const m = !!(cs.cur && cs.cur.colOut); if (cs.ext !== m) { cs.ext = m; sch.sim.setExternal(cs.it.p.ref, m); } }
     if (sch) for (const cm of cams) if (cm.it.p.ref) { const nok = !!(cm.cur && cm.cur.nok); if (cm.ext !== nok) { cm.ext = nok; sch.sim.setExternal(cm.it.p.ref, nok); } }
     for (const cm of cams) { const id = cm.it.p.id; sigVals.set(`${id}:part`, !!cm.cur); sigVals.set(`${id}:ok`, !!(cm.cur && cm.cur.insp && !cm.cur.nok)); sigVals.set(`${id}:nok`, !!(cm.cur && cm.cur.nok)); }
     for (const sp of stoppers) sigVals.set(`${sp.it.p.id}:part`, !!sp.waiting);

@@ -121,7 +121,7 @@ export async function plantToSchematic(parts, getSym) {
   const motors = refs(parts.filter((p) => ['conv', 'belt', 'curve'].includes(fam(p)) && p.type !== 'pl_conv_grav')).sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
   const estops = refs(parts.filter((p) => fam(p) === 'estop'));
   const gates = refs(parts.filter((p) => fam(p) === 'gate'));
-  const sensors = parts.filter((p) => ['barrier', 'curtain', 'prox', 'limit', 'camera'].includes(fam(p)) && (p.ref || '').trim());
+  const sensors = parts.filter((p) => ['barrier', 'curtain', 'prox', 'limit', 'camera', 'colorsens'].includes(fam(p)) && (p.ref || '').trim());
   const sheets = [];
   const PER = 7;
   // freie BMK vergeben (die Anlage nutzt z. B. -S1 schon für das Pult)
