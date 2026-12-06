@@ -2242,6 +2242,14 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       const nxt = convs.find((o) => o !== c && !o.grav && onConv(o, nx, nz, 60));
       if (nxt && nxt.speed < c.speed * 0.7) out.push(['warn', nxt, `Langsamer als das Band davor (${(nxt.speed / 1000).toFixed(2).replace('.', ',')} statt ${(c.speed / 1000).toFixed(2).replace('.', ',')} m/s) – an der Übergabe staut es sich.`,
         meta.onEdit ? ['Geschwindigkeit angleichen', () => reopen(() => meta.onEdit(nxt.p.id, 'val', spdVal(nxt, c.speed)), { check: true })] : null]);
+      // Lücke zu einem Förderer kurz dahinter → diesen heranschieben statt einen Behälter dazwischenzusetzen
+      let gap = null;
+      if (!ok) for (let d2 = 150; d2 <= 1200 && !gap; d2 += 50) { const o = convs.find((q) => q !== c && q.fam !== 'curve' && onConv(q, ex + ux * d2, ez + uz * d2, 60)); if (o) gap = o; }
+      if (!ok && gap && meta.onEdit) {
+        const [sx0, sz0] = posOn(gap, 0), nx2 = gap.g.position.x + (ex - sx0), nz2 = gap.g.position.z + (ez - sz0);
+        out.push(['err', c, `Lücke zu ${nm(gap)} – Teile fallen dazwischen herunter.`, ['Förderer heranschieben', () => reopen(() => meta.onEdit(gap.p.id, 'move', cx + nx2 * k, cy + nz2 * k), { check: true })]]);
+        continue;
+      }
       if (!ok) out.push(['err', c, 'Bandende offen – Teile fallen herunter. Förderer, Behälter, Rutsche oder Roboter anschließen.',
         meta.onPlace ? ['Behälter anhängen', () => reopen(() => meta.onPlace('pl_bin', cx + (ex + ux * 520) * k, cy + (ez + uz * 520) * k), { check: true })] : null]);
     }
