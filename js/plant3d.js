@@ -2047,10 +2047,16 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       card.append(seg);
     }
     if (it.speed) {
-      // Fördergeschwindigkeit live verstellen (nur in dieser Ansicht, dauerhaft über „Wert“ im Plan)
+      // Fördergeschwindigkeit live verstellen und im Plan speichern
       const lab = el('span', { class: 'p3d-spdval' }, `${(it.speed / 1000).toFixed(2).replace('.', ',')} m/s`);
       const rg = el('input', { type: 'range', min: '50', max: '2000', step: '50', value: String(it.speed), class: 'p3d-spd', 'aria-label': 'Fördergeschwindigkeit' });
       rg.addEventListener('input', () => { it.speed = +rg.value; lab.textContent = `${(it.speed / 1000).toFixed(2).replace('.', ',')} m/s`; });
+      // beim Loslassen dauerhaft im Plan speichern (Wert „0,5 m/s“, anderer Text im Wert bleibt erhalten)
+      rg.addEventListener('change', () => {
+        const sp = `${(it.speed / 1000).toFixed(2).replace(/0$/, '').replace('.', ',')} m/s`, old = String(it.p.val || '');
+        const nv = /[\d.,]+\s*m\s*\/\s*(s|min)/i.test(old) ? old.replace(/[\d.,]+\s*m\s*\/\s*(s|min)/i, sp) : [old, sp].filter(Boolean).join(' · ');
+        if (meta.onEdit) meta.onEdit(it.p.id, 'val', nv); it.p.val = nv;
+      });
       card.append(el('label', { class: 'p3d-spdrow' }, el('span', {}, 'Geschwindigkeit'), rg, lab));
     }
     // Handbetrieb: Tipp-Tasten (halten = aktiv) bzw. Schalter für dieses Bauteil
