@@ -123,6 +123,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       viewBtn,
       btn('Wärme', () => heatCard()),
       btn('Material', () => materialCard()),
+      btn('✓ Prüfen', () => cabCheck()),
       meta.makeSim ? toggleBtn('Prüfer', false, (v) => probeMode(v)) : null,
       btn('📷 Foto', () => photo()),
       btn('🔧 Aufbau', () => assemble()),
@@ -912,6 +913,37 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     if (sizeNeed > 0) card.append(el('div', { class: 'muted', style: 'font-size:12px;margin-top:4px' }, `Kühlgerät alternativ: Nutzkühlleistung ≈ ${Math.ceil(sizeNeed / 50) * 50} W`));
   }
   const showCard = (html) => { card.innerHTML = html; card.hidden = false; };
+  /** Schrank prüfen: Überschneidungen, Geräte neben der Hutschiene / außerhalb der Platte, volle Kanäle, Wärme */
+  function cabCheck() {
+    const out = []; // [Stufe, Gerät|null, Text]
+    const nm = (d) => `${d.p.ref ? d.p.ref + ' ' : ''}${d.sym.name.replace(/\s*\(.*\)$/, '')}`;
+    const ds = devices.filter((d) => d.g && d.g.parent), e = 0.6;
+    const rails = walls.filter((r) => r.kind === 'rail' && Math.abs(r.pts[1] - r.pts[3]) < 0.01).map((r) => ({ y: Y(r.pts[1]), x0: Math.min(X(r.pts[0]), X(r.pts[2])), x1: Math.max(X(r.pts[0]), X(r.pts[2])) }));
+    for (let i = 0; i < ds.length; i++) for (let j = i + 1; j < ds.length; j++) {
+      const a = ds[i], b = ds[j];
+      if (a.x0 + e < b.x1 && b.x0 + e < a.x1 && a.y0 + e < b.y1 && b.y0 + e < a.y1) out.push(['err', a, `Überschneidet sich mit ${nm(b)}.`]);
+    }
+    for (const d of ds) {
+      if (d.din && !/Aufsteck/.test(d.sym.name) && !rails.some((r) => d.y0 - e <= r.y && r.y <= d.y1 + e && d.x0 < r.x1 && r.x0 < d.x1)) out.push(['warn', d, 'Hutschienengerät sitzt nicht auf einer Hutschiene.']);
+      for (const du of ducts) if (d.x0 + e < du.x1 && du.x0 + e < d.x1 && d.y0 + e < du.y1 && du.y0 + e < d.y1) { out.push(['err', d, 'Liegt auf einem Kabelkanal.']); break; }
+      if (plateMeshes.length && !plateMeshes.some((pm) => { const bb = new THREE.Box3().setFromObject(pm); return d.x0 >= bb.min.x - e && d.x1 <= bb.max.x + e && d.y0 >= bb.min.y - e && d.y1 <= bb.max.y + e; })) out.push(['err', d, 'Ragt über die Montageplatte hinaus.']);
+    }
+    const fill = meta.wiring && meta.wiring.fill ? [...meta.wiring.fill.values()] : [];
+    const full = fill.filter((f) => f.pct > 70);
+    if (full.length) out.push(['warn', null, `${full.length} Kabelkanal${full.length > 1 ? 'kanäle' : ''} über 70 % gefüllt (max. ${Math.max(...full.map((f) => f.pct))} %) – Reserve für Nachrüstung fehlt.`.replace('Kabelkanalkanäle', 'Kabelkanäle')]);
+    // Wärme wie in „Wärme“: vereinfachte Bilanz nach IEC TR 60890
+    const P = allParts.filter((p) => mountOf(p) === 'plate').reduce((a2, p) => a2 + (LOSS[p.type] ?? 1), 0);
+    const Wm = HW / 1000, Hm = HH / 1000, Dm = HD / 1000, A = 1.4 * Wm * (Hm + Dm) + 1.8 * Dm * Hm, inside = heatAmb + P / (5.5 * A);
+    if (inside > 55) out.push(['err', null, `Zu warm: innen ca. ${inside.toFixed(0)} °C bei ${heatAmb} °C Umgebung – Filterlüfter oder Kühlgerät vorsehen (Details unter „Wärme“).`]);
+    const lookAt = (d) => { const c = new THREE.Vector3((d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2, d.z); const off = camera.position.clone().sub(controls.target).normalize().multiplyScalar(Math.max(320, (d.x1 - d.x0) * 4)); controls.target.copy(c); camera.position.copy(c).add(off); controls.update(); };
+    card.replaceChildren(el('b', null, out.length ? `Schrank prüfen – ${out.length} Hinweis${out.length > 1 ? 'e' : ''}` : 'Schrank prüfen'),
+      out.length ? el('div', { class: 'p3d-chk' }, out.map(([lv, d, t]) => {
+        const r = el('div', { class: `p3d-chkrow ${lv} ${d ? 'go' : ''}` }, el('i', null, lv === 'err' ? '✕' : '!'), el('span', null, d ? el('b', null, nm(d)) : null, d ? ' – ' : '', t));
+        if (d) r.addEventListener('click', () => lookAt(d));
+        return r;
+      })) : el('span', null, `✓ Keine Auffälligkeiten: ${ds.length} Geräte frei von Überschneidungen, auf Schiene bzw. Platte, Wärme im grünen Bereich (innen ca. ${inside.toFixed(0)} °C).`));
+    card.hidden = false;
+  }
   // ------------------------------------------------ Zweipoliger Spannungsprüfer: zwei Leitungen antippen → Spannung zwischen ihren Potentialen
   let probing = false, probeA = null;
   const tips = [0xe53935, 0x111318].map((c) => { const m = new THREE.Mesh(new THREE.SphereGeometry(5, 14, 10), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.3 })); m.visible = false; scene.add(m); return m; });
