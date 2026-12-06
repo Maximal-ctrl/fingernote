@@ -980,6 +980,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const ga of gantries) P += ga.ph === 'idle' ? 60 : 450;
     for (const tt of turns) P += tt.ph === 'idle' ? 0 : 180;
     kpi.P = P; kpi.E += P * dt;
+    for (const c of convs) { if (c.qNow) c.qT = (c.qT || 0) + dt; c.qNow = false; } // Stauzeit je Förderer (Engpass-Analyse)
     // Druckluft: je voller Hub (aus/ein) das Zylindervolumen × absoluter Druck (6 bar Überdruck → 7 bar abs.) in Normlitern
     for (const [arr, nl] of [[pushers, 1.12], [stoppers, 0.12], [labelers, 0.25], [diverters, 0.4]]) for (const q of arr) {
       const end = q.pos > 0.97 ? 1 : q.pos < 0.03 ? 0 : q.airEnd;
@@ -1013,7 +1014,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       let ns = w.s + v * dt;
       // Stau: Teil davor auf demselben Förderer
       const ahead = wps.filter((o) => o !== w && o.state === 'conv' && o.conv === c && o.s > w.s);
-      if (ahead.some((o) => o.s - ns < 250)) { ns = Math.min(w.s, Math.min(...ahead.map((o) => o.s)) - 250); if (c.grav) w.gv = 0; }
+      if (ahead.some((o) => o.s - ns < 250)) { ns = Math.min(w.s, Math.min(...ahead.map((o) => o.s)) - 250); if (c.grav) w.gv = 0; c.qNow = true; }
       // Stopper oben → Teil bleibt davor stehen
       for (const sp of stoppers) if (sp.conv === c && sp.pos < 0.5 && w.s <= sp.s - 130 && ns > sp.s - 130) { ns = sp.s - 130; sp.waiting = w; }
       for (const d of drills) if (d.auto && d.conv === c && (!w.drilled || d.pos > 0.12) && w.s <= d.s && ns > d.s) { ns = d.s; d.hold = w; }
@@ -1637,11 +1638,12 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       bar('Leistung', L, `${done} von ${Math.round(ideal)} möglichen Teilen (Takt 4,5 s)`),
       bar('Qualität', Q, `${kpi.good} gut · ${nokCount} Ausschuss · ${scrap} heruntergefallen`),
       el('div', { class: 'p3d-kline' }, `Leistungsaufnahme ≈ ${(kpi.P / 1000).toFixed(2).replace('.', ',')} kW · Energie ${(kwh * 1000).toFixed(1).replace('.', ',')} Wh${kpi.good ? ` · ${(kwh * 1000 / kpi.good).toFixed(2).replace('.', ',')} Wh je Gutteil` : ''}`),
-      kpi.air > 0 ? el('div', { class: 'p3d-kline' }, `Druckluft ≈ ${kpi.air.toFixed(1).replace('.', ',')} NL · ${(kpi.air / Math.max(1, simT) * 60).toFixed(1).replace('.', ',')} NL/min · Kosten ≈ ${(kpi.air / 1000 * 2.5).toFixed(3).replace('.', ',')} € (2,5 ct/m³)`) : null);
+      (() => { const b = convs.filter((c) => (c.qT || 0) > 0).sort((a, b2) => b2.qT - a.qT)[0]; if (!b || simT < 10 || b.qT / simT < 0.05) return el('div', { class: 'p3d-kline' }, 'Engpass: keiner – alle Förderer laufen frei'); return el('div', { class: 'p3d-kline warn' }, `Engpass: ${b.p.ref ? b.p.ref + ' ' : ''}${b.sym.name.replace(/\s*\(.*\)$/, '')} – Teile stauen sich ${Math.round(b.qT / simT * 100)} % der Zeit${b.grav ? ' (Pufferbahn: gewollt)' : ''}`); })(),
+      kpi.air > 0 ? el('div', { class: 'p3d-kline' }, `Druckluft ≈ ${kpi.air.toFixed(1).replace('.', ',')} NL · ${(kpi.air / Math.max(1, simT) * 60).toFixed(1).replace('.', ',')} NL/min · Kosten ≈ ${(kpi.air / 1000 * 2.5).toFixed(3).replace('.', ',')} € (2,5 ct/m³)`) : '');
   }
   function resetSim() {
     logBuf.length = 0; logUnread = 0; if (logBtn) delete logBtn.dataset.badge; renderLog();
-    Object.assign(kpi, { tDown: 0, E: 0, P: 0, good: 0, air: 0 }); follow = null;
+    Object.assign(kpi, { tDown: 0, E: 0, P: 0, good: 0, air: 0 }); for (const c of convs) c.qT = 0; follow = null;
     sigHist.clear(); sigLast = 0; if (fault) fixFault(true);
     for (const w of wps) scene.remove(w.m);
     trailGrp.clear(); trailT = 0;
