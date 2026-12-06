@@ -86,7 +86,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       closeBtn,
       el('div', { class: 'c3d-title' }, el('b', null, meta.title || 'Anlage 3D'), info),
       el('span', { class: 'c3d-sp' }),
-      viewSeg, simBtn, btn('↺ Zurücksetzen', () => resetSim()), placeBtn),
+      viewSeg, simBtn, btn('↺ Zurücksetzen', () => resetSim()), meta.onUndo ? el('button', { class: 'c3d-btn', type: 'button', title: 'Letzte Änderung am Anlagenplan rückgängig machen', 'aria-label': 'Rückgängig', onclick: () => reopen(() => meta.onUndo()) }, '↶') : null, placeBtn),
     el('div', { class: 'c3d-row sub' },
       viewBtn,
       toggleBtn('Signale', false, (v) => { sigPanel.hidden = !v; renderSignals(); }),

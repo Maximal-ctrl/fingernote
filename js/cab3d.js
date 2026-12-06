@@ -118,7 +118,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       closeBtn,
       el('div', { class: 'c3d-title' }, el('b', null, meta.title || 'Schaltschrank 3D'), info),
       el('span', { class: 'c3d-sp' }),
-      viewSeg, simBtn, placeBtn),
+      viewSeg, simBtn, meta.onUndo ? el('button', { class: 'c3d-btn', type: 'button', title: 'Letzte Änderung am Aufbauplan rückgängig machen', 'aria-label': 'Rückgängig', onclick: () => reopen(() => meta.onUndo()) }, '↶') : null, placeBtn),
     el('div', { class: 'c3d-row sub' },
       viewBtn,
       btn('Wärme', () => heatCard()),

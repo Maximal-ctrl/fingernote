@@ -1759,6 +1759,7 @@ export class SchematicEditor {
         else if (what === 'del') this.deleteSel(); else if (what === 'rot') this.rotateSel(); else await this.editProps();
         this.saveSoon();
       },
+      onUndo: () => { this.undo(); this.refreshSheet(); this.saveSoon(); },
       reopen: (opt) => this.openCab3D(opt),
     });
   }
@@ -1806,6 +1807,7 @@ export class SchematicEditor {
         this.saveSoon();
       },
       onFupSave: (f) => { this.nb.fup = f; this.saveSoon(); toast('FUP gespeichert'); },
+      onUndo: () => { this.undo(); this.saveSoon(); },
       reopen: (opt) => this.openPlant(opt),
     });
   }
