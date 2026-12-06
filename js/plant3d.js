@@ -1261,6 +1261,9 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (it.fam === 'gate') state = gates.find((q) => q.it === it).open ? 'offen – Anlage steht' : 'geschlossen';
     if (['barrier', 'curtain'].includes(it.fam)) state = it.hit ? 'unterbrochen' : 'frei';
     if (it.fam === 'camera') { const cm = cams.find((q) => q.it === it); state = `${cm.n} geprüft · ${cm.last === null ? '–' : cm.last ? 'letztes Teil n. i. O.' : 'letztes Teil i. O.'}`; }
+    if (it.fam === 'gantry') { const ga = gantries.find((q) => q.it === it); state = { idle: 'Grundstellung – wartet auf Teil', down: 'senkt ab und greift', up: 'hebt an', move: 'fährt zur Ablage', drop: 'legt ab', back: 'fährt zurück' }[ga.ph] || ga.ph; }
+    if (it.fam === 'labeler') { const lb = labelers.find((q) => q.it === it); state = `${lb.n} Etiketten aufgebracht`; }
+    if (it.fam === 'scale') { const sc = scales.find((q) => q.it === it); state = `${sc.n} Teile gewogen · Anzeige ${Math.round(sc.shown)} g · Toleranz 470–530 g`; }
     if (it.fam === 'source') state = `Werkstücke: ${/zyl|rund/i.test(it.p.val || '') ? 'Zylinder' : /misch/i.test(it.p.val || '') ? 'gemischt (Quader + Zylinder)' : 'Quader'} – im Plan unter „Wert“: Zylinder, gemischt`;
     if (it.speed) state = `${state ? state + ' · ' : ''}${(it.speed / 1000).toFixed(2).replace('.', ',')} m/s (im Plan unter „Wert“ änderbar, z. B. 0,5 m/s)`;
     if (it.fam === 'stopper') { const sp = stoppers.find((q) => q.it === it); state = sp.pos > 0.5 ? 'gesenkt (frei)' : sp.waiting ? 'oben – Teil wartet' : 'oben'; }
