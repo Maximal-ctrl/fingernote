@@ -1118,3 +1118,6 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .wiz-opt input { margin: 0; accent-color: var(--accent, #3b6fd6); }
 .wiz-opt .wiz-n { margin-left: auto; font-style: normal; font-weight: 700; font-size: 12px; min-width: 20px; height: 20px; border-radius: 10px; display: grid; place-items: center; background: var(--accent, #3b6fd6); color: #fff; }
 .wiz-opt .wiz-n:empty { display: none; }
+.p3d-formseg { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; }
+.p3d-formseg > span { min-width: 44px; color: var(--muted, #6b7280); }
+.p3d-formseg .ctx-btn { padding: 5px 10px; font-size: 13px; }

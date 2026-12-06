@@ -1820,7 +1820,8 @@ export class SchematicEditor {
         const part = this.sh.parts.find((p) => p.id === id);
         if (!part) return;
         this.clearSel(); this.sel.parts.add(id);
-        if (what === 'move') { const before = this.snap(); part.x = snap(mx, 0.5); part.y = snap(my, 0.5); this.plantDock(part); this.commit(before); }
+        if (what === 'val') { const before = this.snap(); part.val = String(mx); this.commit(before); }
+        else if (what === 'move') { const before = this.snap(); part.x = snap(mx, 0.5); part.y = snap(my, 0.5); this.plantDock(part); this.commit(before); }
         else if (what === 'dup') {
           // Duplizieren: Förderer setzen die Linie am Ausgang fort, alles andere kommt daneben – dann andocken
           const before = this.snap(), sym = getSym(part.type), k = part.k || this.cabK;

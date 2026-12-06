@@ -779,7 +779,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       const c = el('input', { type: 'checkbox' }); c.checked = it.visible;
       c.addEventListener('change', () => { it.visible = c.checked; it.g.visible = c.checked; it.lab.visible = c.checked; });
       const row = el('label', { class: 'p3d-row' }, c, el('span', null, `${it.p.ref ? it.p.ref + ' ' : ''}${it.sym.name}`));
-      row.addEventListener('dblclick', () => focusOn(it));
+      row.addEventListener('dblclick', () => { focusOn(it); showCard(it); });
       return row;
     }));
   };
@@ -2011,7 +2011,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (it.fam === 'packer') { const pk = packers.find((q) => q.it === it); state = `${pk.n} Teile verpackt · Karton 250 × 250 × 200 mm · Magazin seitlich`; }
     if (it.fam === 'painter') { const pt = painters.find((q) => q.it === it); state = `${pt.n} Teile lackiert · Farbe im Plan unter „Wert“ (rot, blau, grün, gelb, schwarz, weiß) · Düsen ${pt.on > 0.5 ? 'sprühen' : 'aus'}`; }
     if (it.fam === 'scale') { const sc = scales.find((q) => q.it === it); state = `${sc.n} Teile gewogen · Anzeige ${Math.round(sc.shown)} g · Toleranz 470–530 g`; }
-    if (it.fam === 'source') state = `Werkstücke: ${/zyl|rund/i.test(it.p.val || '') ? 'Zylinder' : /misch/i.test(it.p.val || '') ? 'gemischt (Quader + Zylinder)' : 'Quader'} – im Plan unter „Wert“: Zylinder, gemischt`;
+    if (it.fam === 'source') state = `${produced} Werkstücke zugeführt – Takt und Form hier verstellen`;
     if (it.speed) state = `${state ? state + ' · ' : ''}Band läuft mit dem Regler unten (live) – dauerhaft im Plan unter „Wert“, z. B. 0,5 m/s`;
     if (it.fam === 'stopper') { const sp = stoppers.find((q) => q.it === it); state = sp.pos > 0.5 ? 'gesenkt (frei)' : sp.waiting ? 'oben – Teil wartet' : 'oben'; }
     const flt = fault && fault.it === it ? { ...FAULTS[fault.kind] } : null;
@@ -2026,6 +2026,15 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       const rg = el('input', { type: 'range', min: '1.5', max: '12', step: '0.5', value: String(takt), class: 'p3d-spd', 'aria-label': 'Taktzeit der Zuführung' });
       rg.addEventListener('input', () => { takt = +rg.value; spawnT = Math.min(spawnT, takt); lab.textContent = fmt(); });
       card.append(el('label', { class: 'p3d-spdrow' }, el('span', {}, 'Takt'), rg, lab));
+      // Werkstückform live umschalten (wird als „Wert“ im Plan gespeichert)
+      const cur = () => (/zyl|rund/i.test(it.p.val || '') ? 'Zylinder' : /misch/i.test(it.p.val || '') ? 'gemischt' : 'Quader');
+      const seg = el('div', { class: 'p3d-formseg' }, el('span', {}, 'Form'), ...['Quader', 'Zylinder', 'gemischt'].map((v) => el('button', { class: `ctx-btn ${cur() === v ? 'primary' : ''}`, type: 'button', onclick: () => {
+        const nv = v === 'Quader' ? '' : v;
+        if (meta.onEdit) meta.onEdit(it.p.id, 'val', nv); // erst speichern (Rückgängig kennt den alten Wert), dann live übernehmen
+        it.p.val = nv;
+        seg.querySelectorAll('button').forEach((b) => b.classList.toggle('primary', b.textContent === v));
+      } }, v)));
+      card.append(seg);
     }
     if (it.speed) {
       // Fördergeschwindigkeit live verstellen (nur in dieser Ansicht, dauerhaft über „Wert“ im Plan)
