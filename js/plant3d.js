@@ -1739,7 +1739,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
           rb.carry = null;
           if (d.station) { d.station.wp = w; d.station.t = 3; w.processed = true; w.state = 'station'; w.m.position.copy(d.pos).add(new THREE.Vector3(0, 80, 0)); }
           else if (d.conv) { w.state = 'conv'; w.conv = d.conv; w.s = 150; w.blocked = false; }
-          else { w.state = 'done'; d.sink.n++; }
+          else stackInto(d.sink, w); // sichtbar lagenweise auf Palette/Behälter stapeln (zählt als Gut-/Ausschussteil)
           rb.state = 'home'; rb.t = 0; rb.from = { ...rb.pose }; rb.to = homePose(rb);
         } else { rb.state = 'idle'; rb.wait = 0.2; }
       }

@@ -1675,7 +1675,7 @@ export class SchematicEditor {
   /** Linien-Assistent: Stationen ankreuzen → verbundene Linie (Zuführung, Förderer, Stationen, Ende) als neues Blatt */
   async plantWizard() {
     const ST = [['pl_drill', 'Bohren', 'M'], ['pl_painter', 'Lackieren', 'M'], ['pl_oven', 'Härten (Ofen)', 'E'], ['pl_welder', 'Schweißen', 'M'], ['pl_camera', 'Kamera prüfen', 'B'], ['pl_scale', 'Wiegen', 'B'], ['pl_labeler', 'Etikettieren', 'M'], ['pl_packer', 'Verpacken', 'M']];
-    const ENDS = [['bin', 'Behälter'], ['rack', 'Hochregallager'], ['agv', 'FTS → Behälter']];
+    const ENDS = [['bin', 'Behälter'], ['rack', 'Hochregallager'], ['agv', 'FTS → Behälter'], ['robot', 'Roboter → Palette']];
     const chk = (v, t, on) => el('label', { class: 'wiz-opt' }, el('input', { type: 'checkbox', value: v, checked: !!on }), el('span', null, t));
     const stBox = el('div', { class: 'wiz-grid' }, ST.map(([v, t], i) => { const o = chk(v, t, i === 0 || i === 4); o.append(el('i', { class: 'wiz-n' })); return o; }));
     // Reihenfolge der Stationen = Reihenfolge des Ankreuzens (Nummer am Kästchen)
@@ -1705,6 +1705,12 @@ export class SchematicEditor {
     });
     let end = 2400 + 3000 * n;
     if (res.end === 'agv') { L('pl_agv', '-T1', end + 2080, Y); L('pl_conv_roll', `-M${mi++}`, end + 5080, Y); L('pl_bin', '', end + 6560, Y); }
+    else if (res.end === 'robot') {
+      // Roboter greift am Bandende und stapelt auf die Palette – Zelle mit Schutzzaun
+      L('pl_conv_roll', `-M${mi++}`, end + 1000, Y); end += 2000;
+      L('pl_robot', '-R1', end + 700, Y + 1100); L('pl_pallet', '', end + 700, Y + 2700);
+      L('pl_fence2', '', end + 2000, Y + 700, 1); L('pl_fence2', '', end + 2000, Y + 2700, 1); L('pl_fence2', '', end + 1000, Y + 3730);
+    }
     else { L('pl_conv_roll', `-M${mi++}`, end + 1000, Y); end += 2000; if (res.end === 'rack') L('pl_rack', '-U1', end + 1280, Y); else L('pl_bin', '', end + 500, Y); }
     if (res.safe) { L('pl_estop', '-S2', 2400, Y + 1300); L('pl_tower', '-P1', 3900, Y - 900); }
     const k = this.cabK;
