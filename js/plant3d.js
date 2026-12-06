@@ -752,7 +752,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const G = 9810; // Erdbeschleunigung in mm/s²
   let scrap = 0;   // Teile, die auf dem Boden gelandet sind
   /** Teil in Behälter / auf Palette ablegen (gestapelt) */
-  const kpi = { tDown: 0, E: 0, P: 0, good: 0 };
+  const kpi = { tDown: 0, E: 0, P: 0, good: 0, air: 0 };
   // Meldungen (Alarm-/Ereignisliste wie an einem Bedienpanel): neueste oben, max. 80 Einträge
   const logBuf = [];
   let logUnread = 0;
@@ -923,6 +923,11 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const ga of gantries) P += ga.ph === 'idle' ? 60 : 450;
     for (const tt of turns) P += tt.ph === 'idle' ? 0 : 180;
     kpi.P = P; kpi.E += P * dt;
+    // Druckluft: je voller Hub (aus/ein) das Zylindervolumen × absoluter Druck (6 bar Überdruck → 7 bar abs.) in Normlitern
+    for (const [arr, nl] of [[pushers, 1.12], [stoppers, 0.12], [labelers, 0.25], [diverters, 0.4]]) for (const q of arr) {
+      const end = q.pos > 0.97 ? 1 : q.pos < 0.03 ? 0 : q.airEnd;
+      if (end !== q.airEnd) { if (q.airEnd != null) kpi.air += nl; q.airEnd = end; }
+    }
     if (sch) sch.sim.step(dt);
     readSignals();
     if (fupRt) fupRt.step(dt, (k) => !!sigVals.get(k));
@@ -1574,11 +1579,12 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       bar('Verfügbarkeit', A, `${kpi.tDown.toFixed(0)} s Stillstand`),
       bar('Leistung', L, `${done} von ${Math.round(ideal)} möglichen Teilen (Takt 4,5 s)`),
       bar('Qualität', Q, `${kpi.good} gut · ${nokCount} Ausschuss · ${scrap} heruntergefallen`),
-      el('div', { class: 'p3d-kline' }, `Leistungsaufnahme ≈ ${(kpi.P / 1000).toFixed(2).replace('.', ',')} kW · Energie ${(kwh * 1000).toFixed(1).replace('.', ',')} Wh${kpi.good ? ` · ${(kwh * 1000 / kpi.good).toFixed(2).replace('.', ',')} Wh je Gutteil` : ''}`));
+      el('div', { class: 'p3d-kline' }, `Leistungsaufnahme ≈ ${(kpi.P / 1000).toFixed(2).replace('.', ',')} kW · Energie ${(kwh * 1000).toFixed(1).replace('.', ',')} Wh${kpi.good ? ` · ${(kwh * 1000 / kpi.good).toFixed(2).replace('.', ',')} Wh je Gutteil` : ''}`),
+      kpi.air > 0 ? el('div', { class: 'p3d-kline' }, `Druckluft ≈ ${kpi.air.toFixed(1).replace('.', ',')} NL · ${(kpi.air / Math.max(1, simT) * 60).toFixed(1).replace('.', ',')} NL/min · Kosten ≈ ${(kpi.air / 1000 * 2.5).toFixed(3).replace('.', ',')} € (2,5 ct/m³)`) : null);
   }
   function resetSim() {
     logBuf.length = 0; logUnread = 0; if (logBtn) delete logBtn.dataset.badge; renderLog();
-    Object.assign(kpi, { tDown: 0, E: 0, P: 0, good: 0 }); follow = null;
+    Object.assign(kpi, { tDown: 0, E: 0, P: 0, good: 0, air: 0 }); follow = null;
     sigHist.clear(); sigLast = 0; if (fault) fixFault(true);
     for (const w of wps) scene.remove(w.m);
     wps.length = 0; produced = 0; simT = 0; spawnT = 0;
