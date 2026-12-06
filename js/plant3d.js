@@ -52,6 +52,12 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   let tempo = 1;
   const faultBtn = el('button', { class: 'c3d-btn', type: 'button', title: 'Störung auslösen und Fehler suchen (Training)' }, '⚠ Störung');
   faultBtn.addEventListener('click', () => faultClick());
+  const modeBtn = el('button', { class: 'c3d-btn', type: 'button', title: 'Betriebsart umschalten: Automatik ↔ Hand (Einrichten)' }, 'Automatik');
+  modeBtn.addEventListener('click', () => {
+    manual = !manual; jog.clear();
+    modeBtn.textContent = manual ? '✋ Hand' : 'Automatik'; modeBtn.classList.toggle('on', manual);
+    toast(manual ? 'Handbetrieb: Alles steht. Bauteil antippen → in der Infokarte tippen (Förderer, Abschieber, Stopper, Weiche …).' : 'Automatikbetrieb', { ms: 4000 });
+  });
   const tempoBtn = el('button', { class: 'c3d-btn', type: 'button', title: 'Simulationstempo' }, 'Tempo 1×');
   tempoBtn.addEventListener('click', () => { tempo = TEMPOS[(TEMPOS.indexOf(tempo) + 1) % TEMPOS.length]; tempoBtn.textContent = `Tempo ${tempo === 0.5 ? '½' : tempo}×`; tempoBtn.classList.toggle('on', tempo !== 1); });
   root.append(el('div', { class: 'c3d-bar glass' },
@@ -68,6 +74,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       toggleBtn('Schatten', true, (v) => { renderer.shadowMap.enabled = v; scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } }); }),
       el('span', { class: 'c3d-sep' }),
       tempoBtn,
+      modeBtn,
       faultBtn,
       btn('📷 Foto', () => photo()),
       btn('FUP-Logik', () => editFup()),
@@ -602,8 +609,12 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const sigVals = new Map();
   const fupOn = (it, k) => (fupRt && fupRt.controls(`${it.p.id}:${k}`) ? !!fupRt.out.get(`${it.p.id}:${k}`) : null);
   /** Stellglied: FUP hat Vorrang, sonst Spule/Ventil mit gleicher BMK im verknüpften Stromlaufplan, sonst null (Automatik) */
-  const actOn = (it, k) => { const f = fupOn(it, k); if (f !== null) return f; if (sch && it.p.ref) { const on = sch.sim.loadOn(it.p.ref); if (on !== null) return on; } return null; };
+  const actOn = (it, k) => { if (manual) return jogOn(it, k); const f = fupOn(it, k); if (f !== null) return f; if (sch && it.p.ref) { const on = sch.sim.loadOn(it.p.ref); if (on !== null) return on; } return null; };
   const estopActive = () => estops.some((e) => e.on);
+  // Betriebsart Hand (Einrichten): Antriebe nur, solange getippt wird; Stellglieder per Knopf in der Infokarte
+  let manual = false;
+  const jog = new Map(); // `${id}:${k}` → true
+  const jogOn = (it, k) => !!jog.get(`${it.p.id}:${k}`);
   const feedPrev = new Map();
   const sensors = items.filter((it) => ['barrier', 'curtain'].includes(it.fam));
   const gates = items.filter((it) => it.fam === 'gate').map((it) => ({ it, open: false, ang: 0 }));
@@ -697,6 +708,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const convRunning = (it) => {
     if (it.grav) return true; // ohne Antrieb: Schwerkraft wirkt immer
     if (it.fault) return false; // Störung: Motorschutz hat ausgelöst
+    if (manual) return jogOn(it, 'run'); // Handbetrieb: nur beim Tippen
     if (gates.some((g) => g.open) || estopActive()) return false; // Schutztür offen / Not-Halt → Stillstand
     const f = fupOn(it, 'run'); if (f !== null) return f;
     if (sch && it.p.ref) { const on = sch.sim.loadOn(it.p.ref); if (on !== null) return on; }
@@ -1004,7 +1016,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     // (das Teil fällt dann physikalisch auf das, was darunter steht: Förderer, Behälter oder Boden)
     for (const ga of gantries) {
       const it = ga.it, ud = it.inner.userData, xA = -it.w / 2 + 300, xB = it.w / 2 - 300, Z = 410, V = 1400;
-      const stop = estopActive() || fupOn(it, 'hold') === true;
+      const stop = estopActive() || manual || fupOn(it, 'hold') === true;
       const [ax, az] = world(it, xA, 0);
       ga.avail = wps.find((w) => w.state === 'conv' && Math.hypot(w.m.position.x - ax, w.m.position.z - az) < 300) || null;
       const toward = (tx, sp) => { const d = tx - ga.x; ga.x += Math.sign(d) * Math.min(Math.abs(d), sp * dt); return Math.abs(tx - ga.x) < 1; };
@@ -1183,7 +1195,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     const lerp = (a, b, t) => a + (b - a) * t;
     if (rb.state === 'idle') {
       rb.wait -= dt;
-      if (rb.wait > 0) return;
+      if (rb.wait > 0 || manual) return; // Handbetrieb: Roboter startet keine neuen Aufträge
       // 1) fertiges Teil aus einer Station holen
       const done = stations.find((s) => s.wp && s.t <= 0 && inReach(rb, s.it.g.position.x, s.it.g.position.z));
       const blocked = wps.find((w) => w.state === 'conv' && w.blocked && inReach(rb, w.m.position.x, w.m.position.z));
@@ -1290,7 +1302,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   function updateStatus() {
     const nowT = performance.now(); if (nowT - sigT >= 200) { sigT = nowT; renderSignals(); renderKpi(); }
     const done = sinks.reduce((s, q) => s + q.n, 0);
-    info.textContent = `${running ? '● läuft' : '■ gestoppt'} · ${simT.toFixed(0)} s · ${wps.filter((w) => w.state !== 'stacked' && w.state !== 'floor').length} Teile unterwegs · ${done} fertig abgelegt${simT > 10 && done ? ` (${(done / simT * 60).toFixed(1).replace('.', ',')} Teile/min)` : ''}${nokCount ? ` · ${nokCount} Ausschuss` : ''}${scrap ? ` · ${scrap} heruntergefallen` : ''}${gates.some((g) => g.open) ? ' · Schutztür offen!' : ''}${fault ? ' · ⚠ Störung' : ''}${follow ? ` · Kamera folgt Teil ${follow.id + 1}` : ''}`;
+    info.textContent = `${running ? '● läuft' : '■ gestoppt'} · ${simT.toFixed(0)} s · ${wps.filter((w) => w.state !== 'stacked' && w.state !== 'floor').length} Teile unterwegs · ${done} fertig abgelegt${simT > 10 && done ? ` (${(done / simT * 60).toFixed(1).replace('.', ',')} Teile/min)` : ''}${nokCount ? ` · ${nokCount} Ausschuss` : ''}${scrap ? ` · ${scrap} heruntergefallen` : ''}${gates.some((g) => g.open) ? ' · Schutztür offen!' : ''}${fault ? ' · ⚠ Störung' : ''}${follow ? ` · Kamera folgt Teil ${follow.id + 1}` : ''}${manual ? ' · ✋ Handbetrieb' : ''}`;
     const me = motorsEl();
     if (me && sch) {
       const ms = items.filter((it) => it.p.ref && sch.sim.loadOn(it.p.ref) !== null);
@@ -1456,6 +1468,20 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     card.replaceChildren();
     card.innerHTML = `${flt ? `<div class="p3d-fault"><b>⚠ Gefunden: ${esc(flt.name)}</b><span>${esc(flt.why)}</span></div>` : ''}<b>${esc(it.p.ref || '')} ${esc(it.sym.name)}</b>${it.p.val ? `<span>${esc(it.p.val)}</span>` : ''}<span>${Math.round(it.w)} × ${Math.round(it.h)} mm</span>${state ? `<span>Zustand: ${esc(state)}</span>` : ''}${it.fam === 'cabinet' ? '<small>Tipp: Im Anlagenplan „Mehr → Schaltschrank-Aufbauplan verknüpfen“ – dann öffnet ein Antippen das Innenleben.</small>' : ''}`;
     if (flt) card.append(el('div', { class: 'p3d-cardbtns' }, el('button', { class: 'ctx-btn primary', onclick: () => { fixFault(); card.hidden = true; } }, flt.fix)));
+    // Handbetrieb: Tipp-Tasten (halten = aktiv) bzw. Schalter für dieses Bauteil
+    const JOG = { conv: [['run', '▶ Tippen (halten)']], belt: [['run', '▶ Tippen (halten)']], curve: [['run', '▶ Tippen (halten)']], pusher: [['ext', 'Ausfahren (halten)']], stopper: [['open', 'Senken (halten)']], labeler: [['stamp', 'Stempel ab (halten)']], drill: [['on', 'Bohren (halten)']], diverter: [['swing', 'Klappe schwenken', true]], lift: [['up', 'Heben (halten)']] }[it.fam];
+    if (manual && JOG && !it.grav) {
+      card.append(el('div', { class: 'p3d-cardbtns' }, JOG.map(([k, lab, latch]) => {
+        const key = `${it.p.id}:${k}`, b = el('button', { class: `ctx-btn ${jog.get(key) ? 'on' : ''}`, type: 'button' }, lab);
+        if (latch) b.addEventListener('click', () => { jog.set(key, !jog.get(key)); b.classList.toggle('on', !!jog.get(key)); });
+        else {
+          const on = (e) => { e.preventDefault(); jog.set(key, true); b.classList.add('on'); };
+          const off = () => { jog.delete(key); b.classList.remove('on'); };
+          b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off);
+        }
+        return b;
+      })));
+    } else if (!manual && JOG && running && !it.grav) card.append(el('small', null, 'Tipp: Betriebsart „Hand“ wählen, um dieses Teil einzeln zu bewegen.'));
     if (meta.onEdit) {
       const row = el('div', { class: 'p3d-cardbtns' },
         el('button', { class: 'ctx-btn', onclick: () => reopen(() => meta.onEdit(it.p.id, 'rot')) }, 'Drehen'),

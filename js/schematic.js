@@ -974,6 +974,7 @@ export class SchematicEditor {
     registerCustom(this.nb.schSymbols || []);
     this.linkSheets = null; this.linkName = ''; this.cabW = null; this.cabWFor = null;
     this.loadLink();
+    this.root.querySelector('.sch-search input').placeholder = { plant: 'Suchen, z. B. Förderer, Weiche', cabinet: 'Suchen, z. B. Schütz, Klemme', install: 'Suchen, z. B. Steckdose, Schalter' }[this.kind] || 'Suchen, z. B. Schütz';
     this.buildTools();
     this.idx = Math.max(0, this.pages.findIndex((p) => p.id === pageId));
     this.isOpen = true;
