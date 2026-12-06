@@ -110,6 +110,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       toggleBtn('Gehäuse', true, (v) => { housing.visible = v; outside.visible = v; }),
       toggleBtn('Füllgrad', false, (v) => { fillGrp.visible = v; if (v) { const f = meta.wiring && meta.wiring.fill ? [...meta.wiring.fill.values()] : []; showCard(f.length ? `<b>Kanal-Füllgrad</b><span>${f.length} Kanäle · max. ${Math.max(...f.map((q) => q.pct))} % · grün ≤ 50 %, gelb ≤ 70 %, rot = zu voll (Reserve für Nachrüstung fehlt)</span>` : '<b>Kanal-Füllgrad</b><span>Erst einen Stromlaufplan verknüpfen – dann wird die Belegung jedes Kanals berechnet.</span>'); } }),
       btn('Wärme', () => heatCard()),
+      toggleBtn('Wärmebild', false, (v) => thermal(v)),
       el('span', { class: 'c3d-sep' }),
       doorSeg, doorWrap,
       el('span', { class: 'c3d-sep' }),
@@ -766,6 +767,24 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     cab_timer: 1.5, cab_coupler: 0.8, cab_impulse: 1, cab_stair: 1, cab_psu: 12, cab_bell: 3, cab_meter: 2, cab_logo: 3, cab_logo_dm: 1.5, cab_1214: 12, cab_1212: 10, cab_sm1200: 2.5,
     cab_1511: 6, cab_sm1500: 2.5, cab_pm1500: 9, cab_et200: 3, cab_term: 0.3, cab_term_pe: 0, cab_term_n: 0.3, cab_term_fuse: 1, cab_term_2: 0.5, cab_smps: 30, cab_smps_s: 8,
     cab_rpi: 6, cab_board: 8, cab_relay8: 4, cab_switch: 5, cab_safety: 3, cab_coupler_pi: 0.6, cab_io_rem: 3, cab_vfd: 30, cab_soft: 12, cab_thermo: 0.2, cab_neozed: 6, cab_hmi: 8, cab_heater: 0, cab_light: 0, cab_holder: 0, cab_term_end: 0 };
+  // Wärmebild: Geräte nach Verlustleistung einfärben (blau = kühl, gelb = warm, rot = heiß)
+  const heatMats = new Map();
+  function thermal(on) {
+    for (const g of pickables) {
+      const p = g.userData.part; if (!p || mountOf(p) !== 'plate') continue;
+      const v = LOSS[p.type] ?? 1, t = Math.min(1, v / 15);
+      const c = new THREE.Color(0x3b82f6).lerp(new THREE.Color(0xfacc15), Math.min(1, t * 2)).lerp(new THREE.Color(0xef4444), Math.max(0, t * 2 - 1));
+      const key = c.getHex();
+      if (!heatMats.has(key)) heatMats.set(key, new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.35 + t * 0.5, roughness: 0.6 }));
+      g.traverse((o) => {
+        if (!o.isMesh) return;
+        if (on) { if (!o.userData.matTh) o.userData.matTh = o.material; o.material = heatMats.get(key); }
+        else if (o.userData.matTh) { o.material = o.userData.matTh; delete o.userData.matTh; }
+      });
+    }
+    wireGroup.visible = !on ? true : wireGroup.visible;
+    if (on) heatCard();
+  }
   function heatCard() {
     const parts = allParts.filter((p) => mountOf(p) === 'plate');
     let P = 0; const top = [];
