@@ -483,6 +483,11 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     return [it.g.position.x + lx * Math.cos(a) + lz * Math.sin(a), it.g.position.z - lx * Math.sin(a) + lz * Math.cos(a)];
   };
   const convs = items.filter((it) => ['conv', 'belt', 'curve'].includes(it.fam));
+  // Bandgeschwindigkeit aus dem Wert des Förderers (z. B. „0,5 m/s“ oder „20 m/min“), sonst 0,35 m/s
+  for (const c of convs) {
+    const m = String(c.p.val || '').replace(',', '.').match(/([\d.]+)\s*m\s*\/\s*(s|min)/i);
+    c.speed = m ? Math.max(50, Math.min(2000, parseFloat(m[1]) * 1000 / (m[2].toLowerCase() === 'min' ? 60 : 1))) : 350;
+  }
   /** Position auf einem Förderer: {s (0..len), len} oder null */
   const onConv = (it, x, z, tol = 40) => {
     const [lx, lz] = local(it, x, z);
@@ -710,6 +715,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       if (w.state !== 'conv') continue;
       const c = w.conv;
       if (!convRunning(c)) continue;
+      const v = c.speed;
       const len = convLen(c);
       let ns = w.s + v * dt;
       // Stau: Teil davor auf demselben Förderer
@@ -751,7 +757,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     // Rollen drehen sich / Gurt läuft, solange der Förderer läuft (ω = v / r)
     for (const c of convs) {
       if (!convRunning(c)) continue;
-      const ud = c.inner.userData;
+      const ud = c.inner.userData, v = c.speed;
       if (ud.rollers) for (const r of ud.rollers) r.rotateY(-dt * v / (ud.curveRoll ? 22 : 25));
       if (ud.beltTex) ud.beltTex.offset.x -= dt * v / 120;
     }
@@ -1193,6 +1199,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (it.fam === 'gate') state = gates.find((q) => q.it === it).open ? 'offen – Anlage steht' : 'geschlossen';
     if (['barrier', 'curtain'].includes(it.fam)) state = it.hit ? 'unterbrochen' : 'frei';
     if (it.fam === 'camera') { const cm = cams.find((q) => q.it === it); state = `${cm.n} geprüft · ${cm.last === null ? '–' : cm.last ? 'letztes Teil n. i. O.' : 'letztes Teil i. O.'}`; }
+    if (it.speed) state = `${state ? state + ' · ' : ''}${(it.speed / 1000).toFixed(2).replace('.', ',')} m/s (im Plan unter „Wert“ änderbar, z. B. 0,5 m/s)`;
     if (it.fam === 'stopper') { const sp = stoppers.find((q) => q.it === it); state = sp.pos > 0.5 ? 'gesenkt (frei)' : sp.waiting ? 'oben – Teil wartet' : 'oben'; }
     card.replaceChildren();
     card.innerHTML = `<b>${esc(it.p.ref || '')} ${esc(it.sym.name)}</b>${it.p.val ? `<span>${esc(it.p.val)}</span>` : ''}<span>${Math.round(it.w)} × ${Math.round(it.h)} mm</span>${state ? `<span>Zustand: ${esc(state)}</span>` : ''}${it.fam === 'cabinet' ? '<small>Tipp: Im Anlagenplan „Mehr → Schaltschrank-Aufbauplan verknüpfen“ – dann öffnet ein Antippen das Innenleben.</small>' : ''}`;
