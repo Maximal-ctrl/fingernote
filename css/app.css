@@ -1122,7 +1122,7 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .p3d-formseg > span { min-width: 44px; color: var(--muted, #6b7280); }
 .p3d-formseg .ctx-btn { padding: 5px 10px; font-size: 13px; }
 /* Kamerafahrt: Bauteilliste und Bedienhinweis ausblenden – freie Sicht */
-.p3d.touring .p3d-side, .p3d.touring .c3d-hint { display: none; }
+.p3d.touring .p3d-side, .c3d-root.touring .c3d-hint { display: none; }
 .p3d-tourcap { position: absolute; left: 50%; transform: translateX(-50%); bottom: 64px; white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; z-index: 3; pointer-events: none; padding: 8px 16px 8px 14px; border-left: 3px solid var(--accent, #6a5cff); border-radius: 4px 12px 12px 4px;
   background: color-mix(in srgb, #0b0d12 62%, transparent); color: #fff; font-size: 17px; font-weight: 650; letter-spacing: .01em; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .p3d-tourcap.in { animation: tourcap .5s ease both; }

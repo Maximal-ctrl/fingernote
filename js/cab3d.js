@@ -9,6 +9,7 @@
 // three.js wird erst beim Öffnen geladen (lib/three.module.min.js, MIT-Lizenz).
 import { el, snap3D, safeFileName, isDarkUI } from './util.js';
 import { canvasRecorder } from './rec3d.js';
+import { toast } from './ui.js';
 import { getSym, partBox, drawSymbol, allSymbols, CABINET_CATEGORIES, symIcon } from './schem-symbols.js';
 
 const DEPTH = [
@@ -78,7 +79,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const info = el('span', { class: 'c3d-info' });
   const card = el('div', { class: 'c3d-card glass', hidden: true });
   const btn = (t, fn, on) => { const b = el('button', { class: `c3d-btn ${on ? 'on' : ''}`, type: 'button' }, t); b.addEventListener('click', () => fn(b)); return b; };
-  let orbitBtn = null, recBtn = null, clackOn = true; // Rundflug: Kamera kreist langsam um die Szene, bis man selbst dreht
+  let orbitBtn = null, recBtn = null, tourBtn = null, clackOn = true; // Rundflug: Kamera kreist langsam um die Szene, bis man selbst dreht
   const toggleBtn = (t, init, fn) => { let v = init; const b = btn(t, () => { v = !v; b.classList.toggle('on', v); fn(v); }, init); return b; };
   const bend = el('input', { type: 'range', min: '4', max: '15', step: '1', value: '10', class: 'c3d-range' });
   const bendLab = el('span', { class: 'c3d-lab' }, '10 × d');
@@ -107,6 +108,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       toggleBtn('Gehäuse', true, (v) => { housing.visible = v; outside.visible = v; room.visible = v; }),
       toggleBtn('Füllgrad', false, (v) => { fillGrp.visible = v; if (v) { const f = meta.wiring && meta.wiring.fill ? [...meta.wiring.fill.values()] : []; showCard(f.length ? `<b>Kanal-Füllgrad</b><span>${f.length} Kanäle · max. ${Math.max(...f.map((q) => q.pct))} % · grün ≤ 50 %, gelb ≤ 70 %, rot = zu voll (Reserve für Nachrüstung fehlt)</span>` : '<b>Kanal-Füllgrad</b><span>Erst einen Stromlaufplan verknüpfen – dann wird die Belegung jedes Kanals berechnet.</span>'); } }),
       (orbitBtn = toggleBtn('Rundflug', false, (v) => { controls.autoRotate = v; controls.autoRotateSpeed = 0.9; })),
+      (tourBtn = toggleBtn('🎥 Kamerafahrt', false, (v) => setTour(v))),
       toggleBtn('Wärmebild', false, (v) => thermal(v)),
       toggleBtn('🔊 Schützklacken', true, (v) => { clackOn = v; }));
   const viewBtn = btn('Ansicht ▾', () => {
@@ -1139,7 +1141,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
 
   // ------------------------------------------------ Kamera
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.addEventListener('start', () => { if (controls.autoRotate) { controls.autoRotate = false; orbitBtn && orbitBtn.click(); } });
+  controls.addEventListener('start', () => { if (controls.autoRotate) { controls.autoRotate = false; orbitBtn && orbitBtn.click(); } if (tour && tourBtn) tourBtn.click(); });
   controls.enableDamping = true;
   controls.dampingFactor = 0.12;
   controls.screenSpacePanning = true;
@@ -1209,7 +1211,40 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     if (asm.wires && asm.t > tEnd) { const n = Math.ceil(ws.length * Math.min(1, (asm.t - tEnd) / tW)); for (let i = 0; i < n; i++) ws[i].visible = true; }
     if (asm.t > tEnd + (asm.wires ? tW : 0) + 0.2) { for (const c of ws) c.visible = true; showCard(`<b>Aufbau fertig</b><span>${asm.order.length} Geräte montiert${asm.wires ? `, ${ws.filter((c) => c.userData && c.userData.kind === 'wire' && !c.userData.marker).length} Leitungen verlegt` : ''}.</span>`); asm = null; }
   }
-  const loop = () => { if (!anim) return; asmStep(); for (const r of fanRotors) r.rotation.z -= 0.35; controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); };
+  // ------------------------------------------------ Kamerafahrt: Gerät für Gerät, Reihe für Reihe von oben nach unten, mit Bauchbinde
+  let tour = null;
+  const tourCap = el('div', { class: 'p3d-tourcap', hidden: true, 'aria-live': 'polite' });
+  stage.append(tourCap);
+  function setTour(on) {
+    root.classList.toggle('touring', !!on);
+    if (!on) { tour = null; tourCap.hidden = true; return; }
+    if (controls.autoRotate && orbitBtn) orbitBtn.click();
+    card.hidden = true;
+    const ds = devices.filter((d) => d.g && d.g.parent && d.g.visible !== false);
+    if (!ds.length) { toast('Im Schrank sind noch keine Geräte.'); tourBtn && tourBtn.click(); return; }
+    const row = (d) => Math.round(-(d.y0 + d.y1) / 2 / 60);
+    ds.sort((a, b) => row(a) - row(b) || a.x0 - b.x0);
+    if (door.visible && +doorAng.value < 90) { doorAng.value = '110'; setDoor(110); }
+    tour = { ds, i: -1, t0: 0, last: performance.now() };
+    toast('Kamerafahrt – ziehen beendet sie. Tipp: dazu „🎬 Video“ aufnehmen.', { ms: 3500 });
+  }
+  function tourStep() {
+    if (!tour) return;
+    const now = performance.now(), dt = Math.min(0.1, (now - tour.last) / 1000); tour.last = now;
+    const DW = 2.4;
+    if (tour.i < 0 || (now - tour.t0) / 1000 > DW) {
+      tour.i = (tour.i + 1) % tour.ds.length; tour.t0 = now;
+      const d = tour.ds[tour.i];
+      tourCap.textContent = `${d.p.ref ? d.p.ref + ' · ' : ''}${d.sym.name.replace(/\s*\(.*\)$/, '')}`; tourCap.hidden = false;
+      tourCap.classList.remove('in'); void tourCap.offsetWidth; tourCap.classList.add('in');
+    }
+    const d = tour.ds[tour.i], u = (now - tour.t0) / 1000 / DW;
+    const c = new THREE.Vector3((d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2, d.z);
+    const span = Math.max(d.x1 - d.x0, d.y1 - d.y0), dist = Math.max(260, span * 3.2);
+    const cam = new THREE.Vector3(c.x + dist * (0.35 - u * 0.5), c.y + dist * 0.28, c.z + dist);
+    controls.target.lerp(c, Math.min(1, dt * 3)); camera.position.lerp(cam, Math.min(1, dt * 2.2));
+  }
+  const loop = () => { if (!anim) return; asmStep(); tourStep(); for (const r of fanRotors) r.rotation.z -= 0.35; controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); };
   window.addEventListener('resize', resize);
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
