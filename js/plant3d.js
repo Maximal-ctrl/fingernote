@@ -75,6 +75,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       (logBtn = toggleBtn('Meldungen', false, (v) => { logPanel.hidden = !v; renderLog(); })),
       toggleBtn('Kennzahlen', false, (v) => { kpiPanel.hidden = !v; renderKpi(); }),
       (orbitBtn = toggleBtn('Rundflug', false, (v) => { controls.autoRotate = v; controls.autoRotateSpeed = 0.9; })),
+      toggleBtn('Materialfluss', false, (v) => { trailGrp.visible = v; if (!v) trailGrp.clear(); }),
       toggleBtn('Halle', true, (v) => { hall.visible = v; }),
       toggleBtn('🌙 Nacht', false, (v) => setNight(v)),
       toggleBtn('Schatten', true, (v) => { renderer.shadowMap.enabled = v; scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } }); }),
@@ -228,6 +229,28 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     lampMat.emissiveIntensity = v ? 2.4 : 0.15;
     for (const L of nightLights) L.intensity = v ? 1.2e7 : 0;
     renderer.toneMappingExposure = v ? 1.0 : 1.05;
+  }
+  // Materialfluss: jedes Werkstück zieht eine Spur in seiner Farbe (letzte ~12 s), so sieht man Wege, Abzweige und Staus
+  const trailGrp = new THREE.Group(); trailGrp.visible = false; scene.add(trailGrp);
+  let trailT = 0;
+  const TRAIL_N = 120;
+  function trailTick() {
+    if (simT - trailT < 0.08) return; trailT = simT;
+    for (const w of wps) {
+      if (!w.trail) {
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_N * 3), 3)); geo.setDrawRange(0, 0);
+        const c = (w.m.material && w.m.material.color) ? w.m.material.color.clone() : new THREE.Color(0x6a5cff);
+        w.trail = { n: 0, line: new THREE.Points(geo, new THREE.PointsMaterial({ color: c, size: 240, sizeAttenuation: true, transparent: true, opacity: 0.8, depthWrite: false })) };
+        w.trail.line.frustumCulled = false; trailGrp.add(w.trail.line);
+      }
+      const T = w.trail;
+      if (!T.line.parent) trailGrp.add(T.line);
+      if (w.state === 'stacked' || w.state === 'done') continue;
+      const a = T.line.geometry.attributes.position.array, P = w.m.position;
+      if (T.n >= TRAIL_N) { a.copyWithin(0, 3); T.n = TRAIL_N - 1; }
+      a[T.n * 3] = P.x; a[T.n * 3 + 1] = P.y + 90; a[T.n * 3 + 2] = P.z; T.n++;
+      T.line.geometry.setDrawRange(0, T.n); T.line.geometry.attributes.position.needsUpdate = true;
+    }
   }
   const hallCull = () => { for (const w of hallWalls) w.g.visible = (w.axis === 'z' ? camera.position.z : camera.position.x) > w.at + 400; };
 
@@ -1612,6 +1635,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     Object.assign(kpi, { tDown: 0, E: 0, P: 0, good: 0, air: 0 }); follow = null;
     sigHist.clear(); sigLast = 0; if (fault) fixFault(true);
     for (const w of wps) scene.remove(w.m);
+    trailGrp.clear(); trailT = 0;
     wps.length = 0; produced = 0; simT = 0; spawnT = 0;
     for (const s of stations) { s.wp = null; s.t = 0; }
     for (const s of sinks) { s.n = 0; s.bad = 0; badgeDraw(s); }
@@ -1840,6 +1864,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     if (!anim) return;
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (running) { if (tempo < 1) stepSim(dt * tempo); else for (let i = 0; i < tempo; i++) stepSim(dt); }
+    if (running && trailGrp.visible) trailTick();
     else if (sch) { sch.sim.step(dt); updateStatus(); }
     // Beschriftungen bei Nahansicht verkleinern (gleichbleibend gut lesbar statt bildfüllend)
     if (labels.visible) for (const it of items) { const l = it.lab; if (!l || !l.userData.base) continue; const wp = l.getWorldPosition(tmpV); const f = Math.max(0.3, Math.min(1.3, camera.position.distanceTo(wp) / 7000)); l.scale.copy(l.userData.base).multiplyScalar(f); }
