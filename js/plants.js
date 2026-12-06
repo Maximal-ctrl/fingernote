@@ -52,7 +52,7 @@ export async function plantToSchematic(parts, getSym) {
   const { builder } = await import('./circuits.js');
   const fam = (p) => getSym(p.type)?.model;
   const refs = (list) => [...new Set(list.map((p) => (p.ref || '').trim()).filter(Boolean))];
-  const motors = refs(parts.filter((p) => ['conv', 'belt', 'curve'].includes(fam(p))));
+  const motors = refs(parts.filter((p) => ['conv', 'belt', 'curve'].includes(fam(p)))).sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
   const estops = refs(parts.filter((p) => fam(p) === 'estop'));
   const gates = refs(parts.filter((p) => fam(p) === 'gate'));
   const sensors = parts.filter((p) => ['barrier', 'curtain', 'prox', 'limit'].includes(fam(p)) && (p.ref || '').trim());

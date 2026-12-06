@@ -1426,6 +1426,19 @@ export class SchematicEditor {
       return null;
     };
     const ORDER = ['Q', 'F', 'K', 'A', 'T', 'P', 'X', 'S'];
+    // Motorabgänge sinngemäß nebeneinander: Motorschutz → Schütz(e) → Überlastrelais je Motor als Gruppe
+    // (im Stromlaufplan stehen sie im selben Strompfad senkrecht über dem Motor)
+    const feeder = new Map();
+    {
+      const ROLE = { mpcb: 0, breaker3: 0, fuse: 0, main3: 1, overload: 2 };
+      const groups = [];
+      for (const sh of this.linkSheets) for (const mo of sh.parts.filter((q) => ['motor3', 'motor6', 'motor_brake', 'motor'].includes(q.type) && (q.ref || '').trim())) {
+        const col = sh.parts.filter((q) => ROLE[q.type] !== undefined && (q.ref || '').trim() && Math.abs(q.x - mo.x) < 12 && q.y < mo.y);
+        if (col.length) groups.push({ m: mo.ref.trim(), col });
+      }
+      groups.sort((a, b) => a.m.localeCompare(b.m, 'de', { numeric: true }));
+      groups.forEach((g, gi) => g.col.forEach((q) => { const r = q.ref.trim(); if (!feeder.has(r)) feeder.set(r, 100 + gi * 10 + ROLE[q.type]); }));
+    }
     const todo = [], field = [];
     for (const [r, e] of refs) {
       if (have.has(r)) continue;
@@ -1443,7 +1456,7 @@ export class SchematicEditor {
         todo.push({ ref: '', type: 'cab_term_end', face: 'plate', ord, val: '' }, { ref: '', type: 'cab_holder', face: 'plate', ord, val: '' });
         continue;
       }
-      todo.push({ ref: r, type: m[0], face: m[1], ord, val: '' });
+      todo.push({ ref: r, type: m[0], face: m[1], ord: feeder.has(r) ? feeder.get(r) : ord, val: '' });
     }
     todo.sort((a, b) => a.ord - b.ord || (a.ref && b.ref ? a.ref.localeCompare(b.ref, 'de', { numeric: true }) : 0));
     if (!todo.length) { toast(field.length ? `Alles bestückt · Feldgeräte (außerhalb des Schranks): ${field.slice(0, 8).join(', ')}` : 'Alle Geräte des Stromlaufplans sind schon im Schrank.', { ms: 4500 }); return; }
