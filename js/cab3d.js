@@ -110,6 +110,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       toggleBtn('Gehäuse', true, (v) => { housing.visible = v; outside.visible = v; }),
       toggleBtn('Füllgrad', false, (v) => { fillGrp.visible = v; if (v) { const f = meta.wiring && meta.wiring.fill ? [...meta.wiring.fill.values()] : []; showCard(f.length ? `<b>Kanal-Füllgrad</b><span>${f.length} Kanäle · max. ${Math.max(...f.map((q) => q.pct))} % · grün ≤ 50 %, gelb ≤ 70 %, rot = zu voll (Reserve für Nachrüstung fehlt)</span>` : '<b>Kanal-Füllgrad</b><span>Erst einen Stromlaufplan verknüpfen – dann wird die Belegung jedes Kanals berechnet.</span>'); } }),
       btn('Wärme', () => heatCard()),
+      btn('Material', () => materialCard()),
       toggleBtn('Wärmebild', false, (v) => thermal(v)),
       meta.makeSim ? toggleBtn('Prüfer', false, (v) => probeMode(v)) : null,
       btn('📷 Foto', () => photo()),
@@ -795,6 +796,34 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     }
     wireGroup.visible = !on ? true : wireGroup.visible;
     if (on) heatCard();
+  }
+  // ------------------------------------------------ Materialliste: Leitungsbedarf je Farbe/Querschnitt, Aderendhülsen, Kanal, Hutschiene, Geräte
+  function materialCard() {
+    const lenOf = (w) => { const [ax, ay, bx, by] = w.pts; return R(Math.max(Math.abs(bx - ax), Math.abs(by - ay))); };
+    const railM = walls.filter((w) => w.kind === 'rail').reduce((a, w) => a + lenOf(w), 0) / 1000;
+    const ductM = walls.filter((w) => w.kind === 'duct').reduce((a, w) => a + lenOf(w), 0) / 1000;
+    const wires = (W && W.wires ? W.wires : []).filter((w) => !w.demo);
+    const byKind = new Map();
+    // Aderleitung: bis 1 mm² H05V-K (300/500 V), darüber H07V-K (450/750 V)
+    for (const w of wires) { const q = w.mm2 || 1.5; const k = `${q <= 1 ? 'H05V-K' : 'H07V-K'} ${String(q).replace('.', ',')} mm² ${w.colorName || ''}`.trim(); byKind.set(k, (byKind.get(k) || 0) + (w.len || 0)); }
+    const devs = new Map();
+    for (const p of allParts) { const n = getSym(p.type).name.replace(/\s*\(.*\)$/, ''); devs.set(n, (devs.get(n) || 0) + 1); }
+    const m = (v) => v.toFixed(1).replace('.', ',');
+    const rows = [['Position', 'Menge', 'Einheit']];
+    for (const [k, mm] of [...byKind].sort((a, b) => b[1] - a[1])) rows.push([`Aderleitung ${k} (inkl. 15 % Zuschlag)`, m(mm / 1000 * 1.15), 'm']);
+    if (wires.length) rows.push(['Aderendhülsen (2 je Ader)', String(wires.length * 2), 'Stk.']);
+    if (ductM) rows.push(['Verdrahtungskanal', m(ductM), 'm']);
+    if (railM) rows.push(['Tragschiene (Hutschiene)', m(railM), 'm']);
+    for (const [n, c] of [...devs].sort((a, b) => b[1] - a[1])) rows.push([n, String(c), 'Stk.']);
+    const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    showCard(`<b>Materialliste</b><div class="c3d-mat">${rows.slice(1).map((r) => `<span>${esc(r[0])}</span><b>${esc(r[1])} ${r[2]}</b>`).join('')}</div>${wires.length ? '' : '<small>Leitungen erscheinen, sobald ein Stromlaufplan verknüpft ist.</small>'}`);
+    const dl = el('button', { class: 'ctx-btn', type: 'button' }, 'Als CSV teilen');
+    dl.addEventListener('click', async () => {
+      const csv = '\ufeff' + rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+      const { offerFile } = await import('./editor-ui.js');
+      offerFile(new Blob([csv], { type: 'text/csv' }), `${(meta.title || 'Schaltschrank').replace(/[\\/:*?"<>|]/g, '-')} – Material.csv`, 'Materialliste ist fertig');
+    });
+    card.append(el('div', { class: 'p3d-cardbtns' }, dl));
   }
   function heatCard() {
     const parts = allParts.filter((p) => mountOf(p) === 'plate');

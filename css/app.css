@@ -1075,3 +1075,6 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .c3d-meter span { font-size: 12px; color: #c9d1de; }
 .c3d-meter.live b { color: #ffd34d; }
 .mode-cards.sub .mode-card.project { grid-column: 1 / -1; }
+.c3d-mat { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; margin-top: 4px; max-height: 40vh; overflow: auto; font-size: 12.5px; }
+.c3d-mat span { color: var(--text); }
+.c3d-mat b { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
