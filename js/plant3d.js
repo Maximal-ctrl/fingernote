@@ -711,7 +711,24 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const gates = items.filter((it) => it.fam === 'gate').map((it) => ({ it, open: false, ang: 0 }));
   const towers = items.filter((it) => it.fam === 'tower');
   const sources = items.filter((it) => it.fam === 'source');
-  const sinks = items.filter((it) => ['pallet', 'bin'].includes(it.fam)).map((it) => ({ it, n: 0 }));
+  const sinks = items.filter((it) => ['pallet', 'bin'].includes(it.fam)).map((it) => ({ it, n: 0, bad: 0 }));
+  // Zähler-Plakette über jedem Behälter / jeder Palette (Anzahl, davon Ausschuss)
+  const badgeDraw = (sk) => {
+    const B = sk.badge, c = B.cv.getContext('2d'); c.clearRect(0, 0, 160, 160);
+    c.fillStyle = sk.bad && sk.bad === sk.n ? '#c62828' : '#1f2937'; c.globalAlpha = 0.9;
+    c.beginPath(); c.arc(80, 70, 62, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1;
+    c.strokeStyle = sk.bad && sk.bad === sk.n ? '#ffb4a8' : '#4caf50'; c.lineWidth = 7; c.beginPath(); c.arc(80, 70, 58, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, sk.n / 24)); c.stroke();
+    c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 54px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; c.fillText(String(sk.n), 80, 66);
+    c.font = '600 20px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; c.fillStyle = '#cfd3da'; c.fillText(sk.bad ? `${sk.bad} n. i. O.` : 'Teile', 80, 104);
+    B.tex.needsUpdate = true; B.s.visible = sk.n > 0;
+  };
+  for (const sk of sinks) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 160;
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+    sp.scale.set(640, 640, 1); sp.renderOrder = 11; sp.position.set(sk.it.g.position.x, (sk.it.fam === 'bin' ? 700 : 600) + 450, sk.it.g.position.z); scene.add(sp);
+    sk.badge = { cv, tex, s: sp }; badgeDraw(sk);
+  }
   const chutes = items.filter((it) => it.fam === 'chute');
   const turns = items.filter((it) => it.fam === 'turntable').map((it) => ({ it, wp: null, ph: 'idle', ang: 0, from: 0, to: 0, t: 0, out: null }));
   const turnAt = (x, z, pad = 0) => turns.find((q) => { const [lx, lz] = local(q.it, x, z); return Math.abs(lx) < q.it.w / 2 + pad && Math.abs(lz) < q.it.h / 2 + pad; });
@@ -733,7 +750,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   /** Teil in Behälter / auf Palette ablegen (gestapelt) */
   const kpi = { tDown: 0, E: 0, P: 0, good: 0 };
   const stackInto = (sinkAt, w) => {
-    w.state = 'stacked'; sinkAt.n++; if (!w.nok) kpi.good++;
+    w.state = 'stacked'; sinkAt.n++; if (w.nok) sinkAt.bad++; else kpi.good++; badgeDraw(sinkAt);
     const i = sinkAt.n - 1, per = 6;
     // Ablageraster an die Behältergröße anpassen (Teil 210 mm breit, Wand 20 mm) – nichts ragt durch die Wand
     const sx = Math.max(0, Math.min(300, sinkAt.it.w / 2 - 135)), sz = Math.max(0, Math.min(130, sinkAt.it.h / 2 - 135));
@@ -1545,7 +1562,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const w of wps) scene.remove(w.m);
     wps.length = 0; produced = 0; simT = 0; spawnT = 0;
     for (const s of stations) { s.wp = null; s.t = 0; }
-    for (const s of sinks) s.n = 0;
+    for (const s of sinks) { s.n = 0; s.bad = 0; badgeDraw(s); }
     scrap = 0; nokCount = 0;
     for (const cm of cams) { cm.last = null; cm.n = 0; cm.cur = null; }
     for (const sp of stoppers) { sp.waiting = null; sp.open = 0; sp.wait = 0; }
