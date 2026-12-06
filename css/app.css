@@ -1096,3 +1096,5 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .sch-tr.k1 em path { stroke: var(--accent, #6a5cff); }
 .sch-tr.k2 em path { stroke: #d97706; }
 .sch-tr i { font-style: normal; font-weight: 650; font-variant-numeric: tabular-nums; }
+.circ-thumb { height: 110px; background: #fff; }
+.circ-list .nav-h { margin: 12px 0 6px; }

@@ -1576,8 +1576,22 @@ export class SchematicEditor {
   async circuitDialog() {
     const { CIRCUITS } = await import('./circuits.js');
     const cats = [...new Set(CIRCUITS.map((c) => c.cat))];
+    // Vorschau je Vorlage: Schaltung in Kleinformat (Leitungen + Schaltzeichen, ohne Beschriftung)
+    const thumb = (c) => {
+      const sp = el('span', { class: 'plant-thumb circ-thumb' });
+      try {
+        const b = c.build(), pen = new SvgPen(); pen.text = () => {};
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        const grow = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+        for (const w of b.wires) { for (let i = 0; i < w.pts.length; i += 2) grow(w.pts[i], w.pts[i + 1]); pen.poly(w.pts, false, null, '#3b6fd6', 0.5); }
+        for (const q of b.parts) { const sy = getSym(q.type); if (!sy || sy.kind === 'net') continue; const bx = partBox(q); grow(bx.x0, bx.y0); grow(bx.x1, bx.y1); drawSymbol(pen, q, '#1d1d1f'); }
+        if (x0 === Infinity) return sp;
+        sp.innerHTML = `<svg viewBox="${x0 - 4} ${y0 - 4} ${x1 - x0 + 8} ${y1 - y0 + 8}" preserveAspectRatio="xMidYMid meet">${pen.out.join('')}</svg>`;
+      } catch { /* ohne Vorschau */ }
+      return sp;
+    };
     const list = el('div', { class: 'circ-list' }, cats.map((cat) => el('div', null, el('div', { class: 'nav-h' }, cat),
-      ...CIRCUITS.filter((c) => c.cat === cat).map((c) => el('button', { class: 'circ-card', dataset: { id: c.id } }, el('b', null, c.name), el('span', null, c.desc))))));
+      el('div', { class: 'plant-grid' }, ...CIRCUITS.filter((c) => c.cat === cat).map((c) => el('button', { class: 'circ-card plant-card', dataset: { id: c.id } }, thumb(c), el('b', null, c.name), el('span', null, c.desc)))))));
     const id = await dialog({ title: 'Schaltungsvorlage einfügen', wide: true, body: el('div', null, el('p', { class: 'field-hint' }, 'Kommt als neues Blatt in den Plan – fertig verdrahtet und sofort mit ▶ simulierbar. Danach frei änderbar.'), list),
       buttons: [{ label: 'Abbrechen', value: null }], onOpen: (box, close) => list.addEventListener('click', (e) => { const b = e.target.closest('.circ-card'); if (b) close(b.dataset.id); }) });
     if (!id) return;
