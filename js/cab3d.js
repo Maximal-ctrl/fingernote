@@ -78,7 +78,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const info = el('span', { class: 'c3d-info' });
   const card = el('div', { class: 'c3d-card glass', hidden: true });
   const btn = (t, fn, on) => { const b = el('button', { class: `c3d-btn ${on ? 'on' : ''}`, type: 'button' }, t); b.addEventListener('click', () => fn(b)); return b; };
-  let orbitBtn = null, recBtn = null; // Rundflug: Kamera kreist langsam um die Szene, bis man selbst dreht
+  let orbitBtn = null, recBtn = null, clackOn = true; // Rundflug: Kamera kreist langsam um die Szene, bis man selbst dreht
   const toggleBtn = (t, init, fn) => { let v = init; const b = btn(t, () => { v = !v; b.classList.toggle('on', v); fn(v); }, init); return b; };
   const bend = el('input', { type: 'range', min: '4', max: '15', step: '1', value: '10', class: 'c3d-range' });
   const bendLab = el('span', { class: 'c3d-lab' }, '10 × d');
@@ -107,7 +107,8 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       toggleBtn('Gehäuse', true, (v) => { housing.visible = v; outside.visible = v; room.visible = v; }),
       toggleBtn('Füllgrad', false, (v) => { fillGrp.visible = v; if (v) { const f = meta.wiring && meta.wiring.fill ? [...meta.wiring.fill.values()] : []; showCard(f.length ? `<b>Kanal-Füllgrad</b><span>${f.length} Kanäle · max. ${Math.max(...f.map((q) => q.pct))} % · grün ≤ 50 %, gelb ≤ 70 %, rot = zu voll (Reserve für Nachrüstung fehlt)</span>` : '<b>Kanal-Füllgrad</b><span>Erst einen Stromlaufplan verknüpfen – dann wird die Belegung jedes Kanals berechnet.</span>'); } }),
       (orbitBtn = toggleBtn('Rundflug', false, (v) => { controls.autoRotate = v; controls.autoRotateSpeed = 0.9; })),
-      toggleBtn('Wärmebild', false, (v) => thermal(v)));
+      toggleBtn('Wärmebild', false, (v) => thermal(v)),
+      toggleBtn('🔊 Schützklacken', true, (v) => { clackOn = v; }));
   const viewBtn = btn('Ansicht ▾', () => {
     viewMenu.hidden = !viewMenu.hidden; viewBtn.classList.toggle('on', !viewMenu.hidden);
     if (!viewMenu.hidden) { const r = viewBtn.getBoundingClientRect(); viewMenu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 240))}px`; viewMenu.style.top = `${r.bottom + 6}px`; }
@@ -790,6 +791,9 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
         // Schaltstellungsanzeige: grün = Spule angezogen
         const ind = overlay(g, 'ind', () => { const m = new THREE.Mesh(new THREE.BoxGeometry(Math.max(8, w * 0.7), 9, 3), new THREE.MeshBasicMaterial({ color: 0x22c55e })); m.position.set(0, h * 0.3, depthOf(p.type) + 2); return m; });
         ind.visible = !!on;
+        // hörbares Klacken beim Anziehen/Abfallen (nur bei echtem Zustandswechsel)
+        if (sim && g.userData.wasOn !== undefined && g.userData.wasOn !== !!on && fam === 'contactor') clack(!!on);
+        g.userData.wasOn = !!on;
       }
       if (fam === 'dbtn' || fam === 'estop') {
         const act = simParts(p.ref).some((x) => sim && sim.actuated(x.part));
@@ -808,7 +812,21 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     },
   };
   window.fingernoteCab = testApi;
+  // Schütz-Klacken (synthetisch per WebAudio): Anziehen = kräftiger Doppelschlag, Abfallen = heller und leiser
+  let actx = null;
+  function clack(pull) {
+    if (!actx || !clackOn) return;
+    const t = actx.currentTime, n = Math.floor(actx.sampleRate * 0.04), b = actx.createBuffer(1, n, actx.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (n * (pull ? 0.18 : 0.1)));
+    for (const [dt, v] of pull ? [[0, 0.5], [0.012, 0.25]] : [[0, 0.22]]) {
+      const src = actx.createBufferSource(); src.buffer = b;
+      const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = pull ? 1800 : 3200; f.Q.value = 1.2;
+      const g = actx.createGain(); g.gain.value = v;
+      src.connect(f).connect(g).connect(actx.destination); src.start(t + dt);
+    }
+  }
   async function toggleSim() {
+    if (!actx && (window.AudioContext || window.webkitAudioContext)) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch { actx = null; } }
     if (sim) {
       clearInterval(simTimer); sim = null; simVisuals();
       simBtn.textContent = 'Simulation ▶'; simBtn.classList.remove('on'); info.textContent = '';
@@ -1202,6 +1220,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     stopSim();
     anim = false;
     rec.dispose();
+    if (actx) { try { actx.close(); } catch { /* egal */ } }
     window.removeEventListener('resize', resize);
     document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDocDown, true);
     controls.dispose();
