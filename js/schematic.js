@@ -2329,7 +2329,7 @@ export class SchematicEditor {
     const fam = (p) => getSym(p.type)?.model;
     const f0 = fam(part);
     if (['camera', 'stopper', 'barrier'].includes(f0)) { this.plantOver(part, f0); return; }
-    if (!FLOW.has(f0) && !['bin', 'pallet', 'source'].includes(f0)) return;
+    if (!FLOW.has(f0) && !['bin', 'pallet', 'source', 'turntable'].includes(f0)) return;
     // Ein- und Ausgang (Punkt + Flussrichtung) in Plan-Koordinaten
     const geo = (p) => {
       const sym = getSym(p.type), k = p.k || this.cabK, w = sym.cw, h = sym.ch;
@@ -2347,8 +2347,27 @@ export class SchematicEditor {
     const eq = (a, b) => Math.abs(a[0] - b[0]) < 0.01 && Math.abs(a[1] - b[1]) < 0.01;
     let best = null;
     const consider = (fromP, toP) => { const dist = Math.hypot(fromP[0] - toP[0], fromP[1] - toP[1]); if (dist < tol && (!best || dist < best.dist)) best = { dist, dx: toP[0] - fromP[0], dy: toP[1] - fromP[1] }; };
+    const sides = (p) => { const k = p.k || this.cabK, sym = getSym(p.type), r = sym.cw * k / 2; return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ P: [p.x + dx * r, p.y + dy * r], n: [dx, dy] })); };
     for (const o of this.sh.parts) {
-      if (o === part || o.id === part.id || !FLOW.has(fam(o)) || fam(o) === 'lift') continue;
+      if (o === part || o.id === part.id) continue;
+      // Drehtisch: Förderer docken an jeder Seite an (Eingang zeigt hinein, Ausgang heraus)
+      if (fam(o) === 'turntable' && FLOW.has(f0) && f0 !== 'curve') {
+        for (const sd of sides(o)) {
+          if (eq(me.dIn, sd.n)) consider(me.inP, sd.P);
+          if (eq(me.dOut, [-sd.n[0], -sd.n[1]])) consider(me.outP, sd.P);
+        }
+        continue;
+      }
+      if (f0 === 'turntable' && FLOW.has(fam(o)) && fam(o) !== 'lift') {
+        const g = geo(o);
+        for (const sd of sides(part)) {
+          if (eq(g.dOut, [-sd.n[0], -sd.n[1]])) consider(sd.P, g.outP);
+          if (eq(g.dIn, sd.n)) consider(sd.P, g.inP);
+        }
+        continue;
+      }
+      if (f0 === 'turntable') continue;
+      if (!FLOW.has(fam(o)) || fam(o) === 'lift') continue;
       const g = geo(o);
       if (FLOW.has(f0)) {
         if (eq(me.dIn, g.dOut)) consider(me.inP, g.outP);   // hinter das andere Band

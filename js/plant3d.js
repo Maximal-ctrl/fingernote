@@ -91,6 +91,14 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const beltTexBase = texOf(64, 8, (c, w2, h2) => { c.fillStyle = '#26292f'; c.fillRect(0, 0, w2, h2); c.fillStyle = '#34383f'; for (let x = 0; x < w2; x += 16) c.fillRect(x, 0, 5, h2); });
   const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(Math.max(1, w), Math.max(1, h), Math.max(1, d)), m); o.position.set(x, y, z); return o; };
   const cyl = (r, len, m, seg = 20, r2) => new THREE.Mesh(new THREE.CylinderGeometry(r2 ?? r, r, len, seg), m);
+  /** Getriebemotor seitlich an der Antriebswelle: Getriebe (grau) + Motor mit Kühlrippen (anthrazit) */
+  const gearMotor = (g, x, y, z) => {
+    const gm = mat(0x6b7480, { m: 0.5, r: 0.4 }), mm = mat(0x3a3f47, { m: 0.4, r: 0.5 });
+    g.add(box(150, 170, 110, gm, x, y, z + 55));
+    const mo = cyl(65, 260, mm, 20); mo.position.set(x, y - 150, z + 55); g.add(mo);
+    for (let i = 0; i < 4; i++) { const f = cyl(72, 10, mm, 20); f.position.set(x, y - 70 - i * 50, z + 55); g.add(f); }
+    g.add(box(70, 60, 70, mat(0x2b2f36), x + 90, y - 150, z + 55));
+  };
 
   // ------------------------------------------------ Plan auswerten
   const parts = (sheet.parts || []).filter((p) => getSym(p.type)?.kind === 'cab');
@@ -135,7 +143,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       g.add(box(w, 120, 40, steel, 0, H_CONV - 20, -h / 2 + 20), box(w, 120, 40, steel, 0, H_CONV - 20, h / 2 - 20));
       const rollers = [];
       for (let x = -w / 2 + 50; x < w / 2; x += 100) { const r = cyl(25, h - 80, rollMat, 14); r.rotation.x = Math.PI / 2; r.position.set(x, H_CONV - 25, 0); g.add(r); rollers.push(r); }
-      g.add(box(200, 180, 140, mat(0x1f5eff, { r: 0.4 }), w / 2 - 160, H_CONV - 190, h / 2 + 80)); // Getriebemotor
+      gearMotor(g, w / 2 - 110, H_CONV - 25, h / 2);
       g.userData.rollers = rollers;
       return g;
     },
@@ -146,7 +154,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       g.add(box(w - 40, 16, h - 70, new THREE.MeshStandardMaterial({ map: bt, roughness: 0.85, metalness: 0.05 }), 0, H_CONV - 8, 0));
       g.userData.beltTex = bt;
       for (const x of [-w / 2 + 30, w / 2 - 30]) { const d = cyl(60, h - 70, steel, 20); d.rotation.x = Math.PI / 2; d.position.set(x, H_CONV - 60, 0); g.add(d); }
-      g.add(box(220, 160, 160, mat(0x1f5eff), w / 2 - 150, H_CONV - 200, h / 2 + 90)); // Antrieb
+      gearMotor(g, w / 2 - 30, H_CONV - 60, h / 2 - 30);
       return g;
     },
     curve(p, w, h) {
@@ -306,6 +314,18 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       const chuck = cyl(45, 90, dark, 16); chuck.position.y = -205; head.add(chuck);
       const bit = cyl(14, 260, mat(0xdfe3e8, { m: 0.9, r: 0.2 }), 10); bit.position.y = -380; head.add(bit);
       g.userData.head = head; g.userData.bit = bit;
+      return g;
+    },
+    turntable(p, w, h) {
+      // Drehtisch: Säule mit Drehantrieb, darauf ein drehbarer Rollentisch
+      const g = new THREE.Group();
+      g.add(cyl(w * 0.18, H_CONV - 160, steelD, 24)); g.children[g.children.length - 1].position.y = (H_CONV - 160) / 2;
+      const ring = cyl(w * 0.42, 60, steel, 40); ring.position.y = H_CONV - 130; g.add(ring);
+      const top = new THREE.Group(); top.position.y = H_CONV; g.add(top);
+      top.add(box(w - 60, 60, 40, steel, 0, -20, -h / 2 + 50), box(w - 60, 60, 40, steel, 0, -20, h / 2 - 50));
+      const rollers = [];
+      for (let x = -w / 2 + 80; x < w / 2 - 40; x += 100) { const r = cyl(25, h - 140, rollMat, 14); r.rotation.x = Math.PI / 2; r.position.set(x, -25, 0); top.add(r); rollers.push(r); }
+      g.userData.top = top; g.userData.rollers = rollers;
       return g;
     },
     camera(p, w, h) {
@@ -473,6 +493,8 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const sources = items.filter((it) => it.fam === 'source');
   const sinks = items.filter((it) => ['pallet', 'bin'].includes(it.fam)).map((it) => ({ it, n: 0 }));
   const chutes = items.filter((it) => it.fam === 'chute');
+  const turns = items.filter((it) => it.fam === 'turntable').map((it) => ({ it, wp: null, ph: 'idle', ang: 0, from: 0, to: 0, t: 0, out: null }));
+  const turnAt = (x, z, pad = 0) => turns.find((q) => { const [lx, lz] = local(q.it, x, z); return Math.abs(lx) < q.it.w / 2 + pad && Math.abs(lz) < q.it.h / 2 + pad; });
   const cams = items.filter((it) => it.fam === 'camera').map((it) => ({ it, flash: 0, last: null, n: 0 }));
   const stoppers = items.filter((it) => it.fam === 'stopper').map((it) => ({ it, open: 0, wait: 0, pos: 0, conv: null, s: 0 }));
   let nokCount = 0;
@@ -591,6 +613,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     for (const st of stations) sigVals.set(`${st.it.p.id}:busy`, !!(st.wp && st.t > 0));
     for (const cm of cams) { const id = cm.it.p.id; sigVals.set(`${id}:part`, !!cm.cur); sigVals.set(`${id}:ok`, !!(cm.cur && cm.cur.insp && !cm.cur.nok)); sigVals.set(`${id}:nok`, !!(cm.cur && cm.cur.nok)); }
     for (const sp of stoppers) sigVals.set(`${sp.it.p.id}:part`, !!sp.waiting);
+    for (const tt of turns) { sigVals.set(`${tt.it.p.id}:part`, !!tt.wp); sigVals.set(`${tt.it.p.id}:turned`, Math.abs(Math.round(tt.ang / (Math.PI / 2))) % 2 === 1 && tt.ph !== 'rot'); }
     for (const lm of limits) {
       // Endlagenschalter: Teil in der Nähe oder ein Schieber/Bohrer in der Nähe steht in seiner Endlage
       let act = near(lm, lm.fam === 'prox' ? 320 : 260);
@@ -641,6 +664,11 @@ export async function openPlant3D(sheet, scale, meta = {}) {
         const ux = (ex - dx) / 10, uz = (ez - dz) / 10;
         const nx = ex + ux * 120, nz = ez + uz * 120;
         const next = convs.find((o) => o !== c && onConv(o, nx, nz, 60));
+        const tt = !next && turnAt(nx, nz, 60);
+        if (tt) {
+          if (tt.ph === 'idle' && !tt.wp) { tt.wp = w; tt.ph = 'in'; tt.dir = [ux, uz]; w.state = 'turn'; w.tt = tt; continue; }
+          ns = len - 110; w.blocked = true; if (w.conv === c) w.s = Math.max(w.s, Math.min(ns, len - 110)); const [px2, pz2] = posOn(c, w.s); w.m.position.set(px2, H_CONV + 80, pz2); continue;
+        }
         const sinkAt = !next && sinks.find((q) => { const [lx, lz] = local(q.it, nx, nz); return Math.abs(lx) < q.it.w / 2 + 500 && Math.abs(lz) < q.it.h / 2 + 500; });
         if (sinkAt) { stackInto(sinkAt, w); continue; }
         // Rutsche am Bandende: Teil gleitet mit Hangabtrieb hinunter
@@ -664,6 +692,47 @@ export async function openPlant3D(sheet, scale, meta = {}) {
       const ud = c.inner.userData;
       if (ud.rollers) for (const r of ud.rollers) r.rotateY(-dt * v / (ud.curveRoll ? 22 : 25));
       if (ud.beltTex) ud.beltTex.offset.x -= dt * v / 120;
+    }
+    // Drehtisch: Teil einziehen → um 90° drehen (Richtung, in der ein Förderer wartet) → ausschieben
+    for (const tt of turns) {
+      const it = tt.it, ud = it.inner.userData, c0 = it.g.position, w = tt.wp;
+      const run = !estopActive() && !gates.some((g) => g.open);
+      if (!w || !run) continue;
+      const P = w.m.position;
+      if (tt.ph === 'in') {
+        const dx = c0.x - P.x, dz = c0.z - P.z, d = Math.hypot(dx, dz), st = v * dt;
+        if (d > st) { P.x += dx / d * st; P.z += dz / d * st; ud.rollers.forEach((r) => r.rotateY(-dt * v / 25)); }
+        else {
+          P.x = c0.x; P.z = c0.z;
+          // Ausgang wählen: links/rechts (90°) bevorzugt, sonst geradeaus
+          const [ux, uz] = tt.dir, R = it.w / 2 + 160;
+          const cand = [[-uz, ux, -1], [uz, -ux, 1], [ux, uz, 0]];
+          const pick = cand.find(([ox, oz]) => convs.some((o) => onConv(o, c0.x + ox * R, c0.z + oz * R, 80))) || cand[0];
+          tt.out = pick; tt.from = tt.ang; tt.to = tt.ang + pick[2] * Math.PI / 2; tt.t = 0; tt.ph = 'rot';
+        }
+      } else if (tt.ph === 'rot') {
+        tt.t = Math.min(1, tt.t + dt / 1.4);
+        const e = tt.t < 0.5 ? 2 * tt.t * tt.t : 1 - Math.pow(-2 * tt.t + 2, 2) / 2; // sanft anfahren und abbremsen
+        const prev = tt.ang; tt.ang = tt.from + (tt.to - tt.from) * e;
+        ud.top.rotation.y = tt.ang; w.m.rotation.y += tt.ang - prev;
+        if (tt.t >= 1) tt.ph = 'out';
+      } else if (tt.ph === 'out') {
+        const [ox, oz] = tt.out, st = v * dt;
+        P.x += ox * st; P.z += oz * st; ud.rollers.forEach((r) => r.rotateY(-dt * v / 25));
+        const R = Math.hypot(P.x - c0.x, P.z - c0.z);
+        if (R > it.w / 2 - 60) {
+          const nx = P.x + ox * 120, nz = P.z + oz * 120;
+          const next = convs.find((o) => onConv(o, nx, nz, 80));
+          const sk = !next && sinkUnder(nx, nz, 500);
+          if (next) {
+            const q = onConv(next, nx, nz, 80);
+            if (wps.some((o) => o !== w && o.conv === next && o.state === 'conv' && Math.abs(o.s - q.s) < 250)) { P.x -= ox * st; P.z -= oz * st; continue; }
+            w.state = 'conv'; w.conv = next; w.s = Math.max(0, q.s);
+          } else if (sk) stackInto(sk, w);
+          else release(w, ox * v, 0, oz * v);
+          tt.wp = null; tt.ph = 'idle'; w.tt = null;
+        }
+      }
     }
     // Stopper: hält Teile an; ohne FUP wird vereinzelt (Teil wartet 1,5 s, dann 0,8 s offen)
     for (const sp of stoppers) {
@@ -951,6 +1020,7 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     scrap = 0; nokCount = 0;
     for (const cm of cams) { cm.last = null; cm.n = 0; cm.cur = null; }
     for (const sp of stoppers) { sp.waiting = null; sp.open = 0; sp.wait = 0; }
+    for (const tt of turns) { tt.wp = null; tt.ph = 'idle'; tt.ang = 0; tt.it.inner.userData.top.rotation.y = 0; }
     for (const rb of robots) { rb.state = 'idle'; rb.carry = null; rb.pose = homePose(rb); applyPose(rb, rb.pose); }
     if (sch) { const S = sch.sim.constructor; sch.sim = new S(sch.sim.sheets, sch.sim.A); buildCtrl(); }
     updateStatus();
@@ -1127,5 +1197,5 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     root.classList.remove('show');
     setTimeout(() => root.remove(), 180);
   }
-  return { close, api: { startSim, stopSim, state: () => ({ running, simT, wps: wps.length, done: sinks.reduce((s, q) => s + q.n, 0), robots: robots.map((r) => r.state), stations: stations.map((s) => !!s.wp), sensors: sensors.map((s) => !!s.hit) }), sch: () => sch } };
+  return { close, api: { startSim, stopSim, state: () => ({ running, simT, wps: wps.length, done: sinks.reduce((s, q) => s + q.n, 0), robots: robots.map((r) => r.state), stations: stations.map((s) => !!s.wp), sensors: sensors.map((s) => !!s.hit), parts: wps.map((w) => [w.state, Math.round(w.m.position.x), Math.round(w.m.position.y), Math.round(w.m.position.z)]) }), sch: () => sch } };
 }
