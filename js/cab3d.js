@@ -10,7 +10,7 @@
 import { el, snap3D, safeFileName, isDarkUI } from './util.js';
 import { canvasRecorder } from './rec3d.js';
 import { toast } from './ui.js';
-import { getSym, partBox, drawSymbol, allSymbols, CABINET_CATEGORIES, symIcon } from './schem-symbols.js';
+import { getSym, partBox, drawSymbol, allSymbols, CABINET_CATEGORIES, symIcon, termLayout, isTerm } from './schem-symbols.js';
 
 const DEPTH = [
   [/^cab_(mcb|rcd|rcbo|spd|timer|impulse|stair|bell)/, 70], [/^cab_main$/, 75], [/^cab_meter/, 65], [/^cab_socket/, 60],
@@ -18,7 +18,7 @@ const DEPTH = [
   [/^cab_(psu|smps)/, 115], [/^cab_term/, 48], [/^cab_holder/, 40], [/^cab_(logo|1214|1212|sm1200|et200|io_rem)/, 75],
   [/^cab_(1511|sm1500|pm1500)/, 130], [/^cab_rpi/, 30], [/^cab_(board|relay8)/, 25], [/^cab_switch/, 105], [/^cab_safety/, 115],
 ];
-const depthOf = (type) => { for (const [re, d] of DEPTH) if (re.test(type)) return d; return 70; };
+const depthOf = (type) => { const sy = getSym(type); if (sy && sy.depth) return sy.depth; for (const [re, d] of DEPTH) if (re.test(type)) return d; return 70; };
 
 /** Bauart für das 3D-Modell */
 function familyOf(p, sym) {
@@ -168,6 +168,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   // ------------------------------------------------ Plan auswerten
   const walls = sheet.walls || [];
   const allParts = (sheet.parts || []).filter((p) => getSym(p.type)?.kind === 'cab');
+  const TL3 = termLayout(allParts);
   let px0 = Infinity, py0 = Infinity, px1 = -Infinity, py1 = -Infinity;
   const plates = walls.filter((w) => w.kind === 'plate');
   for (const w of plates) { px0 = Math.min(px0, w.pts[0], w.pts[2]); px1 = Math.max(px1, w.pts[0], w.pts[2]); py0 = Math.min(py0, w.pts[1], w.pts[3]); py1 = Math.max(py1, w.pts[1], w.pts[3]); }
@@ -230,6 +231,19 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   // Erdungsbolzen
   for (const [x, y] of [[-HW / 2 + 30, -HH / 2 + 30], [HW / 2 - 30, -HH / 2 + 30]]) { const b = cyl(4, 14, mat(0xb08d57, { m: 0.8, r: 0.3 })); b.rotation.x = Math.PI / 2; b.position.set(x, y, zBack + T + 7); housing.add(b); }
 
+  // Gruppenschild: Text quer, schwarz auf weiß (bzw. gelb)
+  const signTex = (p, w, h) => {
+    const cv = document.createElement('canvas'); cv.width = Math.round(w * 8); cv.height = Math.round(h * 8);
+    const c = cv.getContext('2d'); const sym = getSym(p.type);
+    const card = (sym.ops.find((o) => o[0] === 'b' && o[5] && /^#(ffd34d|f6a04d)/.test(o[5])) || [])[5] || '#ffffff';
+    c.fillStyle = card; c.fillRect(0, 0, cv.width, cv.height);
+    c.strokeStyle = '#3d424d'; c.lineWidth = 4; c.strokeRect(2, 2, cv.width - 4, cv.height - 4);
+    const t = p.ref || p.val || '';
+    c.fillStyle = '#111'; c.font = `700 ${Math.round(cv.height * 0.55)}px -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, cv.width / 2, cv.height * (p.val && p.ref ? 0.38 : 0.52));
+    if (p.val && p.ref) { c.font = `600 ${Math.round(cv.height * 0.26)}px -apple-system, "Segoe UI", Roboto, Arial, sans-serif`; c.fillText(p.val, cv.width / 2, cv.height * 0.8); }
+    const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; texCache.push(tx); return tx;
+  };
   // ------------------------------------------------ Texturen der Gerätefront
   const texCache = [];
   const frontTex = (p, w, h, label = true) => {
@@ -274,7 +288,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   function modelDevice(p, sym, w, h, d) {
     const g = new THREE.Group();
     const fam = familyOf(p, sym);
-    const tex = frontTex(p, w, h);
+    const tex = frontTex(isTerm(p, sym) ? { ...p, ref: TL3.num.get(p.id) || '' } : p, w, h);
     const tex2 = () => tex;
     const poles = sym.din ? Math.max(1, Math.round(w / 17.5)) : Math.max(1, Math.round(w / 12));
     if (fam === 'din') {
@@ -315,12 +329,13 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       }
       if (/mpcb/.test(p.type)) { const kn = box(10, 22, 12, mat(0x2b2f36), 0, 5, d + 6); g.add(kn); }
     } else if (fam === 'term') {
-      const tm = /pe/.test(p.type) ? mat(0x2e9e47) : /_n$/.test(p.type) ? mat(0x3e7bd6) : /holder/.test(p.type) ? mat(0x7ed321) : /fuse/.test(p.type) ? mat(0x9aa0a8) : mat(0xc9ccd2);
+      const tm = sym.tcolor ? mat(parseInt(sym.tcolor.slice(1), 16)) : /pe/.test(p.type) ? mat(0x2e9e47) : /_n$/.test(p.type) ? mat(0x3e7bd6) : /holder/.test(p.type) ? mat(0x7ed321) : /fuse/.test(p.type) ? mat(0x9aa0a8) : mat(0xc9ccd2);
       // Klemme: schmal, vorne abgeschrägt (Stufenprofil)
       g.add(box(w * 0.98, h, d * 0.55, tm, 0, 0, d * 0.275));
       g.add(box(w * 0.98, h * 0.62, d * 0.45, tm, 0, 0, d * 0.55 + d * 0.225));
-      if (/pe/.test(p.type)) for (const y of [-7, 9]) g.add(box(w * 0.99, 5, d * 0.46, mat(0xf2d43a), 0, y, d * 0.775));
-      if (!/holder|end/.test(p.type)) {
+      const isPE = sym.tcolor ? sym.tcolor === '#2e9e47' : /pe/.test(p.type);
+      if (isPE) for (const y of [-7, 9]) g.add(box(w * 0.99, 5, d * 0.46, mat(0xf2d43a), 0, y, d * 0.775));
+      if (sym.tcolor ? sym.term : !/holder|end/.test(p.type)) {
         const n = p.type === 'cab_term_bridge' ? 10 : 1;
         for (let i = 0; i < n; i++) {
           const x = -w / 2 + (w / n) * (i + 0.5);
@@ -331,6 +346,15 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
         g.add(frontBox(w * 0.9, Math.min(10, h * 0.18), 1, tex, mat(0xffffff), 0, 0, d + 0.5));
       }
       if (/fuse/.test(p.type)) g.add(box(w * 0.9, h * 0.38, 6, mat(0x2b2f36), 0, -2, d + 3));
+    } else if (fam === 'sign') {
+      // Endhalter/Trennplatte mit Schilderträger: Gruppenbezeichnung oben quer lesbar
+      const tm = mat(parseInt((sym.tcolor || '#8a8f98').slice(1), 16), { r: 0.55 });
+      if (!sym.overlay) { g.add(box(w * 0.98, h, d * 0.55, tm, 0, 0, d * 0.275)); g.add(box(w * 0.98, h * 0.5, d * 0.4, tm, 0, -h * 0.1, d * 0.75)); }
+      const sw = Math.max(18, (String(p.ref || p.val || '').length + 1) * 6), sh = 12;
+      const st = signTex(p, sw, sh);
+      const card = frontBox(sw, sh, 1.2, st, mat(0xffffff), 0, h / 2 - sh / 2 - 2, d + 3);
+      card.rotation.x = -0.35; g.add(card);
+      g.add(box(Math.min(w, 4), 6, 6, tm, 0, h / 2 - sh / 2 - 2, d - 1));
     } else if (fam === 'plc' || fam === 'plc1500') {
       const dk = fam === 'plc1500';
       const bm = dk ? mat(0x3b4048, { r: 0.45 }) : mat(0xdde0e4, { r: 0.5 });
@@ -374,7 +398,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     if (fam === 'dbtn' || fam === 'dlamp') {
       const r1 = cyl(14, 5, mat(0xc9ccd2, { m: 0.6, r: 0.3 }), 28); r1.rotation.x = Math.PI / 2; r1.position.z = 2.5; g.add(r1);
       const r2 = cyl(12, 4, bezel, 28); r2.rotation.x = Math.PI / 2; r2.position.z = 6; g.add(r2);
-      const c = colorOf(p.type);
+      const c = sym.tcolor ? parseInt(sym.tcolor.slice(1), 16) : colorOf(p.type);
       const cap = cyl(10, fam === 'dlamp' ? 8 : 5, mat(c, { r: fam === 'dlamp' ? 0.2 : 0.45, em: fam === 'dlamp' ? c : 0x000000, ei: 0.35, op: fam === 'dlamp' ? 0.9 : undefined }), 28);
       cap.rotation.x = Math.PI / 2; cap.position.z = 10; g.add(cap);
       if (/sel|key/.test(p.type)) g.add(box(4, 16, 6, mat(0x2b2f36), 0, 0, 14));
@@ -533,7 +557,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     const b = partBox(p);
     const w = R(b.x1 - b.x0), h = R(b.y1 - b.y0);
     const onRail = railList.find((r) => Math.abs(r.pts[1] - p.y) < 0.01);
-    const base = onRail ? (onRail.h || ((onRail.t || 7) / k > 20 ? 7.5 : 5.5)) : 0;
+    const base = (onRail ? (onRail.h || ((onRail.t || 7) / k > 20 ? 7.5 : 5.5)) : 0) + (sym.overlay && !sym.sign ? 42 : 0);
     const d = depthOf(p.type);
     const g = modelDevice(p, sym, w, h, d);
     g.position.set(X((b.x0 + b.x1) / 2), Y((b.y0 + b.y1) / 2), base);
@@ -980,10 +1004,11 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     const rails = walls.filter((r) => r.kind === 'rail' && Math.abs(r.pts[1] - r.pts[3]) < 0.01).map((r) => ({ y: Y(r.pts[1]), x0: Math.min(X(r.pts[0]), X(r.pts[2])), x1: Math.max(X(r.pts[0]), X(r.pts[2])) }));
     for (let i = 0; i < ds.length; i++) for (let j = i + 1; j < ds.length; j++) {
       const a = ds[i], b = ds[j];
+      if (a.sym.overlay || b.sym.overlay) continue; // Brücken, Aufsteckschilder, Kammschienen sitzen auf anderen Geräten
       if (a.x0 + e < b.x1 && b.x0 + e < a.x1 && a.y0 + e < b.y1 && b.y0 + e < a.y1) out.push(['err', a, `Überschneidet sich mit ${nm(b)}.`, mv(b, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, `${b.p.ref || 'Gerät'} auf freien Platz`)]);
     }
     for (const d of ds) {
-      if (d.din && !/Aufsteck/.test(d.sym.name) && !rails.some((r) => d.y0 - e <= r.y && r.y <= d.y1 + e && d.x0 < r.x1 && r.x0 < d.x1)) {
+      if (d.din && !d.sym.overlay && !/Aufsteck/.test(d.sym.name) && !rails.some((r) => d.y0 - e <= r.y && r.y <= d.y1 + e && d.x0 < r.x1 && r.x0 < d.x1)) {
         const cxd = (d.x0 + d.x1) / 2, cyd = (d.y0 + d.y1) / 2, r = rails.slice().sort((a2, b2) => Math.abs(a2.y - cyd) - Math.abs(b2.y - cyd))[0];
         out.push(['warn', d, 'Hutschienengerät sitzt nicht auf einer Hutschiene.', r ? mv(d, Math.max(r.x0 + (d.x1 - d.x0) / 2, Math.min(r.x1 - (d.x1 - d.x0) / 2, cxd)), r.y, 'Auf die nächste Hutschiene setzen') : null]);
       }
@@ -994,6 +1019,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     const refs = new Map();
     for (const d of ds) {
       const r = String(d.p.ref || '').trim();
+      if (!r && (d.sym.overlay || /Zubehör|Schilder|Abschluss|Endhalter|Brücken|Beschriftung|Kabelverschraub|Schienen|Erden/.test(d.sym.sub || ''))) continue;
       if (!r) { if (!/klemm|kanal|schiene|duct|rail|endhalter|abdeck|brücke|querverbind|schild|beschrift|trennplatte|zubehör/i.test(d.sym.name + ' ' + d.p.type)) out.push(['warn', d, 'Ohne Betriebsmittelkennzeichen (z. B. -K1) – im Plan unter „Eigenschaften“ eintragen.']); continue; }
       if (/^-?X/i.test(r) || /klemm/i.test(d.sym.name)) continue;
       if (refs.has(r)) out.push(['warn', d, `Kennzeichen ${r} ist doppelt vergeben (auch ${refs.get(r).sym.name.replace(/\s*\(.*\)$/, '')}).`]); else refs.set(r, d);
@@ -1001,7 +1027,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     // Platzreserve je Hutschiene (üblich: rund 20 % frei für spätere Erweiterungen)
     rails.forEach((r, ri) => {
       const L = r.x1 - r.x0; if (L < 1) return;
-      const used = ds.filter((d) => d.y0 - e <= r.y && r.y <= d.y1 + e && d.x0 < r.x1 && r.x0 < d.x1).reduce((a2, d) => a2 + Math.min(d.x1, r.x1) - Math.max(d.x0, r.x0), 0);
+      const used = ds.filter((d) => !d.sym.overlay && d.y0 - e <= r.y && r.y <= d.y1 + e && d.x0 < r.x1 && r.x0 < d.x1).reduce((a2, d) => a2 + Math.min(d.x1, r.x1) - Math.max(d.x0, r.x0), 0);
       const pct = Math.round(used / L * 100);
       if (pct > 80) out.push(['warn', null, `Hutschiene ${ri + 1} ist zu ${Math.min(100, pct)} % belegt – weniger als 20 % Reserve für Erweiterungen.`]);
     });
@@ -1150,17 +1176,32 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     placeBtn.classList.toggle('on', show);
     if (!show) { placeType = null; ghost.visible = false; return; }
     const all = allSymbols();
-    palette.replaceChildren(el('div', { class: 'p3d-h' }, 'Gerät wählen, dann auf Montageplatte, Tür oder Wand tippen'),
-      ...CABINET_CATEGORIES.map((cat) => {
-        const list = Object.entries(all).filter(([, v]) => v.kind === 'cab' && v.cat === cat && !v.plant);
-        if (!list.length) return null;
-        return el('div', null, el('div', { class: 'p3d-sub' }, cat.replace('Schaltschrank – ', '')),
-          el('div', { class: 'p3d-chips' }, list.map(([k2, v]) => {
-            const b = el('button', { class: `p3d-chip ${placeType === k2 ? 'on' : ''}`, type: 'button', dataset: { type: k2 } }, symIcon(k2), v.name.replace(/\s*\(.*\)$/, ''));
-            b.addEventListener('click', () => { placeType = placeType === k2 ? null : k2; palette.querySelectorAll('.p3d-chip').forEach((x) => x.classList.toggle('on', x === b && !!placeType)); });
-            return b;
-          })));
-      }).filter(Boolean));
+    // über 1000 Geräte: Suche + einklappbare Kategorien, Chips erst beim Aufklappen erzeugen
+    const chip = ([k2, v]) => {
+      const b = el('button', { class: `p3d-chip ${placeType === k2 ? 'on' : ''}`, type: 'button', dataset: { type: k2 }, title: v.name }, symIcon(k2), v.name.replace(/\s*\(.*\)$/, ''));
+      b.addEventListener('click', () => { placeType = placeType === k2 ? null : k2; palette.querySelectorAll('.p3d-chip').forEach((x) => x.classList.toggle('on', x === b && !!placeType)); });
+      return b;
+    };
+    const body = el('div');
+    const search = el('input', { class: 'inp p3d-search', type: 'search', placeholder: 'Gerät suchen, z. B. C16, Schütz, Klemme 4' });
+    const render = () => {
+      const q = search.value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+      body.replaceChildren();
+      for (const cat of CABINET_CATEGORIES) {
+        const list = Object.entries(all).filter(([k2, v]) => v.kind === 'cab' && v.cat === cat && !v.plant && (!q || words.every((w) => `${v.name} ${v.sub || ''} ${v.val || ''} ${k2}`.toLowerCase().includes(w))));
+        if (!list.length) continue;
+        const det = el('details', { class: 'p3d-cat' }, el('summary', { class: 'p3d-sub' }, `${cat.replace('Schaltschrank – ', '')} · ${list.length}`));
+        const fill = () => { if (det.dataset.f) return; det.dataset.f = '1'; det.append(el('div', { class: 'p3d-chips' }, list.slice(0, 300).map(chip))); };
+        det.addEventListener('toggle', () => { if (det.open) fill(); });
+        if (q || cat === 'Schaltschrank') { det.open = true; fill(); }
+        body.append(det);
+      }
+      if (!body.children.length) body.append(el('div', { class: 'p3d-sub' }, 'Nichts gefunden'));
+    };
+    let tmr = 0;
+    search.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(render, 180); });
+    palette.replaceChildren(el('div', { class: 'p3d-h' }, 'Gerät wählen, dann auf Montageplatte, Tür oder Wand tippen'), search, body);
+    render();
   }
   function placeAt(cx2, cy2) {
     if (!meta.onPlace) return;

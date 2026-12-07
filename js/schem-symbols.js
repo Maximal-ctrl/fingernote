@@ -8,6 +8,7 @@
 //  ['a', cx,cy,r, a0,a1]         Bogen (Grad, im Uhrzeigersinn)
 //  ['p', [x,y,...], close, fill] Linienzug
 //  ['t', x,y, text, size]        Text (wird nie gedreht)
+import { cabinetCatalog, CAB_EXTRA_CATS } from './cabparts.js';
 
 function arrow(x1, y1, x2, y2, s = 1.6) {
   const a = Math.atan2(y2 - y1, x2 - x1);
@@ -207,6 +208,7 @@ Object.assign(SYMBOLS, {
   ...installSymbols(),
   ...siemensSymbols(),
   ...cabinetSymbols(),
+  ...cabinetCatalog(cab),
   ...plantSymbols(),
   ...driveSymbols(),
 });
@@ -255,37 +257,59 @@ function siemensSymbols() {
 export function cab(name, w, h, prefix, o = {}) {
   const x0 = -w / 2, y0 = -h / 2;
   const ops = [['r', x0, y0, w, h, o.fill || '#eef0f3']];
+  // leichte Kante rechts/unten – wirkt plastischer
+  if (w >= 10 && h >= 10 && !o.flat) ops.push(['b', x0 + w - 1.1, y0 + 0.6, 0.6, h - 1.2, 'rgba(0,0,0,.07)'], ['b', x0 + 0.6, y0 + h - 1.1, w - 1.2, 0.6, 'rgba(0,0,0,.07)']);
+  let labY = o.labY ?? null;
   if (o.din) {
-    // Anschlussreihen oben/unten mit Schrauben je Pol
+    // Anschlussreihen oben/unten mit Schrauben (Schlitz) je Pol und Klemmenbezeichnung
     const poles = o.poles || Math.max(1, Math.round(w / 17.5));
     ops.push(['b', x0 + 0.5, y0 + 0.5, w - 1, 11, '#dde1e7'], ['b', x0 + 0.5, h / 2 - 11.5, w - 1, 11, '#dde1e7']);
+    const nums = o.nums || (o.lever || o.test ? defaultNums(poles, o.npole) : null);
     for (let i = 0; i < poles; i++) {
       const cx = x0 + (w / poles) * (i + 0.5);
-      if (w / poles >= 8) ops.push(['c', cx, y0 + 6, 2.2, '#ffffff'], ['c', cx, h / 2 - 6, 2.2, '#ffffff']);
+      if (w / poles >= 8) {
+        ops.push(['c', cx, y0 + 6, 2.2, '#ffffff'], ['l', cx - 1.5, y0 + 6 + 0.9, cx + 1.5, y0 + 6 - 0.9], ['c', cx, h / 2 - 6, 2.2, '#ffffff'], ['l', cx - 1.5, h / 2 - 6 + 0.9, cx + 1.5, h / 2 - 6 - 0.9]);
+        if (nums && w / poles >= 11) ops.push(['t', cx + 4.4, y0 + 6.2, nums[0][i], 2, 'center', '#5a6170'], ['t', cx + 4.4, h / 2 - 5.8, nums[1][i], 2, 'center', '#5a6170']);
+      }
     }
   }
   if (o.din && h >= 80) {
-    // Frontbuckel (45 mm hohe Abdeckung) – typisch für Reiheneinbaugeräte
+    // Frontbuckel (45 mm hohe Abdeckung) – typisch für Reiheneinbaugeräte, oben ein Schildfeld für das BMK
     ops.push(['r', x0 + 0.6, -22.5, w - 1.2, 45, o.hump || '#f6f7f9']);
+    if (w >= 12 && !o.noLabel) { ops.push(['b', x0 + 1.4, -21.8, w - 2.8, 9.4, '#ffffff']); labY = labY ?? -17.1; }
   }
   if (o.lever) {
     const lw = Math.min(6, w * 0.32);
-    ops.push(['r', -lw / 2, -11, lw, 15, '#2b2f36'], ['b', -lw / 2 + 0.6, -10, lw - 1.2, 3, '#4a505a']);
-    if (w >= 15) ops.push(['t', 0, 9.5, 'I', 2.2], ['t', 0, -14, '0', 2.2]);
+    ops.push(['r', -lw / 2, -10, lw, 14, o.leverC || '#2b2f36'], ['b', -lw / 2 + 0.6, -9, lw - 1.2, 3, '#4a505a']);
+    if (w >= 15) ops.push(['t', 0, 7.6, 'I', 2.2]);
   }
   if (o.test) ops.push(['r', x0 + w - 7, 12, 5, 5, '#e9c46a'], ['t', x0 + w - 4.5, 19.5, 'T', 2]);
   if (o.pushin) {
     for (let i = 0; i < o.pushin; i++) {
       const cx = x0 + (w / o.pushin) * (i + 0.5), pw = Math.min(3.6, (w / o.pushin) * 0.7);
-      ops.push(['b', cx - pw / 2, y0 + 2, pw, 5, '#f08c00'], ['b', cx - pw / 2, h / 2 - 7, pw, 5, '#f08c00']);
+      ops.push(['b', cx - pw / 2, y0 + 2, pw, 5, o.pushC || '#f08c00'], ['b', cx - pw / 2, h / 2 - 7, pw, 5, o.pushC || '#f08c00']);
     }
   }
-  if (o.leds) for (let i = 0; i < o.leds; i++) ops.push(['c', x0 + 4 + i * 4, y0 + (o.ledY ?? 14), 1.1, i % 3 === 0 ? '#2ec05a' : '#9be3a9']);
+  if (o.leds) for (let i = 0; i < o.leds; i++) ops.push(['c', x0 + 4 + (i % 12) * 4, y0 + (o.ledY ?? 14) + Math.floor(i / 12) * 4, 1.1, i % 3 === 0 ? '#2ec05a' : '#9be3a9']);
   if (o.window) ops.push(['r', x0 + w * 0.2, y0 + h * 0.3, w * 0.6, h * 0.25, '#ffffff'], ['l', x0 + w * 0.25, y0 + h * 0.37, x0 + w * 0.75, y0 + h * 0.37], ['l', x0 + w * 0.25, y0 + h * 0.43, x0 + w * 0.6, y0 + h * 0.43]);
-  if (o.siemens) ops.push(['b', x0 + 0.5, y0 + h * 0.17, w - 1, 2.5, '#009999']);
+  if (o.siemens) ops.push(['b', x0 + 0.5, y0 + h * 0.17, w - 1, 2.5, o.stripe || '#009999']);
+  if (o.stripe && !o.siemens) ops.push(['b', x0 + 0.5, y0 + h * 0.17, w - 1, 2.5, o.stripe]);
   if (o.color) ops.push(['b', x0 + 0.5, y0 + 0.5, w - 1, h - 1, o.color]);
   if (o.extra) ops.push(...o.extra);
-  return { name, cat: o.cat || 'Schaltschrank', prefix, val: o.val || '', kind: 'cab', pins: [], ops, cw: w, ch: h, din: !!o.din || h <= 100, model: o.model || '', mount: o.mount || 'plate' };
+  return {
+    name, cat: o.cat || 'Schaltschrank', prefix, val: o.val || '', kind: 'cab', pins: [], ops, cw: w, ch: h, din: !!o.din || h <= 100, model: o.model || '', mount: o.mount || 'plate',
+    ...(labY != null ? { labY } : {}), ...(o.sub ? { sub: o.sub } : {}), ...(o.depth ? { depth: o.depth } : {}), ...(o.term ? { term: true } : {}), ...(o.sign ? { sign: true } : {}),
+    ...(o.overlay ? { overlay: true } : {}), ...(o.tcolor ? { tcolor: o.tcolor } : {}), ...(o.tags ? { tags: o.tags } : {}), ...(o.leverC ? { leverC: o.leverC } : {}),
+  };
+}
+/** Klemmenbezeichnung von Schutz- und Schaltgeräten: oben 1 3 5 (N), unten 2 4 6 (N) */
+function defaultNums(poles, npole) {
+  const top = [], bot = [];
+  for (let i = 0; i < poles; i++) {
+    if (npole && i === poles - 1) { top.push('N'); bot.push('N'); continue; }
+    top.push(String(2 * i + 1)); bot.push(String(2 * i + 2));
+  }
+  return [top, bot];
 }
 
 function cabinetSymbols() {
@@ -293,9 +317,9 @@ function cabinetSymbols() {
   return {
     cab_mcb1: cab('Leitungsschutzschalter 1-polig', 17.5, 90, 'F', { din: true, lever: true, poles: 1, val: 'B16' }),
     cab_mcb3: cab('Leitungsschutzschalter 3-polig', 52.5, 90, 'F', { din: true, lever: true, poles: 3, val: 'B16' }),
-    cab_rcd2: cab('Fehlerstromschutzschalter 2-polig', 35, 90, 'F', { din: true, lever: true, test: true, poles: 2, val: '40 A / 30 mA' }),
-    cab_rcd4: cab('Fehlerstromschutzschalter 4-polig', 70, 90, 'F', { din: true, lever: true, test: true, poles: 4, val: '40 A / 30 mA' }),
-    cab_rcbo: cab('FI/LS-Schalter 1+N', 35, 90, 'F', { din: true, lever: true, test: true, poles: 2, val: 'B16 / 30 mA' }),
+    cab_rcd2: cab('Fehlerstromschutzschalter 2-polig', 35, 90, 'F', { din: true, npole: true, lever: true, test: true, poles: 2, val: '40 A / 30 mA' }),
+    cab_rcd4: cab('Fehlerstromschutzschalter 4-polig', 70, 90, 'F', { din: true, npole: true, lever: true, test: true, poles: 4, val: '40 A / 30 mA' }),
+    cab_rcbo: cab('FI/LS-Schalter 1+N', 35, 90, 'F', { din: true, npole: true, lever: true, test: true, poles: 2, val: 'B16 / 30 mA' }),
     cab_main: cab('Hauptschalter / Lasttrennschalter 3-polig', 52.5, 90, 'Q', { din: true, lever: true, poles: 3, val: '63 A' }),
     cab_spd: cab('Überspannungsschutz 4-polig', 70, 90, 'F', { din: true, poles: 4, window: true, val: 'Typ 2' }),
     cab_contactor: cab('Schütz (3RT2 Baugröße S00)', 45, 57.5, 'Q', { window: true, siemens: true, val: '24 V DC' }),
@@ -332,9 +356,9 @@ function cabinetSymbols() {
     cab_sm1500: cab('S7-1500 Signalmodul', 35, 147, 'A', { cat: P, siemens: true, fill: '#3b4048', leds: 6, ledY: 10, model: 'plc1500' }),
     cab_pm1500: cab('S7-1500 Stromversorgung PM', 50, 147, 'T', { cat: P, siemens: true, fill: '#3b4048', model: 'plc1500' }),
     cab_et200: cab('ET 200SP Interfacemodul', 50, 117, 'A', { cat: P, siemens: true, fill: '#d8dbe0', leds: 6, ledY: 12, pushin: 4, model: 'plc' }),
-    cab_term: cab('Durchgangsklemme 2,5 mm²', 5.2, 56, 'X', { cat: D, color: '#c9ccd2', pushin: 1, model: 'term' }),
-    cab_term_pe: cab('Schutzleiterklemme (PE)', 5.2, 56, 'X', { cat: D, extra: [['b', -2.1, -27.5, 4.2, 55, '#2e9e47'], ['b', -2.1, -10, 4.2, 6, '#f2d43a'], ['b', -2.1, 6, 4.2, 6, '#f2d43a']] }),
-    cab_term_n: cab('N-Klemme', 5.2, 56, 'X', { cat: D, color: '#3e7bd6', pushin: 1, model: 'term' }),
+    cab_term: cab('Durchgangsklemme 2,5 mm²', 5.2, 56, 'X', { term: true, cat: D, color: '#c9ccd2', pushin: 1, model: 'term' }),
+    cab_term_pe: cab('Schutzleiterklemme (PE)', 5.2, 56, 'X', { term: true, cat: D, extra: [['b', -2.1, -27.5, 4.2, 55, '#2e9e47'], ['b', -2.1, -10, 4.2, 6, '#f2d43a'], ['b', -2.1, 6, 4.2, 6, '#f2d43a']] }),
+    cab_term_n: cab('N-Klemme', 5.2, 56, 'X', { term: true, cat: D, color: '#3e7bd6', pushin: 1, model: 'term' }),
     cab_term_end: cab('Endhalter', 9, 40, 'X', { cat: D, color: '#8a8f98' }),
     cab_door_btn: cab('Befehlsgerät ⌀22 (Taster)', 30, 30, 'S', { cat: D, mount: 'door', fill: '#ffffff', extra: [['c', 0, 0, 11, '#16161a'], ['c', 0, 0, 8.5, '#4caf50']] }),
     cab_door_lamp: cab('Leuchtmelder ⌀22', 30, 30, 'P', { cat: D, mount: 'door', fill: '#ffffff', extra: [['c', 0, 0, 11, '#16161a'], ['c', 0, 0, 8.5, '#ffd34d']] }),
@@ -357,8 +381,8 @@ function cabinetSymbols() {
       ...Array.from({ length: 8 }, (_, i) => ['r', -24 + (i % 2) * 26, -30 + Math.floor(i / 2) * 15, 22, 12, '#2b2f36']), ['b', -28, -50, 56, 10, '#d62828'], ['t', 0, -45, 'ETHERNET', 3.5, 'center', '#ffffff']] }),
     cab_safety: cab('Sicherheitsrelais (Not-Halt-Schaltgerät)', 22.5, 100, 'K', { cat: S, fill: '#f2c500', din: false, model: 'safety', pushin: 2, leds: 4, ledY: 22, extra: [['r', -9, -8, 18, 22, '#3d424d'], ['t', 0, 3, 'SAFE', 3, 'center', '#ffffff']] }),
     cab_coupler_pi: cab('Relaismodul Push-in 6,2 mm', 6.2, 96, 'K', { cat: S, fill: '#d9dce1', pushin: 1, leds: 1, ledY: 30, model: 'term' }),
-    cab_term_fuse: cab('Sicherungsklemme 5×20', 8.2, 75, 'F', { cat: D, fill: '#9aa0a8', model: 'term', extra: [['r', -3.5, -14, 7, 28, '#2b2f36']] }),
-    cab_term_2: cab('Doppelstockklemme 2,5 mm²', 5.2, 70, 'X', { cat: D, color: '#c9ccd2', pushin: 1, model: 'term', extra: [['b', -2.6, -3, 5.2, 6, '#ffffff']] }),
+    cab_term_fuse: cab('Sicherungsklemme 5×20', 8.2, 75, 'F', { term: true, cat: D, fill: '#9aa0a8', model: 'term', extra: [['r', -3.5, -14, 7, 28, '#2b2f36']] }),
+    cab_term_2: cab('Doppelstockklemme 2,5 mm²', 5.2, 70, 'X', { term: true, cat: D, color: '#c9ccd2', pushin: 1, model: 'term', extra: [['b', -2.6, -3, 5.2, 6, '#ffffff']] }),
     cab_term_bridge: cab('Klemmenblock mit Brücke (10 Klemmen)', 52, 56, 'X', { cat: D, fill: '#c9ccd2', model: 'term', pushin: 10, extra: [['b', -24, -3, 48, 3, '#d62828']] }),
     cab_io_rem: cab('Remote-I/O-Modul (Push-in)', 12.5, 120, 'A', { cat: P, fill: '#d9dce1', pushin: 2, leds: 3, ledY: 12, model: 'plc' }),
     // ---- Tür
@@ -524,7 +548,7 @@ function installSymbols() {
 }
 
 export const CATEGORIES = ['Eigene Bauteile', 'Kontakte & Schalter', 'Relais & Schutz', 'Verbraucher & Melder', 'Antriebe & Ventile', 'Sensoren', 'Quellen & Erde', 'Verbindungen', 'Siemens SPS', 'Passiv', 'Halbleiter', 'Installation', 'Installation – Raum'];
-export const CABINET_CATEGORIES = ['Eigene Bauteile', 'Schaltschrank', 'Schaltschrank – SPS', 'Schaltschrank – Tür & Klemmen', 'Schaltschrank – Außen'];
+export const CABINET_CATEGORIES = ['Eigene Bauteile', 'Allgemeine Bauteile', 'Schaltschrank', 'Schaltschrank – SPS', 'Schaltschrank – Tür & Klemmen', 'Schaltschrank – Außen', ...CAB_EXTRA_CATS.filter((c) => c !== 'Allgemeine Bauteile')];
 export const PLANT_CATEGORIES = ['Eigene Bauteile', 'Anlage – Fördertechnik', 'Anlage – Maschinen & Roboter', 'Anlage – Sicherheit & Bedienung'];
 export const INSTALL_CATEGORIES = ['Eigene Bauteile', 'Installation', 'Installation – Raum', 'Verbraucher & Melder', 'Relais & Schutz', 'Kontakte & Schalter', 'Verbindungen', 'Quellen & Erde', 'Passiv', 'Halbleiter'];
 
@@ -638,4 +662,46 @@ export function drawSymbol(pen, part, color) {
       default: break;
     }
   }
+}
+
+/**
+ * Klemmleisten auswerten: Klemmen je Hutschienen-Reihe von links nach rechts, Gruppenschilder (Endhalter mit Schild)
+ * beginnen einen neuen Abschnitt. Liefert die Klemmennummer je Klemme (fortlaufend je Leistenname, p.num überschreibt)
+ * und die Abschnitte { name, sub, sign, x0, x1, y0, terms } zum Zeichnen der Klammern.
+ */
+export function isTerm(p, sy = getSym(p.type)) { return !!sy && (sy.term || (/^cab_term(_|$)/.test(p.type) && !/^cab_term_end$/.test(p.type))); }
+export function termLayout(parts) {
+  const rows = new Map();
+  for (const p of parts) {
+    const sy = getSym(p.type);
+    if (!sy || sy.kind !== 'cab' || (p.mount || sy.mount || 'plate') !== 'plate') continue;
+    const r = Math.round(p.y * 2);
+    if (!rows.has(r)) rows.set(r, []);
+    rows.get(r).push({ p, sy, b: partBox(p) });
+  }
+  const num = new Map(), sections = [], counter = new Map();
+  for (const row of rows.values()) {
+    row.sort((a, b) => a.b.x0 - b.b.x0 || (a.sy.sign ? -1 : 1));
+    let cur = null;
+    for (const { p, sy, b } of row) {
+      if (sy.sign) {
+        cur = { name: (p.ref || p.val || '').trim(), sub: p.ref && p.val ? p.val : '', sign: p, x0: b.x0, x1: b.x1, y0: b.y0, terms: [], row: p.y };
+        sections.push(cur);
+        continue;
+      }
+      if (isTerm(p, sy)) {
+        const nm = cur && cur.sign ? cur.name : (p.ref || '').trim();
+        if (!cur || (!cur.sign && cur.name !== nm)) { cur = { name: nm, sub: '', sign: null, x0: b.x0, x1: b.x1, y0: b.y0, terms: [], row: p.y }; sections.push(cur); }
+        let n = (counter.get(cur.name) || 0) + 1;
+        if (p.num && /^\d+$/.test(String(p.num))) n = +p.num;
+        counter.set(cur.name, n);
+        num.set(p.id, p.num ? String(p.num) : String(n));
+        cur.terms.push(p); cur.x1 = Math.max(cur.x1, b.x1); cur.y0 = Math.min(cur.y0, b.y0);
+        continue;
+      }
+      if (sy.overlay) continue; // Brücken/Markierer unterbrechen die Leiste nicht
+      cur = null; // anderes Gerät / Endhalter: Abschnitt endet
+    }
+  }
+  return { num, sections };
 }

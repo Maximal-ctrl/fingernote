@@ -7,13 +7,13 @@
  * alte und neue Programmteile), offline kommt sie aus dem Gerätespeicher.
  * Bei jeder Veröffentlichung VERSION erhöhen.
  */
-const VERSION = 'fingernote-v4.77';
+const VERSION = 'fingernote-v4.78';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/glass.css', 'js/boot.js',
   'js/app.js', 'js/util.js', 'js/db.js', 'js/store.js', 'js/ink.js', 'js/shapes.js', 'js/tools.js',
   'js/ruler.js', 'js/rec3d.js', 'js/phasor.js', 'js/symed.js', 'js/importers.js', 'js/editor.js', 'js/plants.js', 'js/editor-ui.js', 'js/library.js', 'js/ui.js', 'js/icons.js',
   'js/pickers.js', 'js/pdfio.js', 'js/accounts.js', 'js/config.js', 'js/msnotes.js', 'js/gdrive.js', 'js/legal.js', 'js/friends.js', 'js/friends-ui.js', 'js/world.js', 'js/schematic.js', 'js/schem-symbols.js',
-  'lib/pdf.min.js', 'lib/pdf.worker.min.js', 'lib/three.module.min.js', 'lib/OrbitControls.js', 'js/cab3d.js', 'js/cabwire.js', 'js/sim.js', 'js/plant3d.js', 'js/fup.js', 'js/qetlib.js', 'js/circuits.js', 'js/audio.js', 'js/kop.js', 'js/calc.js', 'js/lupe.js', 'js/quiz.js',
+  'lib/pdf.min.js', 'lib/pdf.worker.min.js', 'lib/three.module.min.js', 'lib/OrbitControls.js', 'js/cab3d.js', 'js/cabwire.js', 'js/cabparts.js', 'js/sim.js', 'js/plant3d.js', 'js/fup.js', 'js/qetlib.js', 'js/circuits.js', 'js/audio.js', 'js/kop.js', 'js/calc.js', 'js/lupe.js', 'js/quiz.js',
   'apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
 ];
 

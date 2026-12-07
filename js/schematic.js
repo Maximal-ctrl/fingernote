@@ -4,7 +4,7 @@ import { el, uid, clamp, debounce, safeFileName, dateStamp, getSettings, saveSet
 import { icon } from './icons.js';
 import { toast, dialog, menu, prompt, confirm, progress, closePopover, popover, toggle } from './ui.js';
 import { openSymbolEditor } from './symed.js';
-import { NORM, SYMBOLS, CATEGORIES, INSTALL_CATEGORIES, CABINET_CATEGORIES, PLANT_CATEGORIES, cab, xf, partPins, partBox, isVertical, drawSymbol, getSym, registerCustom, unregisterCustom, allSymbols } from './schem-symbols.js';
+import { NORM, SYMBOLS, CATEGORIES, INSTALL_CATEGORIES, CABINET_CATEGORIES, PLANT_CATEGORIES, cab, xf, termLayout, isTerm, partPins, partBox, isVertical, drawSymbol, getSym, registerCustom, unregisterCustom, allSymbols } from './schem-symbols.js';
 import * as store from './store.js';
 import { buildPdf } from './pdfio.js';
 import { field } from './pickers.js';
@@ -577,7 +577,19 @@ function drawCabExtras(pen, sh, S, cab) {
   }
   // Geräteliste rechts neben der Platte
   if (!cab.list) return;
-  const devs = sh.parts.filter((p) => getSym(p.type)?.kind === 'cab' && p.ref).sort((a, b) => a.ref.localeCompare(b.ref, 'de', { numeric: true }));
+  // Klemmen nicht einzeln, sondern je Klemmleiste/Abschnitt als eine Zeile (Anzahl und Nummernbereich)
+  const TLd = termLayout(sh.parts), strips = new Map();
+  for (const sc of TLd.sections) {
+    if (!sc.name) continue;
+    const e = strips.get(sc.name) || { ref: sc.name, n: 0, nums: [], sub: '' };
+    e.n += sc.terms.length; e.nums.push(...sc.terms.map((q) => +TLd.num.get(q.id)).filter((v) => !isNaN(v)));
+    if (sc.sub && !e.sub) e.sub = sc.sub;
+    strips.set(sc.name, e);
+  }
+  const devs = [
+    ...sh.parts.filter((p) => { const sy = getSym(p.type); return sy?.kind === 'cab' && p.ref && !isTerm(p, sy) && !sy.sign && !sy.overlay; }),
+    ...[...strips.values()].filter((e) => e.n).map((e) => ({ ref: e.ref, type: '__strip', val: e.sub, _name: `Klemmleiste – ${e.n} Klemmen (${Math.min(...e.nums)}–${Math.max(...e.nums)})` })),
+  ].sort((a, b) => a.ref.localeCompare(b.ref, 'de', { numeric: true }));
   const tx = right + 12, tw = S.w - 10 - tx;
   if (!devs.length || tw < 55) return;
   const rh = 3.4, ty0 = 22;
@@ -591,7 +603,7 @@ function drawCabExtras(pen, sh, S, cab) {
   devs.slice(0, maxRows).forEach((p, i) => {
     const y = ty0 + rh * (i + 1);
     pen.poly([tx, y, tx + tw, y, tx + tw, y + rh, tx, y + rh], true, i % 2 ? '#fafbfe' : '#ffffff', '#c9d0e0', 0.15);
-    const name = getSym(p.type).name;
+    const name = p._name || getSym(p.type).name;
     const maxC = Math.floor((tw - c1 - c3) / 1.05);
     pen.text(tx + 1, y + 2.4, p.ref, 2, 'left', '#16161a', 'alphabetic', true);
     pen.text(tx + c1 + 1, y + 2.4, name.length > maxC ? name.slice(0, maxC - 1) + '…' : name, 1.9, 'left', '#16161a');
@@ -713,6 +725,7 @@ export function renderSheet(pen, sheets, idx, A, meta = {}, opt = {}) {
   for (const [x, y] of A.junctions[idx] || []) pen.circle(x, y, 0.75, INK, null);
 
   // Bauteile
+  const TL = sh.parts.some((q) => getSym(q.type)?.kind === 'cab') ? termLayout(sh.parts) : null;
   for (const part of sh.parts) {
     const sym = getSym(part.type);
     if (!sym) continue;
@@ -733,6 +746,29 @@ export function renderSheet(pen, sheets, idx, A, meta = {}, opt = {}) {
       pen.poly([lx - 0.75, ly, lx - 0.75, ly - 0.9, lx + 0.75, ly - 0.9, lx + 0.75, ly], false, null, '#9a9aa3');
     }
     if (sym.kind === 'gnd' || sym.kind === 'deco') continue;
+    if (sym.kind === 'cab' && TL && (sym.sign || isTerm(part, sym))) {
+      // Klemmen: Nummer auf dem Markierer · Gruppenschild: Text im Schild
+      const bw = box.x1 - box.x0, cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2;
+      const tc = isSel ? SEL : '#16161a';
+      if (sym.sign) {
+        const t = part.ref || part.val || '';
+        if (t) pen.text(cx + 0.35, cy - 1.2, t, Math.min(1.9, Math.max(0.8, bw * 0.62)), 'center', tc, 'middle', true, true);
+      } else {
+        const n = TL.num.get(part.id) || '';
+        const k = part.k || 0.2, mid = xf(part, 0, 0);
+        if (n) pen.text(mid[0], mid[1], n, Math.min(n.length > 2 ? 1.4 : 1.8, Math.max(0.7, bw * (n.length > 2 ? 0.9 : 0.6) / Math.max(1, n.length * 0.62))), 'center', tc, 'middle', true, n.length > 2);
+        void k;
+      }
+      continue;
+    }
+    if (sym.kind === 'cab' && sym.labY != null && !part.rot) {
+      // Reiheneinbaugeräte: BMK im Schildfeld oben, Bemessungswert (z. B. C16) unter dem Kipphebel
+      const k = part.k || 0.2, bw = box.x1 - box.x0;
+      const tc = isSel ? SEL : '#16161a';
+      if (part.ref) { const [lx, ly] = xf(part, 0, sym.labY); pen.text(lx, ly, part.ref, Math.min(2.4, 8.4 * k * 1.1, (bw - 1.2 * k) / Math.max(1, part.ref.length * 0.62)), 'center', tc, 'middle', true); }
+      if (part.val) { const [vx, vy] = xf(part, 0, 15.5); pen.text(vx, vy, part.val, Math.min(1.7, (bw - 1.6 * k) / Math.max(1, part.val.length * 0.58)), 'center', isSel ? SEL : '#3d424d', 'middle', true); }
+      continue;
+    }
     if (sym.kind === 'cab') {
       const bw = box.x1 - box.x0, bh = box.y1 - box.y0;
       const narrow = bw < bh * 0.45;
@@ -740,7 +776,7 @@ export function renderSheet(pen, sheets, idx, A, meta = {}, opt = {}) {
       const cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2;
       const dark = ['#3b4048', '#2f333a', '#1f2329', '#2f8a46', '#1d4fa0'].includes(sym.ops[0][5]);
       const tc = isSel ? SEL : dark ? '#ffffff' : '#16161a';
-      if (sym.din && bw < 12) {
+      if (sym.din && bw / (part.k || 0.2) < 12) {
         // schmale Hutschienengeräte: BMK senkrecht über dem Gerät (wie im Aufbauplan üblich)
         if (part.ref) pen.text(cx + 0.6, box.y0 - 0.8, part.ref, Math.min(1.9, Math.max(1, bw * 0.55)), 'left', isSel ? SEL : '#16161a', 'alphabetic', true, true);
       } else {
@@ -791,6 +827,25 @@ export function renderSheet(pen, sheets, idx, A, meta = {}, opt = {}) {
         y += 2.8;
       }
     }
+  }
+  // Klemmleisten-Abschnitte: Klammer über den Klemmen mit Gruppenname (vom Gruppenschild bzw. Leisten-BMK)
+  const rowTop = new Map(), rowEnd = new Map();
+  if (TL) for (const sc of TL.sections) { const r = Math.round(sc.row * 2); rowTop.set(r, Math.min(rowTop.get(r) ?? Infinity, sc.y0)); }
+  if (TL) for (const sc of TL.sections) {
+    if (!sc.terms.length && !sc.sign) continue;
+    if (!sc.name) continue;
+    const r = Math.round(sc.row * 2), y = rowTop.get(r) - 1.4, x0 = sc.sign ? (partBox(sc.sign).x0 + partBox(sc.sign).x1) / 2 : sc.x0 + 0.3, x1 = sc.x1 - 0.3;
+    const BR = sc.sign ? '#3a5fbf' : '#8a90a0';
+    if (x1 > x0 + 0.5) { pen.line(x0, y, x1, y, BR); pen.line(x0, y, x0, y + 0.9, BR); pen.line(x1, y, x1, y + 0.9, BR); }
+    const nums = sc.terms.map((q) => TL.num.get(q.id)).filter(Boolean);
+    const rng = nums.length ? ` (${nums[0]}${nums.length > 1 ? '–' + nums[nums.length - 1] : ''})` : '';
+    // Beschriftungen nebeneinanderliegender Abschnitte nicht übereinander schreiben: bei Bedarf eine Zeile höher
+    const lab = `${sc.name}${sc.sub ? ' · ' + sc.sub : ''}${rng}`, fs = sc.sign ? 2.1 : 1.8, tw = lab.length * fs * 0.56;
+    const used = rowEnd.get(r) || [];
+    let lvl = 0; while (used.some(([a, b2, l]) => l === lvl && x0 < b2 + 0.8 && a < x0 + tw)) lvl++;
+    used.push([x0, x0 + tw, lvl]); rowEnd.set(r, used);
+    if (lvl) pen.line(x0, y, x0, y - 0.7 - lvl * 2.7 + 0.6, sc.sign ? '#3a5fbf' : '#8a90a0');
+    pen.text(x0, y - 0.7 - lvl * 2.7, lab, fs, 'left', sc.sign ? '#1d3f8f' : '#5a6170', 'alphabetic', !!sc.sign);
   }
   // Verbindungsnummern (Netz-/Potentialname) an den Leitungen
   if (opt.netNums && sh.wires.length && A) drawNetNumbers(pen, sh, idx, A);
@@ -954,12 +1009,28 @@ export class SchematicEditor {
         list.append(grid);
         continue;
       }
-      const items = Object.entries(allSymbols()).filter(([k, v]) => v.cat === cat && (!s || `${v.name} ${v.prefix} ${k} ${cat}`.toLowerCase().includes(s) || Object.entries(syn).some(([a, b]) => s.includes(a) && b.split(' ').some((w) => v.name.toLowerCase().includes(w)))));
+      const words = s.split(/\s+/).filter(Boolean);
+      const items = Object.entries(allSymbols()).filter(([k, v]) => v.cat === cat && (!s || ((hay) => words.every((w) => hay.includes(w)))(`${v.name} ${v.prefix} ${k} ${cat} ${v.sub || ''} ${v.val || ''} ${v.tags || ''}`.toLowerCase()) || Object.entries(syn).some(([a, b]) => s.includes(a) && b.split(' ').some((w) => v.name.toLowerCase().includes(w)))));
       if (!items.length) continue;
-      list.append(el('div', { class: 'nav-h' }, cat));
-      const grid = el('div', { class: 'sym-grid' });
+      // Schaltschrank: Kategorien zum Auf- und Zuklappen, Vorschau erst beim Hinscrollen zeichnen (über 1000 Geräte)
+      const big = this.kind === 'cabinet';
+      if (big && !this.libOpen) this.libOpen = new Set(['Schaltschrank', 'Allgemeine Bauteile']);
+      const open = !big || !!s || this.libOpen.has(cat);
+      if (big) {
+        const h = el('button', { class: `nav-h lib-cat ${open ? 'open' : ''}`, type: 'button', 'aria-expanded': String(open) }, el('span', { class: 'lib-chev', html: icon('chevronDown') }), el('span', null, cat), el('span', { class: 'lib-n' }, String(items.length)));
+        h.addEventListener('click', () => { if (s) return; if (this.libOpen.has(cat)) this.libOpen.delete(cat); else this.libOpen.add(cat); this.fillLib(this.root.querySelector('.sch-search input').value || ''); });
+        list.append(h);
+        if (!open) continue;
+      } else list.append(el('div', { class: 'nav-h' }, cat));
+      const io = big ? (this.libIO ||= new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { const ph = e.target; this.libIO.unobserve(ph); ph.replaceWith(symbolPreview(ph.dataset.k)); } }, { rootMargin: '200px' })) : null;
+      let grid = el('div', { class: 'sym-grid' }), lastSub = null, shown = 0;
+      const cap = s ? 240 : 2000;
       for (const [k, v] of items) {
-        const b = el('button', { class: `sym-tile ${this.placeType === k && this.tool === 'place' ? 'on' : ''}`, title: NORM[k] ? `${v.name}\nSchaltzeichen nach DIN EN 60617, Nr. ${NORM[k]}` : v.name }, symbolPreview(k), el('span', null, v.name));
+        if (shown++ >= cap) { list.append(grid); grid = el('div', { class: 'sym-grid' }); list.append(el('div', { class: 'side-empty' }, `… und ${items.length - cap} weitere – Suche genauer eingeben`)); break; }
+        if (big && v.sub && v.sub !== lastSub) { if (grid.children.length) list.append(grid); grid = el('div', { class: 'sym-grid' }); list.append(el('div', { class: 'lib-sub' }, v.sub)); lastSub = v.sub; }
+        let pv;
+        if (io) { pv = el('span', { class: 'sym-ph', dataset: { k } }); io.observe(pv); } else pv = symbolPreview(k);
+        const b = el('button', { class: `sym-tile ${this.placeType === k && this.tool === 'place' ? 'on' : ''}`, title: NORM[k] ? `${v.name}\nSchaltzeichen nach DIN EN 60617, Nr. ${NORM[k]}` : `${v.name}${v.val ? `\n${v.val}` : ''}` }, pv, el('span', null, v.name));
         b.addEventListener('click', () => this.startPlace(k));
         if (v.kind !== 'cab' && v.ops) {
           const ed = el('button', { class: 'sym-edit', title: 'Als eigenes Bauteil bearbeiten', 'aria-label': 'Bearbeiten', html: icon('pencil') });
@@ -3454,6 +3525,13 @@ export class SchematicEditor {
     } else if (sym.prefix) ref = this.nextRef(sym.prefix);
     const part = { id: uid(), type: this.placeType, x, y, rot: this.placeRot || 0, mir: !!this.placeMir, ref, val: sym.val || '', note: '' };
     if (sym.kind === 'cab') { part.k = this.cabK; part.x = x; part.y = y; this.dock(part, true); if (this.kind !== 'plant' && (part.mount || sym.mount || 'plate') === 'plate') this.cabFreeSpot(part); }
+    if (sym.kind === 'cab' && isTerm(part, sym)) {
+      // Klemme gehört zur Leiste links daneben (Gruppenschild oder Nachbarklemme) – sonst neue Leiste
+      const left = this.sh.parts.filter((q) => Math.abs(q.y - part.y) < 0.3 && q.x < part.x && (getSym(q.type)?.sign || isTerm(q))).sort((a, b) => b.x - a.x)[0];
+      const right = !left && this.sh.parts.filter((q) => Math.abs(q.y - part.y) < 0.3 && q.x > part.x && isTerm(q)).sort((a, b) => a.x - b.x)[0];
+      const src = left || right;
+      if (src && src.ref) part.ref = src.ref;
+    }
     if (sym.custom) {
       const list = (this.nb.schSymbols || []).filter((c) => c.id !== sym.id);
       const { custom, cat, ...def } = sym;
@@ -3599,11 +3677,15 @@ export class SchematicEditor {
     const hideLab = !String(sym.cat).startsWith('Installation') && sym.kind !== 'cab' ? el('label', { class: 'row-toggle' }, el('span', null, 'BMK/Wert ausblenden (z. B. 2. und 3. Pol einer Sicherungsgruppe)'), toggle(!!part.noLabel, (v) => { part._noLabel = v; })) : null;
     const MOUNTS = [['plate', 'Montageplatte'], ['door', 'Tür (außen)'], ['right', 'Seitenwand rechts'], ['left', 'Seitenwand links'], ['top', 'Dach'], ['bottom', 'Boden']];
     const mountSel = sym.kind === 'cab' ? el('select', { class: 'inp' }, MOUNTS.map(([v, l]) => el('option', { value: v, selected: (part.mount || sym.mount || 'plate') === v ? true : null }, l))) : null;
+    const isT = sym.kind === 'cab' && isTerm(part, sym);
+    const numI = isT ? inp(part.num || '', 'automatisch') : null;
+    const autoN = isT ? termLayout(this.sh.parts).num.get(part.id) : '';
     const r = await dialog({
       title: sym.name, wide: true,
       body: el('div', null, NORM[part.type] ? el('p', { class: 'field-hint' }, `Schaltzeichen nach DIN EN 60617, Nr. ${NORM[part.type]}`) : null, el('div', { class: 'form-grid' },
-        fld('Betriebsmittelkennzeichen (BMK)', ref, ['no', 'nc', 'co'].includes(sym.kind) ? 'Gleiches BMK wie die Spule → Kontaktspiegel und Querverweis entstehen automatisch.' : ''),
-        fld('Wert / Typ', val), fld('Bemerkung / Artikel', note), mountSel ? fld('Einbauort (3D)', mountSel, 'Wo das Gerät im 3D-Schrank sitzt – z. B. CEE-Steckdose an der Seitenwand, Taster in der Tür.') : null), pinBox, showRef, hideLab),
+        fld(sym.sign ? 'Gruppenname (z. B. -X1, -X2)' : isT ? 'Klemmleiste (BMK)' : 'Betriebsmittelkennzeichen (BMK)', ref, ['no', 'nc', 'co'].includes(sym.kind) ? 'Gleiches BMK wie die Spule → Kontaktspiegel und Querverweis entstehen automatisch.' : sym.sign ? 'Steht auf dem Schild. Alle Klemmen rechts davon bis zum nächsten Schild gehören zu diesem Abschnitt und werden ab 1 nummeriert.' : ''),
+        ...(numI ? [fld('Klemmennummer', numI, `Leer lassen = automatisch (jetzt ${autoN || '–'}). Eine Zahl setzt die Zählung ab hier fort.`)] : []),
+        fld(sym.sign ? 'Zusatztext (z. B. 24 V DC, Motoren)' : 'Wert / Typ', val), fld('Bemerkung / Artikel', note), mountSel ? fld('Einbauort (3D)', mountSel, 'Wo das Gerät im 3D-Schrank sitzt – z. B. CEE-Steckdose an der Seitenwand, Taster in der Tür.') : null), pinBox, showRef, hideLab),
       buttons: [{ label: 'Abbrechen', value: null }, ...(sym.kind === 'plc' ? [{ label: 'Programm (FUP) …', value: 'prog' }] : []), ...(sym.kind !== 'cab' && sym.ops ? [{ label: 'Symbol zeichnen …', value: 'sym' }] : []), { label: 'Übernehmen', value: true, primary: true }],
       onOpen: () => setTimeout(() => ref.select(), 60),
     });
@@ -3614,6 +3696,12 @@ export class SchematicEditor {
     let rv = ref.value.trim();
     if (rv && !rv.startsWith('-') && /^[A-Za-z]/.test(rv)) rv = '-' + rv;
     Object.assign(part, { ref: rv, val: val.value.trim(), note: note.value.trim() });
+    if (numI) { const nv = numI.value.trim(); if (nv) part.num = nv; else delete part.num; }
+    if (sym.sign && rv) {
+      // Klemmen des Abschnitts übernehmen den Gruppennamen als BMK
+      const sc = termLayout(this.sh.parts).sections.find((x) => x.sign === part);
+      if (sc) for (const t of sc.terms) t.ref = rv;
+    }
     if (mountSel) { if (mountSel.value === (sym.mount || 'plate')) delete part.mount; else part.mount = mountSel.value; }
     const pl = pinInputs.map((x) => x.value.trim());
     if (pl.some(Boolean)) part.pl = pl; else delete part.pl;
@@ -3684,6 +3772,7 @@ export class SchematicEditor {
         .map((x) => ({ ...x, b: partBox(x.p) }));
       // 1) Überlappungen
       for (let i = 0; i < devs.length; i++) for (let j = i + 1; j < devs.length; j++) {
+        if (devs[i].sym.overlay || devs[j].sym.overlay) continue;
         const a = devs[i].b, c = devs[j].b;
         const ox = Math.min(a.x1, c.x1) - Math.max(a.x0, c.x0), oy = Math.min(a.y1, c.y1) - Math.max(a.y0, c.y0);
         if (ox > 0.6 && oy > 0.6) out.push({ s, part: devs[j].p, level: 'err', fix: devs[j].sym.din && rails.length ? 'rail' : null, text: `${devs[i].p.ref || devs[i].sym.name} und ${devs[j].p.ref || devs[j].sym.name} überlappen sich` });
@@ -3700,7 +3789,7 @@ export class SchematicEditor {
           if (!on) out.push({ s, part: d.p, level: 'warn', fix: 'rail', text: `${d.p.ref || d.sym.name} sitzt nicht auf einer Hutschiene` });
         }
         // 4) fehlendes BMK
-        if (!(d.p.ref || '').trim() && !/^cab_(term|gland)/.test(d.p.type)) out.push({ s, part: d.p, level: 'info', text: `${d.sym.name}: kein Betriebsmittelkennzeichen (BMK)` });
+        if (!(d.p.ref || '').trim() && !/^cab_(term|gland)/.test(d.p.type) && !d.sym.overlay && !d.sym.noRef && !/Zubehör|Schilder|Abschluss|Endhalter|Brücken|Beschriftung|Kabelverschraub|Schienen|Erden/.test(d.sym.sub || '')) out.push({ s, part: d.p, level: 'info', text: `${d.sym.name}: kein Betriebsmittelkennzeichen (BMK)` });
       }
       // 6) Platzreserve je Hutschiene (Empfehlung: mind. 20 % frei)
       for (const r of rails) {

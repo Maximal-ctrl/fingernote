@@ -1150,3 +1150,12 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .base-opt span { font-size: 12px; opacity: .7; }
 .base-opt.on { border-color: var(--accent); background: var(--accent-soft); }
 .face-base { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Bauteilbibliothek: einklappbare Kategorien (Schaltschrank, > 1000 Geräte) */
+.lib-cat { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.lib-cat .lib-chev { display: inline-flex; transition: transform .2s; transform: rotate(-90deg); opacity: .6; }
+.lib-cat .lib-chev svg { width: 14px; height: 14px; }
+.lib-cat.open .lib-chev { transform: none; }
+.lib-cat .lib-n { margin-left: auto; font-size: 11px; font-weight: 650; opacity: .55; padding: 1px 7px; border-radius: 99px; background: var(--glass-soft, rgba(0,0,0,.05)); }
+.lib-sub { font-size: 11px; font-weight: 700; letter-spacing: .02em; opacity: .6; margin: 8px 4px 4px; }
+.sym-ph { display: inline-block; width: 58px; height: 58px; }
