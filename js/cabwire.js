@@ -223,7 +223,7 @@ export function computeWiring(cabSheet, schSheets, k) {
   const fill = new Map();
   for (const u of G.ducts) {
     const cnt = load.get(u.w.id) || 0;
-    const widthMm = u.t / k, depthMm = widthMm <= 30 ? 40 : 60;
+    const widthMm = u.t / k, depthMm = u.w.h || (widthMm <= 30 ? 40 : 60);
     const area = cnt * 7.5; // ca. 7,5 mm² je Leitung (H07V-K 1,5 mm²)
     fill.set(u.w.id, { n: cnt, pct: Math.round((area / (widthMm * depthMm)) * 100) });
   }

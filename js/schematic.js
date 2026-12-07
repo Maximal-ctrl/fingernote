@@ -402,6 +402,44 @@ export function analyze(sheets) {
   return { junctions, nets, pinLabels, mirror, xref, issues, loc };
 }
 
+// ---------------------------------------------------------------- Aufbau: Unterlagen, Kanäle, Hutschienen
+/** Unterlage, auf der aufgebaut wird: Montageplatte im Schrank oder frei (Lochblech, Prüfbrett) */
+export const CAB_BASES = [
+  ['plate', 'Montageplatte', 'im Schaltschrank'],
+  ['perf', 'Lochblech', 'frei, ohne Gehäuse – z. B. Übungs- oder Prüfaufbau'],
+  ['board', 'Prüfbrett', 'Holzplatte ohne Gehäuse – z. B. Ausbildung'],
+];
+export const baseOf = (w) => (w && w.base) || 'plate';
+export const baseName = (b) => (CAB_BASES.find((x) => x[0] === b) || CAB_BASES[0])[1];
+export const DUCT_WIDTHS = [15, 25, 30, 40, 60, 80, 100, 120];
+export const DUCT_HEIGHTS = [30, 40, 60, 80, 100];
+/** Echte Maße einer Hutschiene / eines Kabelkanals in mm */
+export function wallMm(w) {
+  const k = w.k || 0.2, [ax, ay, bx, by] = w.pts;
+  const horiz = Math.abs(ay - by) <= Math.abs(ax - bx);
+  const wid = Math.round((w.t || 7) / k);
+  const len = Math.round((horiz ? Math.abs(bx - ax) : Math.abs(by - ay)) / k);
+  const h = w.h || (w.kind === 'duct' ? (wid <= 30 ? 40 : 60) : wid > 20 ? 7.5 : 5.5);
+  return { horiz, len, wid, h, k };
+}
+/** Band-Rechteck (Planeinheiten) einer Hutschiene / eines Kanals bzw. einer Platte */
+export function wallBox(w) {
+  const [ax, ay, bx, by] = w.pts;
+  if (w.kind === 'plate') return { x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by), horiz: true };
+  const horiz = Math.abs(ay - by) <= Math.abs(ax - bx), t = (w.t || 7) / 2;
+  return horiz ? { x0: Math.min(ax, bx), x1: Math.max(ax, bx), y0: ay - t, y1: ay + t, horiz } : { x0: ax - t, x1: ax + t, y0: Math.min(ay, by), y1: Math.max(ay, by), horiz };
+}
+export function wallLabel(w) {
+  const m = wallMm(w);
+  if (w.kind === 'duct') return `Kabelkanal ${m.wid} × ${m.h}`;
+  if (w.kind === 'rail') return `TS${m.wid}${m.h === 15 ? ' × 15' : ''}`;
+  return w.label;
+}
+export function plateLabel(w, k) {
+  const W = Math.round(Math.abs(w.pts[2] - w.pts[0]) / k), H = Math.round(Math.abs(w.pts[3] - w.pts[1]) / k);
+  return `${w.face ? (w.label || '').replace(/\s*\d+\s*×\s*\d+\s*mm$/, '') || 'Fläche' : baseName(baseOf(w))} ${W} × ${H} mm`;
+}
+
 // ---------------------------------------------------------------- Blatt zeichnen
 function drawWall(pen, w, isSel, fillInfo) {
     const c = isSel ? SEL : '#55555e';
@@ -409,9 +447,24 @@ function drawWall(pen, w, isSel, fillInfo) {
     const [ax, ay, bx, by] = w.pts;
     if (w.kind === 'plate') {
       const x0 = Math.min(ax, bx), y0 = Math.min(ay, by), x1 = Math.max(ax, bx), y1 = Math.max(ay, by);
-      pen.poly([x0, y0, x1, y0, x1, y1, x0, y1], true, '#f3f4f6', isSel ? SEL : '#6c707a', 0.5);
+      const base = w.face ? 'plate' : baseOf(w), k = w.k || 0.2;
+      if (base === 'board') {
+        pen.poly([x0, y0, x1, y0, x1, y1, x0, y1], true, '#ecd9b8', isSel ? SEL : '#a8875a', 0.5);
+        // Maserung
+        const n = Math.max(3, Math.round((y1 - y0) / 9));
+        for (let i = 1; i < n; i++) { const y = y0 + (y1 - y0) * i / n + Math.sin(i * 2.3) * 0.8; pen.line(x0 + 1, y, x1 - 1, y + Math.sin(i) * 0.6, '#dcc39a'); }
+      } else if (base === 'perf') {
+        pen.poly([x0, y0, x1, y0, x1, y1, x0, y1], true, '#eef0f2', isSel ? SEL : '#6c707a', 0.5);
+        // Lochraster Ø 6,5 mm im Abstand 20 mm (Rand 15 mm)
+        const pitch = 20 * k, rr = 3.25 * k, m = 15 * k;
+        const nx = Math.floor((x1 - x0 - 2 * m) / pitch), ny = Math.floor((y1 - y0 - 2 * m) / pitch);
+        const ox = x0 + (x1 - x0 - nx * pitch) / 2, oy = y0 + (y1 - y0 - ny * pitch) / 2;
+        if (nx * ny < 6000) for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) pen.circle(ox + i * pitch, oy + j * pitch, rr, '#c4c8ce', null);
+      } else {
+        pen.poly([x0, y0, x1, y0, x1, y1, x0, y1], true, '#f3f4f6', isSel ? SEL : '#6c707a', 0.5);
+      }
       const r = Math.min(3, (x1 - x0) * 0.02);
-      for (const [hx, hy] of [[x0 + 4 * r, y0 + 4 * r], [x1 - 4 * r, y0 + 4 * r], [x0 + 4 * r, y1 - 4 * r], [x1 - 4 * r, y1 - 4 * r]]) pen.circle(hx, hy, r, '#ffffff', '#9aa0a8');
+      if (base !== 'board') for (const [hx, hy] of [[x0 + 4 * r, y0 + 4 * r], [x1 - 4 * r, y0 + 4 * r], [x0 + 4 * r, y1 - 4 * r], [x1 - 4 * r, y1 - 4 * r]]) pen.circle(hx, hy, r, '#ffffff', '#9aa0a8');
       if (w.label) pen.text(x0, y1 + 3.2, w.label, 2.2, 'left', '#6c707a');
       return;
     }
@@ -483,7 +536,8 @@ function drawCabExtras(pen, sh, S, cab) {
     pen.text(xd - 0.9, (y0 + y1) / 2, String(H), 2.3, 'center', DIM, 'alphabetic', false, true);
     const hw = Math.round((W + 50) / 50) * 50, hh = Math.round((H + 50) / 50) * 50;
     const fm = sh.meta && sh.meta.mount && sh.meta.mount !== 'plate';
-    pen.text(x0, yd - 4.2, fm ? `${faceName(sh.meta.mount)} ${W} × ${H} mm · Maßstab 1:${Math.round(1 / k)}` : `Montageplatte ${W} × ${H} mm (Gehäuse ${hw} × ${hh} mm) · Maßstab 1:${Math.round(1 / k)}`, 2.6, 'left', DIM, 'alphabetic', true);
+    const bs = baseOf(w);
+    pen.text(x0, yd - 4.2, fm ? `${faceName(sh.meta.mount)} ${W} × ${H} mm · Maßstab 1:${Math.round(1 / k)}` : bs !== 'plate' ? `${baseName(bs)} ${W} × ${H} mm (frei, ohne Gehäuse) · Maßstab 1:${Math.round(1 / k)}` : `Montageplatte ${W} × ${H} mm (Gehäuse ${hw} × ${hh} mm) · Maßstab 1:${Math.round(1 / k)}`, 2.6, 'left', DIM, 'alphabetic', true);
   }
   // Bohrplan auf Tür/Wänden: Mittelpunkt, Bohrung, Koordinaten ab linker oberer Ecke
   const holes = [];
@@ -1179,6 +1233,7 @@ export class SchematicEditor {
     if (this.shapeDraft) {
       renderSheetWallsOnly(pen, this.shapeDraft);
     }
+    if (this.kind === 'cabinet' && !this.sim) this.paintCabHelp(c);
     // Freihand in Arbeit
     if (this.inkDraft) {
       const k = this.inkDraft;
@@ -1274,7 +1329,8 @@ export class SchematicEditor {
       const fb = el('button', { class: 'ctx-btn face-btn', title: 'Welche Fläche bestücken? Montageplatte, Tür, Seitenwände, Dach, Boden – innen/außen' },
         el('span', { html: icon('cabinet') }), el('b', { class: 'fb-l' }, faceName(this.sh.meta.mount)), el('span', { html: icon('chevronDown') }));
       fb.addEventListener('click', () => this.faceMenu(fb));
-      box.append(fb, el('span', { class: 'ctx-sep' }));
+      const rb = el('button', { class: `ctx-btn ${this.nb.cabRuler !== false ? 'on' : ''}`, title: 'Lineale an der Platte ein/aus', onclick: () => { this.nb.cabRuler = this.nb.cabRuler === false; this.saveSoon(); this.updateCtx(); this.draw(); } }, '📏 Lineal');
+      box.append(fb, rb, el('span', { class: 'ctx-sep' }));
     }
     const btn = (label, run, cls = '') => el('button', { class: `ctx-btn ${cls}`, onclick: run }, label);
     const hint = (t) => el('span', { class: 'ctx-hint' }, t);
@@ -1303,14 +1359,27 @@ export class SchematicEditor {
       box.append(sep());
       [[0.35, 'fein'], [0.6, 'mittel'], [1.2, 'dick'], [4, 'Marker']].forEach(([w, l]) => box.append(btn(l, () => { this.setInk({ w }); this.setTool('draw'); }, ink.w === w ? 'on' : '')));
     } else if (this.tool === 'rail' || this.tool === 'duct' || this.tool === 'plate') {
-      if (this.tool === 'plate') box.append(hint('Montageplatte: Ecke zu Ecke ziehen'));
-      if (this.tool === 'rail') box.append(hint('Hutschiene ziehen'), sep(), btn('TS35', () => { this.railW = 35; this.updateCtx(); }, (this.railW || 35) === 35 ? 'on' : ''), btn('TS15', () => { this.railW = 15; this.updateCtx(); }, this.railW === 15 ? 'on' : ''));
-      if (this.tool === 'duct') { box.append(hint('Kabelkanal ziehen'), sep()); [25, 40, 60, 80].forEach((d) => box.append(btn(`${d} mm`, () => { this.ductW = d; this.updateCtx(); }, (this.ductW || 60) === d ? 'on' : ''))); }
+      if (this.tool === 'plate') {
+        const cur = this.plateBase || 'plate';
+        box.append(hint('Unterlage: Ecke zu Ecke ziehen'), sep(), ...CAB_BASES.map(([id, name]) => btn(name, () => { this.plateBase = id; const pl = this.cabPlate(); if (pl && !pl.face) this.setBase(pl, id); this.updateCtx(); }, cur === id ? 'on' : '')));
+      }
+      if (this.tool === 'rail') box.append(hint('Hutschiene ziehen – rastet an Kanälen und Plattenrand'), sep(), btn('TS35', () => { this.railW = 35; this.updateCtx(); }, (this.railW || 35) === 35 ? 'on' : ''), btn('TS15', () => { this.railW = 15; this.updateCtx(); }, this.railW === 15 ? 'on' : ''),
+        ...((this.railW || 35) === 35 ? [btn(this.railH === 15 ? '15 mm hoch' : '7,5 mm hoch', () => { this.railH = this.railH === 15 ? 7.5 : 15; this.updateCtx(); })] : []));
+      if (this.tool === 'duct') {
+        const cw = this.ductW || 60, chh = this.ductH || (cw <= 30 ? 40 : 60);
+        box.append(hint('Kabelkanal ziehen'), sep());
+        DUCT_WIDTHS.forEach((d) => box.append(btn(String(d), () => { this.ductW = d; this.updateCtx(); }, cw === d ? 'on' : '')));
+        const own = btn(DUCT_WIDTHS.includes(cw) ? 'eigene …' : `${cw} mm`, async () => { const v = await prompt('Kanalbreite in mm', String(cw), { placeholder: 'z. B. 50' }); if (+v > 0) { this.ductW = +v; this.updateCtx(); } }, DUCT_WIDTHS.includes(cw) ? '' : 'on');
+        const hb = btn(`Höhe ${chh} ▾`, () => popover(hb, el('div', { class: 'wall-pop' }, el('div', { class: 'pal-title' }, 'Kanalhöhe (mm)'), el('div', { class: 'chip-row' }, DUCT_HEIGHTS.map((h) => el('button', { class: `chip ${h === chh ? 'on' : ''}`, type: 'button', onclick: () => { closePopover(); this.ductH = h; this.updateCtx(); } }, String(h)))))));
+        box.append(own, sep(), hb);
+      }
     } else if (this.tool === 'wall') {
       box.append(hint('Wand: Start antippen, Ecken antippen, doppelt tippen beendet · oder ziehen'), sep(),
         btn('Außenwand', () => { this.wallT = 4.8; this.updateCtx(); }, (this.wallT || 4.8) === 4.8 ? 'on' : ''),
         btn('Innenwand', () => { this.wallT = 2.3; this.updateCtx(); }, this.wallT === 2.3 ? 'on' : ''));
       if (this.draft) box.append(sep(), btn('Fertig', () => this.finishWire(), 'primary'));
+    } else if (this.selWall()) {
+      this.wallCtx(box, this.selWall(), btn, hint, sep);
     } else if (this.selCount()) {
       const sel = this.selected();
       const locked = sel.parts.some((p) => p.lock) || sel.texts.some((t) => t.lock);
@@ -2184,6 +2253,17 @@ export class SchematicEditor {
         el('div', { class: 'face-row' }, el('span'), el('div', { class: 'face-pair' }, B('door-in', 'Tür innen'), B('door-out', 'Tür außen')), el('span')),
         el('div', { class: 'face-row' }, el('span'), el('div', { class: 'face-pair' }, B('bottom-in', 'Boden innen'), B('bottom-out', 'Boden außen')), el('span'))),
       el('div', { class: 'face-legend' }, el('span', { class: 'face-dot' }), 'bereits bestückt'),
+      el('div', { class: 'pal-title' }, 'Aufbau auf'),
+      el('div', { class: 'face-base' }, ...CAB_BASES.map(([id, name]) => {
+        const pg = this.pages[this.faceIndex('plate')], pl = pg && (pg.sch.walls || []).find((w) => w.kind === 'plate');
+        return el('button', { class: `chip ${baseOf(pl) === id ? 'on' : ''}`, type: 'button', onclick: () => {
+          closePopover();
+          if (!pl) { this.plateBase = id; this.setTool('plate'); toast('Unterlage aufziehen: Ecke zu Ecke'); return; }
+          const prev = this.idx; this.goSheet(this.faceIndex('plate'));
+          const w = this.sh.walls.find((x) => x.id === pl.id); if (w) this.setBase(w, id);
+          if (prev !== this.idx) this.draw();
+        } }, name);
+      })),
       el('div', { class: 'pal-title' }, 'Gehäuse (mm)'),
       el('div', { class: 'face-box' }, el('label', null, 'B', wI), el('label', null, 'H', hI), el('label', null, 'T', dI))));
   }
@@ -2354,6 +2434,11 @@ export class SchematicEditor {
     const finger = p.type === 'touch';
     const T = this.tool;
 
+    // Griffe an Hutschiene / Kanal / Platte: Länge, Breite, Größe ziehen
+    if (T === 'select' && this.kind === 'cabinet') {
+      const h = this.hitHandle(wx, wy);
+      if (h) { this.drag = { kind: 'wend', id: h.w.id, i: h.i, orig: h.w.pts.slice(), t: h.w.t, before: this.snap() }; this.dragInfo = null; return; }
+    }
     // Platzieren: auf ein vorhandenes Bauteil drücken = es verschieben
     if (T === 'place') {
       const part = this.hitPart(wx, wy);
@@ -2369,8 +2454,7 @@ export class SchematicEditor {
       return;
     }
     if (T === 'plate' || T === 'rail' || T === 'duct') {
-      const g = 1.25;
-      this.drag = { kind: 'shape', shape: T, a: [snap(wx, g), snap(wy, g)] };
+      this.drag = { kind: 'shape', shape: T, a: this.cabPt(wx, wy) };
       this.shapeDraft = null;
       return;
     }
@@ -2401,8 +2485,8 @@ export class SchematicEditor {
       const it = part || txt || ink || wall;
       const which = part ? 'parts' : txt ? 'texts' : ink ? 'ink' : 'walls';
       if (!this.sel[which].has(it.id)) { if (!e.shiftKey) this.clearSel(); this.sel[which].add(it.id); }
-      const dbl = part && this.lastTap && this.lastTap.id === it.id && e.timeStamp - this.lastTap.t < 380;
-      this.lastTap = part ? { id: it.id, t: e.timeStamp } : null;
+      const dbl = (part || wall) && this.lastTap && this.lastTap.id === it.id && e.timeStamp - this.lastTap.t < 380;
+      this.lastTap = part || wall ? { id: it.id, t: e.timeStamp } : null;
       if (this.selLocked()) this.drag = { kind: 'locked', dbl };
       else this.drag = { kind: 'move', before: this.snap(), orig: JSON.parse(JSON.stringify(this.sh)), dbl };
       this.updateCtx(); this.draw();
@@ -2463,14 +2547,16 @@ export class SchematicEditor {
       return;
     }
     if (dr.kind === 'erase') { this.eraseAt(wx, wy); return; }
-    if (dr.kind === 'shape') { this.shapeDraft = this.makeShape(dr.shape, dr.a, [snap(wx, 1.25), snap(wy, 1.25)]); this.draw(); return; }
+    if (dr.kind === 'shape') { this.shapeDraft = this.makeShape(dr.shape, dr.a, this.cabPt(wx, wy)); this.draw(); return; }
     if (!D.moved && Math.hypot(p.sx - D.sx, p.sy - D.sy) > 6) D.moved = true;
     if (!D.moved) return;
     if (dr.kind === 'pan') { this.view.x = dr.v.x + p.sx - D.sx; this.view.y = dr.v.y + p.sy - D.sy; this.draw(); return; }
     if (dr.kind === 'tap' && p.type === 'touch') { dr.kind = 'pan'; dr.v = { ...this.view }; return; }
+    if (dr.kind === 'wend') { this.dragHandle(dr, wx, wy); this.draw(); return; }
     if (dr.kind === 'move') {
       const g = this.scaled() ? 0.5 : GRID;
       this.applyMove(dr.orig, snap(wx - D.wx, g), snap(wy - D.wy, g));
+      { const sw = this.selWall(); if (sw) this.snapWallMove(sw); }
       if (this.scaled() && this.sel.parts.size === 1 && !this.sel.walls.size) { const part = this.sh.parts.find((x) => this.sel.parts.has(x.id)); if (part && getSym(part.type)?.kind === 'cab') this.dock(part); }
       this.draw();
       return;
@@ -2525,6 +2611,11 @@ export class SchematicEditor {
         this.A = null;
         this.commit(dr.before);
         break;
+      case 'wend':
+        this.dragInfo = null;
+        if (D.moved) this.commit(dr.before);
+        this.updateCtx(); this.draw();
+        break;
       case 'seg':
         if (!D.moved) break;
         this.sh.wires = this.sh.wires.map((w) => (w.id === dr.wire ? { ...w, pts: simplify(w.pts) } : w));
@@ -2543,12 +2634,13 @@ export class SchematicEditor {
         if (dr.hit) this.commit(dr.before);
         break;
       case 'shape': {
-        const sh = this.makeShape(dr.shape, dr.a, [snap(wx, 1.25), snap(wy, 1.25)]);
+        const sh = this.makeShape(dr.shape, dr.a, this.cabPt(wx, wy));
         this.shapeDraft = null;
         if (sh && (Math.abs(sh.pts[2] - sh.pts[0]) > 3 || Math.abs(sh.pts[3] - sh.pts[1]) > 3)) {
           const before = this.snap();
           this.sh.walls.push(sh);
           this.commit(before);
+          if (sh.kind !== 'plate') toast(`${sh.kind === 'duct' ? 'Kabelkanal' : 'Hutschiene'} ${wallMm(sh).len} mm – antippen, dann an den Enden ziehen zum Verlängern`);
         } else this.draw();
         break;
       }
@@ -2599,11 +2691,321 @@ export class SchematicEditor {
   // ------------------------------------------------------------ Aufbauplan
   makeShape(kind, a, b) {
     const k = this.cabK;
-    if (kind === 'plate') return { id: uid(), kind, pts: [a[0], a[1], b[0], b[1]], label: `Montageplatte ${Math.round(Math.abs(b[0] - a[0]) / k)} × ${Math.round(Math.abs(b[1] - a[1]) / k)} mm` };
+    if (kind === 'plate') { const w = { id: uid(), kind, base: this.plateBase || 'plate', k, pts: [a[0], a[1], b[0], b[1]] }; w.label = plateLabel(w, k); return w; }
     const horiz = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]);
     const real = kind === 'rail' ? (this.railW || 35) : (this.ductW || 60);
     const pts = horiz ? [a[0], a[1], b[0], a[1]] : [a[0], a[1], a[0], b[1]];
-    return { id: uid(), kind, pts, t: real * k, k, label: kind === 'duct' ? `Kabelkanal ${real}` : `TS${real}` };
+    const w = { id: uid(), kind, pts, t: real * k, k };
+    if (kind === 'duct' && this.ductH) w.h = this.ductH;
+    if (kind === 'rail' && this.railH === 15) w.h = 15;
+    // quer zur Laufrichtung bündig an Kanäle/Schienen/Plattenkante andocken
+    const E = this.cabEdges(null), tol = 10 / this.view.s, hw = real * k / 2;
+    const c0 = horiz ? pts[1] : pts[0];
+    let best = null, bd = tol;
+    for (const e of horiz ? E.ys : E.xs) for (const c of [e - hw, e + hw]) { const d = Math.abs(c - c0); if (d < bd) { bd = d; best = c; } }
+    if (best != null) { if (horiz) { pts[1] = pts[3] = best; } else { pts[0] = pts[2] = best; } }
+    w.label = wallLabel(w);
+    return w;
+  }
+
+  /** Fangkanten (Planeinheiten): Plattenränder, Kanal- und Schienenkanten */
+  cabEdges(skipId) {
+    const xs = [], ys = [];
+    for (const w of this.sh.walls || []) {
+      if (w.id === skipId || !['plate', 'rail', 'duct'].includes(w.kind)) continue;
+      const b = wallBox(w); xs.push(b.x0, b.x1); ys.push(b.y0, b.y1);
+    }
+    return { xs, ys };
+  }
+  cabPlate() { return (this.sh.walls || []).find((w) => w.kind === 'plate'); }
+  /** Wert an Kante fangen, sonst auf 5-mm-Raster ab Plattenecke */
+  fitVal(v, list, tol, axis) {
+    let best = null, bd = tol;
+    for (const e of list) { const d = Math.abs(e - v); if (d < bd) { bd = d; best = e; } }
+    if (best != null) return best;
+    const pl = this.cabPlate(), g = 5 * this.cabK;
+    const o = pl ? (axis === 'x' ? Math.min(pl.pts[0], pl.pts[2]) : Math.min(pl.pts[1], pl.pts[3])) : 0;
+    return o + Math.round((v - o) / g) * g;
+  }
+  cabPt(wx, wy, skipId = null) {
+    const E = this.cabEdges(skipId), tol = 10 / this.view.s;
+    return [this.fitVal(wx, E.xs, tol, 'x'), this.fitVal(wy, E.ys, tol, 'y')];
+  }
+
+  /** Ausgewählte einzelne Hutschiene / Kanal / Platte */
+  selWall() {
+    if (this.kind !== 'cabinet' || this.sim || this.sel.walls.size !== 1 || this.sel.parts.size || this.sel.wires.size || this.sel.texts.size || this.sel.ink.size) return null;
+    const w = this.sh.walls.find((x) => this.sel.walls.has(x.id));
+    return w && ['plate', 'rail', 'duct'].includes(w.kind) ? w : null;
+  }
+  wallHandles() {
+    const w = this.selWall();
+    if (!w) return [];
+    const [ax, ay, bx, by] = w.pts;
+    if (w.kind === 'plate') return [[ax, ay], [bx, ay], [bx, by], [ax, by]].map(([x, y], i) => ({ w, x, y, i }));
+    const hs = [{ w, x: ax, y: ay, i: 0 }, { w, x: bx, y: by, i: 1 }];
+    if (w.kind === 'duct') { const m = wallMm(w), t = (w.t || 7) / 2; hs.push({ w, x: m.horiz ? (ax + bx) / 2 : ax + t, y: m.horiz ? ay + t : (ay + by) / 2, i: 2, width: true }); }
+    return hs;
+  }
+  hitHandle(wx, wy) {
+    const r = 16 / this.view.s;
+    let best = null, bd = r;
+    for (const h of this.wallHandles()) { const d = Math.hypot(h.x - wx, h.y - wy); if (d < bd) { bd = d; best = h; } }
+    return best;
+  }
+  dragHandle(dr, wx, wy) {
+    const w = this.sh.walls.find((x) => x.id === dr.id);
+    if (!w) return;
+    const o = dr.orig, k = w.k || this.cabK, tol = 10 / this.view.s;
+    const E = this.cabEdges(w.id);
+    w.pts = o.slice();
+    if (w.kind === 'plate') {
+      const ix = dr.i === 0 || dr.i === 3 ? 0 : 2, iy = dr.i < 2 ? 1 : 3;
+      w.pts[ix] = this.fitVal(wx, E.xs, tol, 'x'); w.pts[iy] = this.fitVal(wy, E.ys, tol, 'y');
+      if (Math.abs(w.pts[2] - w.pts[0]) < 50 * k) w.pts[ix] = o[2 - ix] + Math.sign(o[ix] - o[2 - ix] || 1) * 50 * k;
+      if (Math.abs(w.pts[3] - w.pts[1]) < 50 * k) w.pts[iy] = o[4 - iy] + Math.sign(o[iy] - o[4 - iy] || 1) * 50 * k;
+      w.label = plateLabel(w, this.cabK);
+      this.dragInfo = { x: wx, y: wy, text: `${Math.round(Math.abs(w.pts[2] - w.pts[0]) / k)} × ${Math.round(Math.abs(w.pts[3] - w.pts[1]) / k)} mm` };
+      return;
+    }
+    const m = wallMm({ ...w, pts: o });
+    if (dr.i === 2) {
+      const axis = m.horiz ? o[1] : o[0];
+      let wid = Math.abs((m.horiz ? wy : wx) - axis) * 2 / k;
+      const near = DUCT_WIDTHS.find((d) => Math.abs(d - wid) < 3.5);
+      wid = near || clamp(Math.round(wid / 5) * 5, 10, 200);
+      w.t = wid * k; w.label = wallLabel(w);
+      this.dragInfo = { x: wx, y: wy, text: `Breite ${wid} mm` };
+      return;
+    }
+    const j = dr.i * 2, min = 20 * k;
+    if (m.horiz) {
+      let x = this.fitVal(wx, E.xs, tol, 'x');
+      if (Math.abs(x - o[2 - j]) < min) x = o[2 - j] + Math.sign(o[j] - o[2 - j] || 1) * min;
+      w.pts[j] = x;
+    } else {
+      let y = this.fitVal(wy, E.ys, tol, 'y');
+      if (Math.abs(y - o[3 - j]) < min) y = o[3 - j] + Math.sign(o[j + 1] - o[3 - j] || 1) * min;
+      w.pts[j + 1] = y;
+    }
+    w.label = wallLabel(w);
+    this.dragInfo = { x: wx, y: wy, text: `${wallMm(w).len} mm` };
+  }
+  /** Verschobene Schiene/Kanal/Platte bündig an Kanten fangen */
+  snapWallMove(w) {
+    const b = wallBox(w), E = this.cabEdges(w.id), tol = 8 / this.view.s;
+    const near = (vals, list) => { let best = 0, bd = tol; for (const v of vals) for (const e of list) { const d = e - v; if (Math.abs(d) < bd) { bd = Math.abs(d); best = d; } } return best; };
+    const dx = near([b.x0, b.x1], E.xs), dy = near([b.y0, b.y1], E.ys);
+    if (dx || dy) w.pts = w.pts.map((v, i) => v + (i % 2 ? dy : dx));
+  }
+  /** Abstände zu Nachbarn: freie Strecke links/rechts/oben/unten bis zur nächsten Schiene, zum Kanal oder zum Plattenrand */
+  wallGaps(w) {
+    const b = wallBox(w), pl = this.cabPlate(), P = pl && pl.id !== w.id ? wallBox(pl) : null;
+    const others = (this.sh.walls || []).filter((o) => o.id !== w.id && (o.kind === 'rail' || o.kind === 'duct')).map(wallBox);
+    const ov = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0) > 0.01;
+    const g = { l: P ? P.x0 : null, r: P ? P.x1 : null, t: P ? P.y0 : null, b: P ? P.y1 : null };
+    for (const o of others) {
+      if (ov(o.y0, o.y1, b.y0, b.y1)) { if (o.x1 <= b.x0 + 0.01) g.l = g.l == null ? o.x1 : Math.max(g.l, o.x1); if (o.x0 >= b.x1 - 0.01) g.r = g.r == null ? o.x0 : Math.min(g.r, o.x0); }
+      if (ov(o.x0, o.x1, b.x0, b.x1)) { if (o.y1 <= b.y0 + 0.01) g.t = g.t == null ? o.y1 : Math.max(g.t, o.y1); if (o.y0 >= b.y1 - 0.01) g.b = g.b == null ? o.y0 : Math.min(g.b, o.y0); }
+    }
+    return { b, g };
+  }
+
+  /** Hilfen über dem Aufbauplan: Lineale an der Platte, Lineal + Abstände an der Auswahl, Griffe */
+  paintCabHelp(c) {
+    const v = this.view, s = v.s, k = this.cabK, px = 1 / s;
+    const font = (n, bold) => { c.font = `${bold ? '700 ' : '600 '}${n * px}px -apple-system, "Segoe UI", Roboto, sans-serif`; };
+    const step = (() => { for (const st of [1, 5, 10, 50, 100, 500]) if (st * k * s >= 5) return st; return 1000; })();
+    // Lineal entlang einer Strecke: Ursprung (x,y), Richtung (dx,dy), Normale zur Teilung (nx,ny), Länge in mm
+    const ruler = (x, y, dx, dy, nx, ny, lenMm, label0 = 0, bg = true) => {
+      const W = 15 * px;
+      if (bg) { c.fillStyle = 'rgba(255,255,255,.82)'; c.beginPath(); c.moveTo(x, y); c.lineTo(x + dx * lenMm * k, y + dy * lenMm * k); c.lineTo(x + dx * lenMm * k + nx * W, y + dy * lenMm * k + ny * W); c.lineTo(x + nx * W, y + ny * W); c.closePath(); c.fill(); }
+      c.strokeStyle = '#3a5fbf'; c.lineWidth = px; c.beginPath();
+      const lab = [];
+      for (let mm = 0; mm <= lenMm + 0.01; mm += step) {
+        const big = mm % (step * 10) === 0, mid = mm % (step * 5) === 0;
+        const L = (big ? 9 : mid ? 6 : 3.5) * px, X = x + dx * mm * k, Y = y + dy * mm * k;
+        c.moveTo(X, Y); c.lineTo(X + nx * L, Y + ny * L);
+        if (big) lab.push([X, Y, mm]);
+      }
+      c.stroke();
+      font(9); c.fillStyle = '#3a5fbf'; c.textBaseline = 'middle'; c.textAlign = dx ? 'left' : 'center';
+      for (const [X, Y, mm] of lab) { if (lenMm - mm < step * 3 && mm) continue; c.fillText(String(Math.round(mm + label0)), X + nx * 11 * px + (dx ? 2 * px : 0), Y + ny * 11 * px + (dy ? 5 * px : 0)); }
+    };
+    const pill = (x, y, t, col = '#3a5fbf') => {
+      font(11, true); const tw = c.measureText(t).width + 10 * px, th = 16 * px;
+      c.fillStyle = col; c.beginPath(); c.roundRect ? c.roundRect(x - tw / 2, y - th / 2, tw, th, 8 * px) : c.rect(x - tw / 2, y - th / 2, tw, th); c.fill();
+      c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, x, y + 0.5 * px);
+    };
+    const dim = (x0, y0, x1, y1, col = '#e8590c') => {
+      const mm = Math.round(Math.hypot(x1 - x0, y1 - y0) / k);
+      if (mm < 1) return;
+      c.strokeStyle = col; c.lineWidth = px; c.setLineDash([3 * px, 2 * px]); c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.setLineDash([]);
+      const hz = Math.abs(y1 - y0) < 1e-6, e = 4 * px;
+      c.beginPath(); if (hz) { c.moveTo(x0, y0 - e); c.lineTo(x0, y0 + e); c.moveTo(x1, y1 - e); c.lineTo(x1, y1 + e); } else { c.moveTo(x0 - e, y0); c.lineTo(x0 + e, y0); c.moveTo(x1 - e, y1); c.lineTo(x1 + e, y1); } c.stroke();
+      const Lp = Math.hypot(x1 - x0, y1 - y0) * s;
+      if (Lp > 34) pill((x0 + x1) / 2, (y0 + y1) / 2, `${mm}`, col);
+      else if (Lp > 4) pill((x0 + x1) / 2 + (hz ? 0 : -22 * px), (y0 + y1) / 2 + (hz ? -14 * px : 0), `${mm}`, col);
+    };
+    // 1) Lineale an der Platte (oben und links, innen an der Kante)
+    if (this.nb.cabRuler !== false) for (const w of (this.sh.walls || []).filter((q) => q.kind === 'plate')) {
+      const b = wallBox(w);
+      ruler(b.x0, b.y0, 1, 0, 0, 1, (b.x1 - b.x0) / k);
+      ruler(b.x0, b.y0, 0, 1, 1, 0, (b.y1 - b.y0) / k);
+    }
+    // 2) Entwurf beim Ziehen: Lineal + Länge
+    const draftW = this.shapeDraft;
+    const showRuler = (w, gaps) => {
+      if (w.kind === 'plate') {
+        const b = wallBox(w);
+        pill((b.x0 + b.x1) / 2, b.y1 + 14 * px, `${Math.round((b.x1 - b.x0) / k)} × ${Math.round((b.y1 - b.y0) / k)} mm`);
+        return;
+      }
+      const m = wallMm(w), b = wallBox(w), off = 5 * px;
+      if (m.horiz) ruler(b.x0, b.y0 - off, 1, 0, 0, -1, m.len, 0, true);
+      else ruler(b.x1 + off, b.y0, 0, 1, 1, 0, m.len, 0, true);
+      if (m.horiz) pill((b.x0 + b.x1) / 2, b.y1 + 13 * px, `${m.len} mm · ${wallLabel(w)}`);
+      else pill(b.x0 - 13 * px - 40 * px, (b.y0 + b.y1) / 2, `${m.len} mm`);
+      if (!gaps) return;
+      const { g } = this.wallGaps(w), cy = (b.y0 + b.y1) / 2, cx = (b.x0 + b.x1) / 2;
+      if (g.l != null && g.l < b.x0) dim(g.l, cy, b.x0, cy);
+      if (g.r != null && g.r > b.x1) dim(b.x1, cy, g.r, cy);
+      if (g.t != null && g.t < b.y0) dim(cx, g.t, cx, b.y0);
+      if (g.b != null && g.b > b.y1) dim(cx, b.y1, cx, g.b);
+    };
+    if (draftW) showRuler(draftW, true);
+    // 3) Auswahl: Lineal, Abstände, Griffe
+    const w = this.selWall();
+    if (w) {
+      showRuler(w, w.kind !== 'plate');
+      for (const h of this.wallHandles()) {
+        c.fillStyle = '#fff'; c.strokeStyle = SEL; c.lineWidth = 2 * px;
+        c.beginPath();
+        if (h.width) { const r = 6 * px; c.rect(h.x - r, h.y - r, 2 * r, 2 * r); } else c.arc(h.x, h.y, 7 * px, 0, 7);
+        c.fill(); c.stroke();
+        if (!h.width && w.kind !== 'plate') { c.fillStyle = SEL; font(10, true); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('↔', h.x, h.y + 0.5 * px); }
+      }
+    }
+    if (this.dragInfo && this.drag && this.drag.kind === 'wend') pill(this.dragInfo.x, this.dragInfo.y - 24 * px, this.dragInfo.text, '#16161a');
+  }
+
+  /** Eine Änderung an Schiene/Kanal/Platte übernehmen */
+  setWall(w, fn) {
+    const before = this.snap();
+    fn(w);
+    if (w.kind === 'plate') w.label = plateLabel(w, this.cabK); else w.label = wallLabel(w);
+    this.commit(before);
+    this.updateCtx();
+  }
+  /** Bis zum nächsten Hindernis (Kanal, Schiene, Plattenrand) verlängern */
+  fitWall(w) {
+    const { b, g } = this.wallGaps(w), m = wallMm(w);
+    this.setWall(w, (x) => {
+      if (m.horiz) { const a = g.l ?? b.x0, e = g.r ?? b.x1; const rev = x.pts[0] > x.pts[2]; x.pts[0] = rev ? e : a; x.pts[2] = rev ? a : e; }
+      else { const a = g.t ?? b.y0, e = g.b ?? b.y1; const rev = x.pts[1] > x.pts[3]; x.pts[1] = rev ? e : a; x.pts[3] = rev ? a : e; }
+    });
+    toast(`Auf ${wallMm(w).len} mm verlängert – bis zum Anschlag`);
+  }
+  turnWall(w) {
+    this.setWall(w, (x) => {
+      const [ax, ay, bx, by] = x.pts, cx = (ax + bx) / 2, cy = (ay + by) / 2, h = Math.hypot(bx - ax, by - ay) / 2, horiz = Math.abs(ay - by) <= Math.abs(ax - bx);
+      x.pts = horiz ? [cx, cy - h, cx, cy + h] : [cx - h, cy, cx + h, cy];
+    });
+  }
+  dupWall(w) {
+    const before = this.snap(), m = wallMm(w);
+    const same = (this.sh.walls || []).filter((o) => o.kind === w.kind && o.id !== w.id && wallMm(o).horiz === m.horiz)
+      .map((o) => (m.horiz ? o.pts[1] - w.pts[1] : o.pts[0] - w.pts[0])).filter((d) => Math.abs(d) > 0.01);
+    const d = same.length ? same.sort((a, b) => Math.abs(a) - Math.abs(b))[0] : (w.t || 7) + (w.kind === 'rail' ? 150 : 100) * (w.k || this.cabK);
+    const n = { ...JSON.parse(JSON.stringify(w)), id: uid() };
+    n.pts = n.pts.map((v, i) => v + (m.horiz ? (i % 2 ? Math.abs(d) : 0) : (i % 2 ? 0 : Math.abs(d))));
+    this.sh.walls.push(n);
+    this.clearSel(); this.sel.walls.add(n.id);
+    this.commit(before); this.updateCtx();
+    toast(`${w.kind === 'rail' ? 'Hutschiene' : 'Kanal'} im Abstand ${Math.round(Math.abs(d) / (w.k || this.cabK))} mm kopiert`);
+  }
+
+  /** Kontextleiste für eine ausgewählte Hutschiene / einen Kanal / eine Platte */
+  wallCtx(box, w, btn, hint, sep) {
+    const m = wallMm(w);
+    const chipPop = (anchor, title, vals, cur, unit, onPick, custom) => {
+      const row = el('div', { class: 'chip-row' }, vals.map((v) => el('button', { class: `chip ${v === cur ? 'on' : ''}`, type: 'button', onclick: () => { closePopover(); onPick(v); } }, `${String(v).replace('.', ',')}${unit}`)));
+      const inp = el('input', { class: 'inp', type: 'number', min: '5', max: '2000', step: '1', placeholder: 'eigene', style: { width: '90px' } });
+      const ok = el('button', { class: 'btn primary', type: 'button', onclick: () => { const v = +inp.value; if (v > 0) { closePopover(); onPick(v); } } }, 'OK');
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok.click(); });
+      popover(anchor, el('div', { class: 'wall-pop' }, el('div', { class: 'pal-title' }, title), row, custom !== false ? el('div', { class: 'wall-pop-own' }, inp, el('span', { class: 'muted' }, 'mm'), ok) : null));
+    };
+    if (w.kind === 'plate') {
+      const b = wallBox(w);
+      box.append(hint(`${w.face ? 'Fläche' : baseName(baseOf(w))} ${Math.round((b.x1 - b.x0) / this.cabK)} × ${Math.round((b.y1 - b.y0) / this.cabK)} mm · Ecken ziehen = Größe`), sep());
+      if (!w.face) {
+        const ub = btn(`Unterlage: ${baseName(baseOf(w))} ▾`, () => {
+          popover(ub, el('div', { class: 'wall-pop' }, el('div', { class: 'pal-title' }, 'Worauf wird aufgebaut?'),
+            ...CAB_BASES.map(([id, name, d]) => el('button', { class: `base-opt ${baseOf(w) === id ? 'on' : ''}`, type: 'button', onclick: () => { closePopover(); this.setBase(w, id); } }, el('b', null, name), el('span', null, d)))));
+        });
+        box.append(ub);
+      }
+      box.append(btn('Maße …', () => this.wallDialog(w)), btn('Normgröße ▾', (e) => {
+        const sizes = [[300, 400], [400, 500], [400, 600], [500, 700], [600, 800], [800, 1000], [800, 1200], [1000, 1200], [1200, 1800]];
+        const a = e.currentTarget;
+        popover(a, el('div', { class: 'wall-pop' }, el('div', { class: 'pal-title' }, 'Normgröße (B × H mm)'),
+          el('div', { class: 'chip-row' }, sizes.map(([W, H]) => el('button', { class: 'chip', type: 'button', onclick: () => { closePopover(); this.setWall(w, (x) => { const k = this.cabK, x0 = Math.min(x.pts[0], x.pts[2]), y0 = Math.min(x.pts[1], x.pts[3]); x.pts = [x0, y0, x0 + W * k, y0 + H * k]; }); } }, `${W} × ${H}`)))));
+      }));
+    } else {
+      const name = w.kind === 'duct' ? 'Kabelkanal' : 'Hutschiene';
+      box.append(hint(`${name} ${m.wid}${w.kind === 'duct' ? ` × ${m.h}` : ''} · ${m.len} mm`), sep());
+      if (w.kind === 'duct') {
+        const bw = btn(`Breite ${m.wid} ▾`, () => chipPop(bw, 'Kanalbreite (mm)', DUCT_WIDTHS, m.wid, '', (v) => { this.ductW = v; this.setWall(w, (x) => { x.t = v * (x.k || this.cabK); }); }));
+        const bh = btn(`Höhe ${m.h} ▾`, () => chipPop(bh, 'Kanalhöhe / Tiefe (mm)', DUCT_HEIGHTS, m.h, '', (v) => { this.ductH = v; this.setWall(w, (x) => { x.h = v; }); }));
+        box.append(bw, bh);
+      } else {
+        box.append(btn('TS35', () => this.setWall(w, (x) => { x.t = 35 * (x.k || this.cabK); }), m.wid === 35 ? 'on' : ''),
+          btn('TS15', () => this.setWall(w, (x) => { x.t = 15 * (x.k || this.cabK); delete x.h; }), m.wid === 15 ? 'on' : ''),
+          ...(m.wid === 35 ? [btn(m.h === 15 ? '15 mm hoch' : '7,5 mm hoch', () => this.setWall(w, (x) => { if (x.h === 15) delete x.h; else x.h = 15; }))] : []));
+      }
+      box.append(sep(), btn('Maße …', () => this.wallDialog(w)), btn('⇤⇥ Bis Anschlag', () => this.fitWall(w)), btn('Drehen', () => this.turnWall(w)), btn('Kopie daneben', () => this.dupWall(w)));
+    }
+    box.append(btn('Löschen', () => this.deleteSel(), 'danger'));
+  }
+
+  setBase(w, base) {
+    this.plateBase = base;
+    this.setWall(w, (x) => { x.base = base; x.k = this.cabK; });
+    toast(base === 'plate' ? 'Montageplatte im Schaltschrank' : `${baseName(base)} – frei aufgebaut, in 3D ohne Gehäuse`);
+  }
+
+  /** Maße exakt eingeben: Länge, Breite, Höhe, Lage ab Plattenecke */
+  async wallDialog(w) {
+    const k = w.k || this.cabK, K = this.cabK;
+    const pl = this.cabPlate(), P = pl && pl.id !== w.id ? wallBox(pl) : null;
+    const b = wallBox(w), m = w.kind === 'plate' ? null : wallMm(w);
+    const num = (v, min = 1) => el('input', { class: 'inp', type: 'number', min: String(min), step: '1', value: String(Math.round(v * 10) / 10) });
+    const fld = (l, n, h) => el('div', { class: 'field' }, el('div', { class: 'field-label' }, l), n, h ? el('div', { class: 'field-hint' }, h) : null);
+    let f;
+    if (w.kind === 'plate') {
+      f = { W: num((b.x1 - b.x0) / K, 50), H: num((b.y1 - b.y0) / K, 50) };
+    } else {
+      f = { L: num(m.len, 10), B: num(m.wid, 5), ...(w.kind === 'duct' ? { T: num(m.h, 10) } : {}), X: num(P ? (b.x0 - P.x0) / k : 0, -5000), Y: num(P ? (b.y0 - P.y0) / k : 0, -5000) };
+    }
+    const r = await dialog({
+      title: w.kind === 'plate' ? `${baseName(baseOf(w))} – Maße` : `${w.kind === 'duct' ? 'Kabelkanal' : 'Hutschiene'} – Maße`,
+      body: el('div', null,
+        el('div', { class: 'form-grid' }, ...(w.kind === 'plate' ? [fld('Breite (mm)', f.W), fld('Höhe (mm)', f.H)] : [
+          fld('Länge (mm)', f.L), fld(w.kind === 'duct' ? 'Breite (mm)' : 'Schienenbreite (mm)', f.B, w.kind === 'rail' ? 'TS35 oder TS15' : 'z. B. 25, 40, 60, 80'),
+          ...(f.T ? [fld('Höhe (mm)', f.T, 'Kanaltiefe, z. B. 60')] : []),
+          ...(P ? [fld('Abstand von links (mm)', f.X, 'Plattenkante bis Anfang'), fld('Abstand von oben (mm)', f.Y, 'Plattenkante bis Oberkante')] : [])]))),
+      buttons: [{ label: 'Abbrechen', value: null }, { label: 'Übernehmen', primary: true, value: 'ok' }],
+    });
+    if (r !== 'ok') return;
+    this.setWall(w, (x) => {
+      if (x.kind === 'plate') { const x0 = b.x0, y0 = b.y0; x.pts = [x0, y0, x0 + Math.max(50, +f.W.value) * K, y0 + Math.max(50, +f.H.value) * K]; return; }
+      const L = Math.max(10, +f.L.value || m.len) * k, B = Math.max(5, +f.B.value || m.wid) * k;
+      x.t = B;
+      if (f.T) x.h = Math.max(10, +f.T.value || m.h);
+      let x0 = b.x0, y0 = b.y0;
+      if (P) { x0 = P.x0 + (+f.X.value || 0) * k; y0 = P.y0 + (+f.Y.value || 0) * k; }
+      x.pts = m.horiz ? [x0, y0 + B / 2, x0 + L, y0 + B / 2] : [x0 + B / 2, y0, x0 + B / 2, y0 + L];
+    });
   }
 
   /** Anlagenplan: Förderer, Kurven, Rutschen, Behälter, Zuführungen bündig und in Flussrichtung aneinander andocken. */
@@ -3174,7 +3576,7 @@ export class SchematicEditor {
 
   async editProps() {
     const part = this.sh.parts.find((p) => this.sel.parts.has(p.id));
-    if (!part) return;
+    if (!part) { const w = this.selWall(); if (w) this.wallDialog(w); return; }
     const sym = getSym(part.type);
     const inp = (v, ph) => el('input', { class: 'inp', type: 'text', value: v || '', placeholder: ph || '', autocomplete: 'off', autocapitalize: 'off' });
     const fld = (l, n, h) => el('div', { class: 'field' }, el('div', { class: 'field-label' }, l), n, h ? el('div', { class: 'field-hint' }, h) : null);

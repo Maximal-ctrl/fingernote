@@ -184,8 +184,11 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const mountOf = (p) => p.mount || getSym(p.type).mount || 'plate';
   const inner = allParts.filter((p) => mountOf(p) === 'plate');
   const maxDev = inner.reduce((m, p) => Math.max(m, depthOf(p.type)), 0);
-  const box3 = meta.box || null;
-  const HW = box3 ? box3.w : Math.round((PW + 50) / 50) * 50, HH = box3 ? box3.h : Math.round((PH + 50) / 50) * 50;
+  // Unterlage: Montageplatte im Schrank oder frei aufgebaut (Lochblech, Prüfbrett) – dann ohne Gehäuse und Tür
+  const base = (plates[0] && plates[0].base) || 'plate', openBase = base !== 'plate';
+  const baseLabel = { plate: 'Montageplatte', perf: 'Lochblech', board: 'Prüfbrett' }[base] || 'Montageplatte';
+  const box3 = openBase ? null : meta.box || null;
+  const HW = box3 ? box3.w : openBase ? Math.round(PW + 100) : Math.round((PW + 50) / 50) * 50, HH = box3 ? box3.h : openBase ? Math.round(PH + 60) : Math.round((PH + 50) / 50) * 50;
   const HD = box3 ? box3.d : Math.max(200, Math.ceil((maxDev + 7.5 + 70) / 50) * 50);
   const T = 2;
   const zBack = -12 - T, zFront = HD - 12 - T; // Rückwand / Vorderkante
@@ -431,12 +434,41 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   }
 
   // ------------------------------------------------ Montageplatte, Schienen, Kanäle
-  const plateMat = mat(0xd9dce1, { r: 0.42, m: 0.45 });
+  let plateMat = mat(0xd9dce1, { r: 0.42, m: 0.45 });
+  let plateT = 3;
+  const plateFor = (wmm, hmm) => {
+    if (base === 'perf') {
+      // Lochblech: echte Löcher (Alpha-Maske) Ø 6,5 mm im Raster 20 mm
+      const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d');
+      c.fillStyle = '#fff'; c.fillRect(0, 0, 64, 64); c.fillStyle = '#000'; c.beginPath(); c.arc(32, 32, 10.4, 0, 7); c.fill();
+      const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wmm / 20, hmm / 20);
+      return new THREE.MeshStandardMaterial({ color: 0xc9cdd3, roughness: 0.5, metalness: 0.35, alphaMap: t, alphaTest: 0.5, side: THREE.DoubleSide });
+    }
+    if (base === 'board') {
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256; const c = cv.getContext('2d');
+      c.fillStyle = '#d9b47c'; c.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 46; i++) { c.strokeStyle = `rgba(${120 + (i * 37) % 40},${80 + (i * 17) % 30},40,${0.12 + (i % 5) * 0.04})`; c.lineWidth = 1 + (i % 3); c.beginPath(); const y = (i * 5.7) % 256; c.moveTo(0, y); c.bezierCurveTo(80, y + 6 * Math.sin(i), 170, y - 6 * Math.cos(i), 256, y + 2); c.stroke(); }
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wmm / 500, hmm / 500);
+      return new THREE.MeshStandardMaterial({ map: t, roughness: 0.82, metalness: 0 });
+    }
+    return plateMat;
+  };
+  if (base === 'board') plateT = 18;
   const plateMeshes = [];
   if (plates.length) {
     for (const w of plates) {
       const x0 = Math.min(w.pts[0], w.pts[2]), x1 = Math.max(w.pts[0], w.pts[2]), y0 = Math.min(w.pts[1], w.pts[3]), y1 = Math.max(w.pts[1], w.pts[3]);
-      const pm = box(R(x1 - x0), R(y1 - y0), 3, plateMat, X((x0 + x1) / 2), Y((y0 + y1) / 2), -1.5); pm.userData.surface = 'plate'; scene.add(pm); plateMeshes.push(pm);
+      const pm = box(R(x1 - x0), R(y1 - y0), plateT, plateFor(R(x1 - x0), R(y1 - y0)), X((x0 + x1) / 2), Y((y0 + y1) / 2), -plateT / 2); pm.userData.surface = 'plate'; scene.add(pm); plateMeshes.push(pm);
+    }
+    if (openBase) {
+      // Standfüße hinter der Platte bis zum Boden
+      const sm = base === 'board' ? mat(0xa77d4e, { r: 0.8 }) : mat(0x4b5059, { r: 0.45, m: 0.55 });
+      const yb = Y(py1), fy = -HH / 2 - 100;
+      for (const sx of [-1, 1]) {
+        const fx = sx * (PW / 2 - Math.min(90, PW * 0.18));
+        scene.add(box(30, yb - fy + 40, 25, sm, fx, (yb + 40 + fy) / 2, -plateT - 12.5));
+        scene.add(box(45, 18, 320, sm, fx, fy + 9, 60));
+      }
     }
   } else { const pm = box(PW, PH, 3, plateMat, 0, 0, -1.5); pm.userData.surface = 'plate'; scene.add(pm); plateMeshes.push(pm); }
   const railMat = mat(0xc3c8cf, { r: 0.3, m: 0.75 });
@@ -446,7 +478,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   const lids = new THREE.Group(); lids.visible = false;
   const fillGrp = new THREE.Group(); fillGrp.visible = false;
   scene.add(lids); scene.add(fillGrp);
-  const ducts = [];
+  const ducts = [], asmRails = [], asmDucts = [];
   for (const w of walls) {
     if (w.kind !== 'rail' && w.kind !== 'duct') continue;
     const [ax, ay, bx, by] = w.pts;
@@ -456,7 +488,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     const mx = X((ax + bx) / 2), my = Y((ay + by) / 2);
     const gw = horiz ? len : wid, gh = horiz ? wid : len;
     if (w.kind === 'rail') {
-      const dep = wid > 20 ? 7.5 : 5.5;
+      const dep = w.h || (wid > 20 ? 7.5 : 5.5);
       // Hutprofil: Steg vorne mit Langlöchern (angedeutet), zwei Seitenwände, Füße
       const rg = new THREE.Group();
       rg.add(box(gw, gh * 0.72, 1.2, railMat, 0, 0, dep - 0.6));
@@ -465,9 +497,9 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       else { rg.add(box(1, gh, dep, railDark, e, 0, dep / 2), box(1, gh, dep, railDark, -e, 0, dep / 2), box(gw * 0.14, gh, 1, railMat, gw * 0.43, 0, 0.5), box(gw * 0.14, gh, 1, railMat, -gw * 0.43, 0, 0.5)); }
       for (let d = 12.5; d < len - 7; d += 25) rg.add(box(horiz ? 15 : 5.2, horiz ? 5.2 : 15, 1.4, hole, horiz ? -len / 2 + d : 0, horiz ? 0 : -len / 2 + d, dep - 0.55));
       rg.position.set(mx, my, 0);
-      scene.add(rg);
+      scene.add(rg); asmRails.push({ g: rg, horiz, len });
     } else {
-      const dep = wid <= 30 ? 40 : 60;
+      const dep = w.h || (wid <= 30 ? 40 : 60);
       const g = new THREE.Group();
       g.add(box(gw, gh, 2, ductMat, 0, 0, 1));
       const fingers = Math.max(2, Math.floor(len / 12.5));
@@ -478,8 +510,8 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
         else { g.add(box(2, fl, dep, ductMat, gw / 2 - 1, t, dep / 2), box(2, fl, dep, ductMat, -gw / 2 + 1, t, dep / 2)); }
       }
       g.position.set(mx, my, 0);
-      scene.add(g);
-      lids.add(box(gw + 1.5, gh + 1.5, 2, lidMat, mx, my, dep + 1));
+      scene.add(g); asmDucts.push({ g, horiz, len });
+      { const lid = box(gw + 1.5, gh + 1.5, 2, lidMat, mx, my, dep + 1); lid.userData.z0 = dep + 1; lids.add(lid); }
       // Füllgrad-Anzeige (Belegung aus der Verdrahtung): grün ≤ 50 %, gelb ≤ 70 %, rot darüber
       const fl = meta.wiring && meta.wiring.fill && meta.wiring.fill.get(w.id);
       if (fl) {
@@ -494,13 +526,14 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   // ------------------------------------------------ Geräte innen
   const pickables = [];
   const devices = [];
-  const railYs = walls.filter((r) => r.kind === 'rail' && Math.abs(r.pts[1] - r.pts[3]) < 0.01).map((r) => r.pts[1]);
+  const railList = walls.filter((r) => r.kind === 'rail' && Math.abs(r.pts[1] - r.pts[3]) < 0.01);
+  const railYs = railList.map((r) => r.pts[1]);
   for (const p of inner) {
     const sym = getSym(p.type);
     const b = partBox(p);
     const w = R(b.x1 - b.x0), h = R(b.y1 - b.y0);
-    const onRail = railYs.some((y) => Math.abs(y - p.y) < 0.01);
-    const base = onRail ? 7.5 : 0;
+    const onRail = railList.find((r) => Math.abs(r.pts[1] - p.y) < 0.01);
+    const base = onRail ? (onRail.h || ((onRail.t || 7) / k > 20 ? 7.5 : 5.5)) : 0;
     const d = depthOf(p.type);
     const g = modelDevice(p, sym, w, h, d);
     g.position.set(X((b.x0 + b.x1) / 2), Y((b.y0 + b.y1) / 2), base);
@@ -627,8 +660,9 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     return { L, strip };
   });
   // Tür zeigen, sobald Türbauteile vorhanden sind
-  const hasDoorParts = door.children.length > 3;
+  const hasDoorParts = !openBase && door.children.length > 3;
   setDoorMode(hasDoorParts ? 'open' : 'none');
+  if (openBase) { housing.visible = false; outside.visible = false; doorSeg.hidden = true; doorWrap.hidden = true; viewMenu.querySelectorAll('button').forEach((b) => { if (/Gehäuse/.test(b.textContent)) b.hidden = true; }); }
   if (meta.face && meta.face.startsWith('door')) setDoorMode('open');
   function setDoor(deg) {
     doorPivot.rotation.y = -deg * Math.PI / 180;
@@ -754,7 +788,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
         }
       }
     }
-    info.textContent = `Gehäuse ${HW} × ${HH} × ${HD} mm · Platte ${Math.round(PW)} × ${Math.round(PH)} mm · ${devices.length} Geräte · ${wireCount} ${W && W.wires.length ? 'Leitungen (antippen)' : 'Leitungen (Schema – Stromlaufplan verknüpfen für echte Verdrahtung)'}`;
+    info.textContent = openBase ? `${baseLabel} ${Math.round(PW)} × ${Math.round(PH)} mm (frei, ohne Gehäuse) · ${devices.length} Geräte · ${wireCount} Leitungen` : `Gehäuse ${HW} × ${HH} × ${HD} mm · Platte ${Math.round(PW)} × ${Math.round(PH)} mm · ${devices.length} Geräte · ${wireCount} ${W && W.wires.length ? 'Leitungen (antippen)' : 'Leitungen (Schema – Stromlaufplan verknüpfen für echte Verdrahtung)'}`;
   }
   bend.addEventListener('input', () => { bendLab.textContent = `${bend.value} × d`; buildWires(); });
   buildWires();
@@ -908,6 +942,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   }
   let heatAmb = 35;   // Umgebungstemperatur für die Wärmebilanz (in der Karte einstellbar)
   function heatCard() {
+    if (openBase) { showCard(`<b>Wärme</b><span>${baseLabel} ist frei aufgebaut – ohne Gehäuse staut sich keine Wärme. Die Wärmebilanz gilt nur für geschlossene Schaltschränke.</span>`); return; }
     const parts = allParts.filter((p) => mountOf(p) === 'plate');
     let P = 0; const top = [];
     for (const p of parts) { const v = LOSS[p.type] ?? 1; P += v; if (v >= 5) top.push([p.ref || getSym(p.type).name, v]); }
@@ -1192,32 +1227,81 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
   };
   let anim = true;
   const stopSim = () => { if (sim) { clearInterval(simTimer); sim = null; } };
-  // Montage-Film: Geräte setzen sich nacheinander (oben links → unten rechts) auf Schiene und Platte, danach kommt die Verdrahtung
+  // Montage-Film in Arbeitsschritten wie in der Werkstatt:
+  // 1 Kabelkanäle aufschrauben · 2 Hutschienen einlegen · 3 Geräte aufschnappen (oben einhängen, unten einrasten)
+  // 4 Verdrahten · 5 Kanaldeckel aufsetzen · 6 Tür schließen – mit Bauchbinde je Schritt
   let asm = null;
+  const asmCap = el('div', { class: 'p3d-tourcap asm', hidden: true, 'aria-live': 'polite' });
+  stage.append(asmCap);
+  const ease = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : 1 - Math.pow(1 - u, 3));
   function assemble() {
-    if (asm) return;
+    if (asm) { asm.t = 1e9; return; } // nochmal tippen = überspringen
     const order = devices.filter((d) => d.g && d.g.parent).sort((a, b) => (b.y0 + b.y1) - (a.y0 + a.y1) || a.x0 - b.x0);
-    if (!order.length) { showCard('<b>Aufbau</b><span>Noch keine Geräte auf der Montageplatte.</span>'); return; }
-    asm = { t: 0, order, wires: wireGroup.visible, last: performance.now() };
-    // Leitungen danach einzeln einblenden (in Verlegereihenfolge)
-    for (const c of wireGroup.children) c.visible = false;
+    if (!order.length && !asmDucts.length && !asmRails.length) { showCard(`<b>Aufbau</b><span>Noch nichts auf ${openBase ? 'der Unterlage' : 'der Montageplatte'}.</span>`); return; }
+    if (tour && tourBtn) tourBtn.click();
+    card.hidden = true;
+    const ws = wireGroup.visible ? wireGroup.children.slice() : [];
+    const per = (n, tot) => (n ? Math.min(0.35, tot / n) : 0);
+    // Zeitplan der Schritte (Sekunden)
+    const S = [];
+    let t = 0.3;
+    const step = (name, n, each, dur) => { const p = per(n, each); const s0 = t; t += n ? (n - 1) * p + dur + 0.35 : 0; if (n) S.push({ name, s0, p, dur, n }); return { s0, p, dur }; };
+    const sD = step('Kabelkanäle aufschrauben', asmDucts.length, 2.2, 0.6);
+    const sR = step('Hutschienen einlegen', asmRails.length, 1.8, 0.6);
+    const sG = step('Geräte aufschnappen', order.length, 7, 0.7);
+    const tW0 = t, tW = ws.length ? Math.min(5, Math.max(1.2, ws.length * 0.04)) : 0; if (ws.length) { S.push({ name: 'Verdrahten', s0: t }); t += tW + 0.3; }
+    const tL0 = t, nL = lids.children.length; if (nL) { S.push({ name: 'Kanaldeckel aufsetzen', s0: t }); t += 1.4; }
+    const tC0 = t, closeDoor = !openBase && hasDoorParts; if (closeDoor) { S.push({ name: 'Tür schließen', s0: t }); t += 1.6; }
+    asm = { t: 0, last: performance.now(), order, ws, sD, sR, sG, tW0, tW, tL0, tC0, closeDoor, end: t + 0.2, S, cap: -1, lidsWas: lids.visible, clicked: new Set() };
+    for (const c of ws) c.visible = false;
     for (const d of order) d.g.visible = false;
-    if (door.visible && +doorAng.value < 10) setDoorMode('open');
-    showCard(`<b>Aufbau</b><span>${order.length} Geräte werden montiert …</span>`);
+    for (const r of asmRails) r.g.visible = false;
+    for (const r of asmDucts) r.g.visible = false;
+    lids.visible = false;
+    if (door.visible && +doorAng.value < 90) { doorAng.value = '110'; setDoor(110); }
+    if (!actx && (window.AudioContext || window.webkitAudioContext)) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch { actx = null; } }
+    view('iso');
+    toast('Montage läuft – „🔧 Aufbau“ nochmal tippen überspringt', { ms: 2500 });
   }
   function asmStep() {
     if (!asm) return;
-    const now = performance.now(), dt = Math.min(0.05, (now - asm.last) / 1000); asm.last = now; asm.t += dt;
-    const per = Math.max(0.12, Math.min(0.35, 6 / asm.order.length));
-    asm.order.forEach((d, i) => {
-      const u = (asm.t - i * per) / 0.55;
-      if (u <= 0) return;
-      const e = u >= 1 ? 1 : 1 - Math.pow(1 - u, 3);
-      d.g.visible = true; d.g.position.z = d.base + (1 - e) * 420;
+    const A = asm, now = performance.now(), dt = Math.min(0.05, (now - A.last) / 1000); A.last = now; A.t += dt;
+    const T = A.t;
+    // Bauchbinde
+    let ci = -1; A.S.forEach((x, i) => { if (T >= x.s0) ci = i; });
+    if (ci !== A.cap && ci >= 0 && T < A.end) { A.cap = ci; asmCap.textContent = `${ci + 1} / ${A.S.length} · ${A.S[ci].name}`; asmCap.hidden = false; asmCap.classList.remove('in'); void asmCap.offsetWidth; asmCap.classList.add('in'); }
+    // 1 Kanäle: kommen von vorne und werden angedrückt
+    asmDucts.forEach((r, i) => { const u = ease((T - A.sD.s0 - i * A.sD.p) / A.sD.dur); r.g.visible = u > 0; r.g.position.z = (1 - u) * 260; });
+    // 2 Hutschienen: werden seitlich eingeschoben
+    asmRails.forEach((r, i) => { const u = ease((T - A.sR.s0 - i * A.sR.p) / A.sR.dur); r.g.visible = u > 0; r.g.userData.x0 ??= r.g.position.x; r.g.position.x = r.g.userData.x0 - (1 - u) * (r.horiz ? r.len * 0.6 : 0); r.g.position.z = (1 - u) * (r.horiz ? 30 : 200); });
+    // 3 Geräte: von vorn anfahren, schräg oben einhängen, unten einrasten (Klick)
+    A.order.forEach((d, i) => {
+      const u = (T - A.sG.s0 - i * A.sG.p) / A.sG.dur;
+      if (u <= 0) { d.g.visible = false; return; }
+      d.g.visible = true;
+      const a = ease(Math.min(1, u / 0.6)), b = ease(Math.max(0, (u - 0.6) / 0.4));
+      d.g.position.z = d.base + (1 - a) * 300;
+      d.g.rotation.x = d.din ? -0.38 * (1 - b) : 0;
+      if (u >= 1 && !A.clicked.has(d)) { A.clicked.add(d); if (d.din) clack(false); }
+      if (u >= 1) { d.g.rotation.x = 0; d.g.position.z = d.base; }
     });
-    const tEnd = (asm.order.length - 1) * per + 0.55, ws = wireGroup.children, tW = Math.min(4, Math.max(1, ws.length * 0.03));
-    if (asm.wires && asm.t > tEnd) { const n = Math.ceil(ws.length * Math.min(1, (asm.t - tEnd) / tW)); for (let i = 0; i < n; i++) ws[i].visible = true; }
-    if (asm.t > tEnd + (asm.wires ? tW : 0) + 0.2) { for (const c of ws) c.visible = true; showCard(`<b>Aufbau fertig</b><span>${asm.order.length} Geräte montiert${asm.wires ? `, ${ws.filter((c) => c.userData && c.userData.kind === 'wire' && !c.userData.marker).length} Leitungen verlegt` : ''}.</span>`); asm = null; }
+    // 4 Leitungen nacheinander
+    if (A.ws.length && T > A.tW0) { const n = Math.ceil(A.ws.length * Math.min(1, (T - A.tW0) / A.tW)); for (let i = 0; i < n; i++) A.ws[i].visible = true; }
+    // 5 Kanaldeckel
+    if (T > A.tL0 && lids.children.length) { lids.visible = true; const u = ease((T - A.tL0) / 1.1); for (const l of lids.children) l.position.z = l.userData.z0 + (1 - u) * 90; }
+    // 6 Tür zu
+    if (A.closeDoor && T > A.tC0) { const u = ease((T - A.tC0) / 1.4); const deg = 110 * (1 - u); doorAng.value = String(Math.round(deg)); setDoor(deg); }
+    if (T > A.end) {
+      for (const c of A.ws) c.visible = true;
+      for (const d of A.order) { d.g.visible = true; d.g.rotation.x = 0; d.g.position.z = d.base; }
+      for (const r of [...asmDucts, ...asmRails]) { r.g.visible = true; r.g.position.z = 0; if (r.g.userData.x0 != null) r.g.position.x = r.g.userData.x0; }
+      for (const l of lids.children) l.position.z = l.userData.z0;
+      // Deckel bleiben drauf – den Schalter im Ansicht-Menü mitziehen
+      if (lids.children.length && !A.lidsWas) { lids.visible = false; const lb = [...viewMenu.querySelectorAll('button')].find((b) => /Kanaldeckel/.test(b.textContent)); if (lb) lb.click(); else lids.visible = true; } else lids.visible = A.lidsWas;
+      asmCap.hidden = true;
+      showCard(`<b>Aufbau fertig</b><span>${asmDucts.length} Kanäle, ${asmRails.length} Hutschienen, ${A.order.length} Geräte${A.ws.length ? `, ${A.ws.filter((c) => c.userData && c.userData.kind === 'wire' && !c.userData.marker).length} Leitungen` : ''}${A.closeDoor ? ' – Tür zu' : ''}.</span>`);
+      asm = null;
+    }
   }
   // ------------------------------------------------ Kamerafahrt: Gerät für Gerät, Reihe für Reihe von oben nach unten, mit Bauchbinde
   let tour = null;
