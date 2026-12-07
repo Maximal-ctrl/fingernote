@@ -951,9 +951,7 @@ export class SchematicEditor {
           <div class="float-bar glass ed-right">
             <button class="ib" data-a="undo" title="Rückgängig">${icon('undo')}</button>
             <button class="ib" data-a="redo" title="Wiederholen">${icon('redo')}</button>
-            <button class="ib" data-a="fit" title="Ganzes Blatt">${icon('fit')}</button>
-            <button class="ib" data-a="export" title="Exportieren">${icon('share')}</button>
-            <button class="ib" data-a="more" title="Mehr">${icon('more')}</button>
+            <button class="ib" data-a="more" title="Mehr: Exportieren, Ansicht, Einstellungen" aria-label="Mehr">${icon('more')}</button>
           </div>
         </div>
         <div class="ed-ctx"><div class="float-bar glass ctx-inner"></div></div>
@@ -994,8 +992,7 @@ export class SchematicEditor {
       const T = (k, ic, t) => `<button class="tb" data-tool="${k}" title="${t}" aria-label="${t}">${icon(ic)}</button>`;
       const A = (k, ic, t) => `<button class="tb" data-a="${k}" title="${t}" aria-label="${t}">${icon(ic)}</button>`;
       this.toolsEl.innerHTML = [T('select', 'cursor', 'Auswählen & verschieben (V)'), T('lasso', 'lasso', 'Lasso-Auswahl (L)'), T('wall', 'layout', 'Hallenwand / Linie zeichnen'),
-        T('draw', 'pen', 'Stift – frei zeichnen (P)'), T('erase', 'eraser', 'Radierer für Freihand (E)'), T('text', 'text', 'Text (T)'), '<span class="tb-sep"></span>',
-        A('rotate', 'rotate', 'Drehen (R)'), A('mirror', 'flip', 'Spiegeln (X)'), A('lock', 'lock', 'Sperren / Entsperren'), A('delete', 'trash', 'Löschen (Entf)'), '<span class="tb-sep"></span>',
+        T('draw', 'pen', 'Stift – frei zeichnen, Radierer in der Leiste darunter (P)'), T('text', 'text', 'Text (T)'), '<span class="tb-sep"></span>',
         A('fup', 'network', 'FUP-Steuerung (Funktionsplan): Bedienpult, Sensoren, Endlagenschalter mit Band, Schieber, Bohrer koppeln'),
         A('view3d', 'cube', '3D-Ansicht & Simulation der Anlage')].join('');
       return;
@@ -1008,14 +1005,8 @@ export class SchematicEditor {
       cabm ? T('plate', 'layout', 'Montageplatte aufziehen') : T('wire', 'wire', inst ? 'Leitung ziehen (W)' : 'Verdrahten (W)'),
       cabm ? T('rail', 'rail', 'Hutschiene ziehen') : inst ? T('wall', 'layout', 'Wand zeichnen') : A('netlabel', 'tag', 'Potential setzen (L1, N, PE, +24V …)'),
       cabm ? T('duct', 'duct', 'Kabelkanal ziehen') : null,
-      T('draw', 'pen', 'Stift – frei zeichnen (P)'),
-      T('erase', 'eraser', 'Radierer für Freihand (E)'),
+      T('draw', 'pen', 'Stift – frei zeichnen, Radierer in der Leiste darunter (P)'),
       T('text', 'text', 'Text (T)'),
-      '<span class="tb-sep"></span>',
-      A('rotate', 'rotate', 'Drehen (R)'),
-      A('mirror', 'flip', 'Spiegeln (X)'),
-      A('lock', 'lock', 'Sperren / Entsperren'),
-      A('delete', 'trash', 'Löschen (Entf)'),
       '<span class="tb-sep"></span>',
       cabm ? A('view3d', 'cube', '3D-Ansicht des Schaltschranks') : A('check', 'checkCircle', 'Plan prüfen'),
       !cabm && !inst ? A('simulate', 'play', 'Simulation starten') : null,
@@ -1028,6 +1019,7 @@ export class SchematicEditor {
     const s = q.trim().toLowerCase();
     const syn = { schütz: 'relais spule kontakt', lampe: 'leuchte', erde: 'masse pe schutzleiter', taster: 'taster', klemme: 'klemme', quelle: 'batterie spannung' };
     const cats = this.kind === 'install' ? INSTALL_CATEGORIES : this.kind === 'cabinet' ? CABINET_CATEGORIES : this.kind === 'plant' ? PLANT_CATEGORIES : CATEGORIES;
+    let ALL = null;
     for (const cat of cats) {
       if (cat === 'Eigene Bauteile' && !s) {
         // eigene Bauteile + Baukasten
@@ -1048,7 +1040,7 @@ export class SchematicEditor {
         continue;
       }
       const words = s.split(/\s+/).filter(Boolean);
-      const items = Object.entries(allSymbols()).filter(([k, v]) => v.cat === cat && (!s || ((hay) => words.every((w) => hay.includes(w)))(`${v.name} ${v.prefix} ${k} ${cat} ${v.sub || ''} ${v.val || ''} ${v.tags || ''}`.toLowerCase()) || Object.entries(syn).some(([a, b]) => s.includes(a) && b.split(' ').some((w) => v.name.toLowerCase().includes(w)))));
+      const items = (ALL ||= Object.entries(allSymbols())).filter(([k, v]) => v.cat === cat && (!s || ((hay) => words.every((w) => hay.includes(w)))(`${v.name} ${v.prefix} ${k} ${cat} ${v.sub || ''} ${v.val || ''} ${v.tags || ''}`.toLowerCase()) || Object.entries(syn).some(([a, b]) => s.includes(a) && b.split(' ').some((w) => v.name.toLowerCase().includes(w)))));
       if (!items.length) continue;
       // Schaltschrank: Kategorien zum Auf- und Zuklappen, Vorschau erst beim Hinscrollen zeichnen (über 1000 Geräte)
       const big = this.kind === 'cabinet';
@@ -1277,7 +1269,8 @@ export class SchematicEditor {
   }
 
   topInset() {
-    const b = this.root.querySelector('.ed-ctx').getBoundingClientRect();
+    const cx = this.root.querySelector('.ed-ctx');
+    const b = (cx.hidden ? this.root.querySelector('.ed-bars') : cx).getBoundingClientRect();
     return Math.max(20, b.bottom - this.root.getBoundingClientRect().top + 10);
   }
 
@@ -1292,6 +1285,27 @@ export class SchematicEditor {
 
   paint() {
     const c = this.ctx, d = this.dpr, v = this.view;
+    // Verschieben/Zoomen mit den Fingern: das zuletzt gezeichnete Bild nur verschieben/skalieren statt alles neu zu zeichnen
+    // (iPad: große Aufbaupläne mit vielen Geräten bleiben flüssig). Am Ende der Geste wird wieder scharf gezeichnet.
+    const panning = !this.sim && (this.pinch || (this.drag && this.drag.kind === 'pan' && this.down && this.down.moved));
+    if (panning && this.fullView) {
+      if (!this.panCache) {
+        const cc = document.createElement('canvas'); cc.width = this.canvas.width; cc.height = this.canvas.height;
+        cc.getContext('2d').drawImage(this.canvas, 0, 0);
+        this.panCache = { cv: cc, v: { ...this.fullView } };
+      }
+      const P = this.panCache, k = v.s / P.v.s;
+      const dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.getAttribute('data-theme') !== 'light' || document.documentElement.getAttribute('data-theme') === 'dark';
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.fillStyle = dark ? '#26262b' : '#e7e7ea';
+      c.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      c.setTransform(k, 0, 0, k, (v.x - P.v.x * k) * d, (v.y - P.v.y * k) * d);
+      c.drawImage(P.cv, 0, 0);
+      this.pgInd.textContent = `Blatt ${this.idx + 1} / ${this.pages.length} · ${Math.round(v.s / 3 * 100)} %`;
+      return;
+    }
+    this.panCache = null;
+    this.fullView = { ...v };
     const dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.getAttribute('data-theme') !== 'light' || document.documentElement.getAttribute('data-theme') === 'dark';
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = dark ? '#26262b' : '#e7e7ea';
@@ -1438,8 +1452,7 @@ export class SchematicEditor {
       const fb = el('button', { class: 'ctx-btn face-btn', title: 'Welche Fläche bestücken? Montageplatte, Tür, Seitenwände, Dach, Boden – innen/außen' },
         el('span', { html: icon('cabinet') }), el('b', { class: 'fb-l' }, faceName(this.sh.meta.mount)), el('span', { html: icon('chevronDown') }));
       fb.addEventListener('click', () => this.faceMenu(fb));
-      const rb = el('button', { class: `ctx-btn ${this.nb.cabRuler !== false ? 'on' : ''}`, title: 'Lineale an der Platte ein/aus', onclick: () => { this.nb.cabRuler = this.nb.cabRuler === false; this.saveSoon(); this.updateCtx(); this.draw(); } }, '📏 Lineal');
-      box.append(fb, rb, el('span', { class: 'ctx-sep' }));
+      box.append(fb, el('span', { class: 'ctx-sep' }));
     }
     const btn = (label, run, cls = '') => el('button', { class: `ctx-btn ${cls}`, onclick: run }, label);
     const hint = (t) => el('span', { class: 'ctx-hint' }, t);
@@ -1466,7 +1479,7 @@ export class SchematicEditor {
       if (this.selCount()) box.append(sep(), btn('Auswahl aufheben', () => { this.clearSel(); this.draw(); }));
     } else if (this.tool === 'draw' || this.tool === 'erase') {
       const ink = this.inkStyle();
-      box.append(hint(this.tool === 'draw' ? 'Frei zeichnen und notieren' : 'Über Freihand-Striche wischen'), sep());
+      box.append(btn(this.tool === 'draw' ? 'Stift' : 'Stift', () => this.setTool('draw'), this.tool === 'draw' ? 'on' : ''), btn('Radierer', () => this.setTool('erase'), this.tool === 'erase' ? 'on' : ''), sep());
       for (const c of ['#1f5eff', '#e5383b', '#139a52', '#16161a', '#f08c00', '#ffd400']) {
         const b = el('button', { class: `csw ${ink.c === c ? 'on' : ''}`, style: { '--c': c }, 'aria-label': 'Farbe' });
         b.addEventListener('click', () => { this.setInk({ c }); this.setTool('draw'); });
@@ -1507,10 +1520,12 @@ export class SchematicEditor {
       if (!locked) box.append(btn('Drehen', () => this.rotateSel()), btn('Spiegeln', () => this.mirrorSel()));
       box.append(btn('Duplizieren', () => this.duplicate()), btn('Kopieren', () => this.copy()));
       if (!locked) box.append(btn('Löschen', () => this.deleteSel(), 'danger'));
-    } else {
-      box.append(hint('Antippen = auswählen · Ziehen = verschieben · Doppeltippen = Eigenschaften'));
-      if (this.clip) box.append(sep(), btn('Einfügen', () => this.paste()));
+    } else if (this.clip) {
+      box.append(btn('Einfügen', () => this.paste()));
     }
+    // leere Leiste ausblenden – im Ruhezustand bleibt die Oberfläche frei
+    while (box.lastChild && box.lastChild.classList && box.lastChild.classList.contains('ctx-sep')) box.lastChild.remove();
+    box.parentElement.hidden = !box.children.length;
     const undo = this.root.querySelector('[data-a="undo"]'), redo = this.root.querySelector('[data-a="redo"]');
     if (undo) { undo.disabled = !this.hist.length; redo.disabled = !this.redoStack.length; }
   }
@@ -2690,6 +2705,7 @@ export class SchematicEditor {
   }
 
   onUp(e, cancelled) {
+    if (this.panCache) requestAnimationFrame(() => this.draw()); // nach der Geste wieder scharf zeichnen
     const p = this.pt(e);
     this.pointers.delete(p.id);
     // Zwei Finger tippen = Rückgängig, drei = Wiederholen (wie beim Schreiben)
@@ -4306,6 +4322,10 @@ export class SchematicEditor {
     const cab = this.kind === 'cabinet';
     const plant = this.kind === 'plant';
     menu(anchor, [
+      { label: 'Exportieren / Teilen …', icon: 'share', run: () => this.exportMenu(anchor) },
+      { label: 'Ganzes Blatt zeigen', icon: 'fit', run: () => this.fit() },
+      ...(cab ? [{ label: this.nb.cabRuler === false ? 'Lineale an der Platte einblenden' : 'Lineale an der Platte ausblenden', icon: 'ruler', run: () => { this.nb.cabRuler = this.nb.cabRuler === false; this.saveSoon(); this.draw(); } }] : []),
+      { sep: true },
       ...(plant ? [
         { title: 'Anlage' },
         { label: this.nb.linkSch ? 'Stromlaufplan: verknüpft – ändern …' : 'Stromlaufplan für Simulation verknüpfen …', icon: 'circuit', run: () => this.plantLink('linkSch', 'schematic', 'Stromlaufplan verknüpfen', 'Motoren (-M…) laufen, wenn ihr Schütz im Stromlaufplan anzieht. Lichtschranken/Sensoren (-B…) melden sich im Stromlaufplan. Taster bedienst du in der 3D-Simulation.') },

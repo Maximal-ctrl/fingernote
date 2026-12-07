@@ -83,28 +83,38 @@ export async function openPlant3D(sheet, scale, meta = {}) {
     viewMenu.hidden = !viewMenu.hidden; viewBtn.classList.toggle('on', !viewMenu.hidden);
     if (!viewMenu.hidden) { const r = viewBtn.getBoundingClientRect(); viewMenu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 240))}px`; viewMenu.style.top = `${r.bottom + 6}px`; }
   });
-  const onDocDown = (e) => { if (!viewMenu.hidden && !viewMenu.contains(e.target) && !viewBtn.contains(e.target)) { viewMenu.hidden = true; viewBtn.classList.remove('on'); } };
+  const moreMenu = el('div', { class: 'c3d-menu glass', hidden: true, role: 'menu' });
+  const moreBtn = btn('Mehr ▾', () => {
+    moreMenu.hidden = !moreMenu.hidden; moreBtn.classList.toggle('on', !moreMenu.hidden);
+    if (!moreMenu.hidden) { const r = moreBtn.getBoundingClientRect(); moreMenu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - moreMenu.offsetWidth - 8))}px`; moreMenu.style.top = `${r.bottom + 6}px`; }
+  });
+  const onDocDown = (e) => {
+    if (!viewMenu.hidden && !viewMenu.contains(e.target) && !viewBtn.contains(e.target)) { viewMenu.hidden = true; viewBtn.classList.remove('on'); }
+    if (!moreMenu.hidden && !moreMenu.contains(e.target) && !moreBtn.contains(e.target)) { moreMenu.hidden = true; moreBtn.classList.remove('on'); }
+  };
   document.addEventListener('pointerdown', onDocDown, true);
   root.append(el('div', { class: 'c3d-bar glass' },
     el('div', { class: 'c3d-row' },
       closeBtn,
       el('div', { class: 'c3d-title' }, el('b', null, meta.title || 'Anlage 3D'), info),
       el('span', { class: 'c3d-sp' }),
-      viewSeg, simBtn, btn('↺ Zurücksetzen', () => resetSim()), meta.onUndo ? el('button', { class: 'c3d-btn', type: 'button', title: 'Letzte Änderung am Anlagenplan rückgängig machen', 'aria-label': 'Rückgängig', onclick: () => reopen(() => meta.onUndo()) }, '↶') : null, placeBtn),
+      viewSeg, simBtn, meta.onUndo ? el('button', { class: 'c3d-btn', type: 'button', title: 'Letzte Änderung am Anlagenplan rückgängig machen', 'aria-label': 'Rückgängig', onclick: () => reopen(() => meta.onUndo()) }, '↶') : null, placeBtn),
     el('div', { class: 'c3d-row sub' },
       viewBtn,
-      toggleBtn('Signale', false, (v) => { sigPanel.hidden = !v; renderSignals(); }),
-      (logBtn = toggleBtn('Meldungen', false, (v) => { logPanel.hidden = !v; renderLog(); })),
-      toggleBtn('Kennzahlen', false, (v) => { kpiPanel.hidden = !v; renderKpi(); }),
-      el('span', { class: 'c3d-sep' }),
       tempoBtn,
       modeBtn,
-      faultBtn,
       btn('✓ Prüfen', () => plantCheck()),
-      btn('📷 Foto', () => photo()),
-      (recBtn = btn('🎬 Video', () => rec && rec.toggle())),
-      btn('FUP-Logik', () => editFup()),
-      nb.linkCab ? btn('Schrank öffnen', () => openCabinet()) : null)), stage, side, ctrl, dock, palette, card, viewMenu,
+      nb.linkCab ? btn('Schrank öffnen', () => openCabinet()) : null,
+      moreBtn)), stage, side, ctrl, dock, palette, card, viewMenu,
+  (moreMenu.append(
+    toggleBtn('Signale', false, (v) => { sigPanel.hidden = !v; renderSignals(); }),
+    (logBtn = toggleBtn('Meldungen', false, (v) => { logPanel.hidden = !v; renderLog(); })),
+    toggleBtn('Kennzahlen', false, (v) => { kpiPanel.hidden = !v; renderKpi(); }),
+    faultBtn,
+    btn('↺ Simulation zurücksetzen', () => resetSim()),
+    btn('FUP-Logik', () => editFup()),
+    btn('📷 Foto', () => photo()),
+    (recBtn = btn('🎬 Video', () => rec && rec.toggle()))), moreMenu),
   el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · Bauteil antippen = Infos · Schutztür antippen = öffnen/schließen'));
   document.body.append(root);
   requestAnimationFrame(() => root.classList.add('show'));
@@ -2457,9 +2467,15 @@ export async function openPlant3D(sheet, scale, meta = {}) {
   const onKeyUp = (e) => { const k = WALK_KEYS[e.key.toLowerCase()]; if (k) walkKeys.delete(k); };
   document.addEventListener('keyup', onKeyUp);
   const tmpV = new THREE.Vector3();
-  let anim = true, last = performance.now();
+  let anim = true, last = performance.now(), lastAct = performance.now(), idleN = 0;
+  // Ruhe-Modus: steht alles still und niemand bedient, nur noch ca. 8 Bilder/s zeichnen (iPad: Akku und Wärme)
+  const poke = () => { lastAct = performance.now(); };
+  for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'input', 'click']) root.addEventListener(ev, poke, { passive: true, capture: true });
+  controls.addEventListener('change', poke);
   const loop = (now) => {
     if (!anim) return;
+    const busy = running || follow || walking || tour || sch || (rec && rec.on) || now - lastAct < 2000;
+    if (!busy && (++idleN % 8)) { last = now; requestAnimationFrame(loop); return; }
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (running) { if (tempo < 1) stepSim(dt * tempo); else for (let i = 0; i < tempo; i++) stepSim(dt); }
     if (running && trailGrp.visible) trailTick();

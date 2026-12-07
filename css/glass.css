@@ -46,7 +46,21 @@ body {
     radial-gradient(60vmax 50vmax at 85% 100%, var(--amb-3), transparent 62%),
     radial-gradient(50vmax 40vmax at 10% 96%, var(--amb-4), transparent 60%),
     var(--bg);
-  background-attachment: fixed;
+}
+/* iPad: feste Hintergründe (background-attachment: fixed) zwingen Safari bei jedem Scrollen zum Neuzeichnen –
+   das Umgebungslicht liegt deshalb auf einer eigenen, fixierten Ebene */
+@supports (-webkit-touch-callout: none) {
+  body { background: var(--bg); }
+  body::before {
+    content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(60vmax 50vmax at 8% 4%, var(--amb-1), transparent 62%),
+      radial-gradient(55vmax 45vmax at 96% 10%, var(--amb-2), transparent 60%),
+      radial-gradient(60vmax 50vmax at 85% 100%, var(--amb-3), transparent 62%),
+      radial-gradient(50vmax 40vmax at 10% 96%, var(--amb-4), transparent 60%),
+      var(--bg);
+    transform: translateZ(0);
+  }
 }
 
 /* ---------- Glas-Material ---------- */
@@ -423,3 +437,15 @@ body {
 .c3d-menu .c3d-btn { display: flex; justify-content: flex-start; text-align: left; width: 100%; }
 .c3d-menu .c3d-btn.on::after { content: '✓'; margin-left: auto; padding-left: 12px; color: var(--accent); }
 .p3d-kline.warn { color: #b26a00; font-weight: 600; }
+/* Welt-Ansicht: beim Ziehen/Zoomen keine weichen Schatten rechnen (flüssiger auf dem iPad) */
+.world.moving .wcard { filter: none; }
+.world.moving .wn-in { transition: none; }
+
+/* ---------- Leistung: über Zeichenflächen (Notizbuch, Pläne, 3D) kein Live-Weichzeichner ----------
+   Der Glas-Weichzeichner muss bei jedem Strich/Bild neu gerechnet werden – auf dem iPad kostet das spürbar Zeit.
+   Dort sind die Leisten deshalb fast deckend, ohne Blur. */
+:root { --glass-solid: rgba(250, 250, 252, 0.95); --glass-solid-2: rgba(252, 252, 254, 0.97); --glass-solid-soft: rgba(244, 244, 248, 0.92); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --glass-solid: rgba(34, 34, 44, 0.95); --glass-solid-2: rgba(40, 40, 52, 0.97); --glass-solid-soft: rgba(46, 46, 58, 0.9); } }
+:root[data-theme="dark"] { --glass-solid: rgba(34, 34, 44, 0.95); --glass-solid-2: rgba(40, 40, 52, 0.97); --glass-solid-soft: rgba(46, 46, 58, 0.9); }
+#editor, #schematic, .c3d-root, .p3d { --glass: var(--glass-solid); --glass-2: var(--glass-solid-2); --glass-soft: var(--glass-solid-soft); }
+#editor *, #schematic *, .c3d-root *, .p3d * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }

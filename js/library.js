@@ -74,8 +74,7 @@ export class Library {
           </div>
           <div class="lib-actions">
             <label class="search">${icon('search')}<input type="search" placeholder="${matchMedia("(max-width: 680px)").matches ? "Suchen" : "Suchen – auch in Texten"}" autocomplete="off" aria-label="Suchen – auch in Texten"></label>
-            <button class="ib" data-a="sort" title="Sortieren" aria-label="Sortieren">${icon('sort')}</button>
-            <button class="ib" data-a="settings" title="Einstellungen" aria-label="Einstellungen">${icon('settings')}</button>
+            <button class="ib lib-sort" data-a="sort" title="Sortieren" aria-label="Sortieren">${icon('sort')}</button>
             <button class="btn primary new-btn" data-a="new">${icon('plus')}<span>Neu</span></button>
           </div>
         </header>
@@ -210,10 +209,11 @@ export class Library {
       c.append(this.world.el);
       this.world.render(live, accounts.currentAccount());
       const books = live.filter((i) => i.kind === 'notebook').length, folders = live.length - books;
-      c.append(el('div', { class: 'world-legend glass' },
-        el('span', null, `${books} ${books === 1 ? 'Buch' : 'Bücher'} · ${folders} ${folders === 1 ? 'Ordner' : 'Ordner'}`),
-        el('button', { class: 'ib sm', title: 'Alles zeigen', 'aria-label': 'Alles zeigen', html: icon('fit'), onclick: () => this.world.fit() })));
-      c.append(this.resumeStrip(live));
+      void books; void folders;
+      c.append(el('div', { class: 'world-legend glass mini' },
+        el('button', { class: 'ib sm', title: 'Alles zeigen', 'aria-label': 'Alles zeigen', html: icon('fit'), onclick: () => { this.world.userMoved = false; this.world.fit(); } })));
+      const rs = this.resumeStrip(live);
+      if (rs) c.append(rs);
       return;
     }
 
@@ -249,7 +249,8 @@ export class Library {
     const name = (accounts.currentAccount().name || '').split(/\s+/)[0];
     const byId = new Map(live.map((i) => [i.id, i]));
     const recent = this.app.recentOpened().map((id) => byId.get(id)).filter((i) => i && i.kind === 'notebook').slice(0, 3);
-    const box = el('div', { class: 'resume glass' }, el('div', { class: 'resume-hi' }, el('b', null, `${hi}, ${name}`), el('span', null, recent.length ? 'Weiter, wo du warst:' : 'Tippe auf ein Buch, um loszulegen.')));
+    if (!recent.length) return null; // nichts zum Weitermachen → keine Begrüßungskarte, Fläche bleibt frei
+    const box = el('div', { class: 'resume glass' }, el('div', { class: 'resume-hi' }, el('b', null, `${hi}, ${name}`), el('span', null, 'Weiter, wo du warst:')));
     for (const nb of recent) {
       const pathOf = (it) => { const p = it.parent && byId.get(it.parent); return p ? p.name : 'Bibliothek'; };
       box.append(el('button', { class: 'resume-b', title: `${nb.name} öffnen`, onclick: () => this.app.openNotebook(nb.id) },
@@ -300,11 +301,14 @@ export class Library {
     if (!this.tree) {
     const head = el('div', { class: 'tree-head' },
       el('span', { class: 'nav-h' }, 'Notizbücher'),
-      el('button', { class: 'tree-ib', title: 'Im Baum suchen', 'aria-label': 'Im Baum suchen', html: icon('search'), onclick: () => {
-        const f = this.treeFilter; f.hidden = !f.hidden;
-        if (f.hidden) { f.value = ''; this.treeQ = ''; this.renderNavFolders(this.items.filter((i) => !i.deleted)); } else f.focus();
-      } }),
-      el('button', { class: 'tree-ib', title: 'Alle zuklappen', 'aria-label': 'Alle zuklappen', html: icon('minus'), onclick: () => { open.clear(); this.saveTreeOpen(); this.renderNavFolders(this.items.filter((i) => !i.deleted)); } }),
+      // seltene Baum-Aktionen gebündelt hinter „⋯“
+      el('button', { class: 'tree-ib', title: 'Baum: suchen, zuklappen', 'aria-label': 'Baum-Optionen', html: icon('more'), onclick: (e) => menu(e.currentTarget, [
+        { label: 'Im Baum suchen', icon: 'search', run: () => {
+          const f = this.treeFilter; f.hidden = !f.hidden;
+          if (f.hidden) { f.value = ''; this.treeQ = ''; this.renderNavFolders(this.items.filter((i) => !i.deleted)); } else f.focus();
+        } },
+        { label: 'Alle zuklappen', icon: 'minus', run: () => { open.clear(); this.saveTreeOpen(); this.renderNavFolders(this.items.filter((i) => !i.deleted)); } },
+      ]) }),
       el('button', { class: 'tree-ib', title: 'Neu', 'aria-label': 'Neu', html: icon('plus'), onclick: (e) => this.newMenu(e.currentTarget, null) }));
     const tree = el('div', { class: 'tree', role: 'tree', 'aria-label': 'Notizbücher' });
     this.tree = tree;

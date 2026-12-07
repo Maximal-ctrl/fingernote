@@ -129,10 +129,10 @@ export class EditorUI {
             </div>
           </div>
           <div class="float-bar glass ed-tools" role="toolbar" aria-label="Werkzeuge">
-            ${TOOLS.map(([k, ic, label]) => `<button class="tb" data-tool="${k}" title="${label}" aria-label="${label}">${icon(ic)}<span class="tdot"></span></button>`).join('')}
-            <span class="tb-sep"></span>
-            <button class="tb" data-a="image" title="Bild einfügen" aria-label="Bild einfügen">${icon('image')}</button>
-            <button class="tb" data-a="ruler" title="Lineal (R)" aria-label="Lineal">${icon('ruler')}</button>
+            ${TOOLS.map(([k, ic, label], i) => `<button class="tb${i >= 6 ? ' tb-extra' : ''}" data-tool="${k}" title="${label}" aria-label="${label}">${icon(ic)}<span class="tdot"></span></button>`).join('')}
+            <button class="tb tb-extra" data-a="image" title="Bild einfügen" aria-label="Bild einfügen">${icon('image')}</button>
+            <button class="tb tb-extra" data-a="ruler" title="Lineal (R)" aria-label="Lineal">${icon('ruler')}</button>
+            <button class="tb tb-moretools" data-a="toolsmore" title="Weitere Werkzeuge: Lernband, Laserpointer, Bild, Lineal" aria-label="Weitere Werkzeuge" aria-expanded="false">${icon('chevronDown')}</button>
           </div>
           <div class="float-bar glass ed-right">
             <button class="ib" data-a="finger"></button>
@@ -160,7 +160,7 @@ export class EditorUI {
     r.addEventListener('click', (e) => {
       const b = e.target.closest('[data-a],[data-tool]');
       if (!b || !r.contains(b)) return;
-      if (b.dataset.tool) { this.ed.setTool(b.dataset.tool); return; }
+      if (b.dataset.tool) { this.ed.setTool(b.dataset.tool); this.collapseTools(); return; }
       this.action(b.dataset.a, b);
     });
     // Formatierungsknöpfe sollen das Textfeld nicht schließen
@@ -200,8 +200,9 @@ export class EditorUI {
         if (v) { ed.nb.name = v; ed.nbDirty = true; ed.scheduleSave(); this.title.textContent = v; }
         break;
       }
-      case 'image': this.pickImage(); break;
-      case 'ruler': ed.ruler.toggle(); break;
+      case 'toolsmore': { const tb = this.root.querySelector('.ed-tools'); const on = !tb.classList.contains('expanded'); tb.classList.toggle('expanded', on); btn.setAttribute('aria-expanded', String(on)); break; }
+      case 'image': this.collapseTools(); this.pickImage(); break;
+      case 'ruler': this.collapseTools(); ed.ruler.toggle(); break;
       case 'finger': ed.toggleFinger(); break;
       case 'undo': ed.undo(); break;
       case 'redo': ed.redo(); break;
@@ -323,7 +324,7 @@ export class EditorUI {
           })), sep());
         }
         box.append(
-          segmented([['pen', 'Füller'], ['pencil', 'Bleistift'], ['ball', 'Fineliner'], ['rainbow', 'Regenbogen']], ts.pen.type, (v) => { ts.pen.type = v; save(); }),
+          this.pickButton([['pen', 'Füller'], ['pencil', 'Bleistift'], ['ball', 'Fineliner'], ['rainbow', 'Regenbogen']], ts.pen.type, 'Stiftart', (v) => { ts.pen.type = v; save(); this.buildCtx(); }),
           sep(), this.widthButtons('pen'), sep(), this.colorButtons('pen'), sep(),
           this.iconButton('star', 'Als Lieblingsstift speichern', (b) => this.presetMenu(b)));
         break;
@@ -351,8 +352,9 @@ export class EditorUI {
         box.append(
           segmented([['stroke', 'Ganze Striche'], ['pixel', 'Teilweise']], ts.eraser.mode, (v) => { ts.eraser.mode = v; save(); }),
           sep(), this.widthButtons('eraser'), sep(),
-          this.chip('Nur Textmarker', ts.eraser.markerOnly, (v) => { ts.eraser.markerOnly = v; save(); }),
-          this.chip('Danach zurück zum Stift', !!getSettings().eraserBack, (v) => saveSettings({ eraserBack: v })));
+          this.iconButton('more', 'Radierer-Optionen', (b) => popover(b, el('div', { class: 'pal-pop opt-pop' }, el('div', { class: 'pal-title' }, 'Radierer'),
+            this.chip('Nur Textmarker', ts.eraser.markerOnly, (v) => { ts.eraser.markerOnly = v; save(); }),
+            this.chip('Danach zurück zum Stift', !!getSettings().eraserBack, (v) => saveSettings({ eraserBack: v }))))));
         break;
       case 'lasso': {
         const f = ts.lasso;
@@ -407,6 +409,17 @@ export class EditorUI {
     b.innerHTML = ic ? icon(ic) : `<span class="fmt-i">${text}</span>`;
     return b;
   }
+
+  /** Auswahl als kleiner Knopf mit Menü (statt breiter Segmentleiste) */
+  pickButton(opts, cur, title, onPick) {
+    const lab = (opts.find(([v]) => v === cur) || opts[0])[1];
+    const b = el('button', { class: 'ctx-btn pick-btn', title }, lab, el('span', { class: 'pick-chev', html: icon('chevronDown') }));
+    b.addEventListener('click', () => popover(b, el('div', { class: 'pal-pop opt-pop' }, el('div', { class: 'pal-title' }, title),
+      ...opts.map(([v, l]) => el('button', { class: `opt-row ${v === cur ? 'on' : ''}`, onclick: () => { closePopover(); onPick(v); } }, l)))));
+    return b;
+  }
+
+  collapseTools() { const tb = this.root.querySelector('.ed-tools'); if (tb) { tb.classList.remove('expanded'); const m = tb.querySelector('.tb-moretools'); if (m) m.setAttribute('aria-expanded', 'false'); } }
 
   iconButton(ic, label, run) {
     const b = el('button', { class: 'tb sm', title: label, 'aria-label': label });

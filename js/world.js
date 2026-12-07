@@ -191,16 +191,42 @@ export class World {
     this.apply();
   }
 
+  /** Grenzen: nicht weiter herauszoomen als nötig (ganzer Baum sichtbar) und den Baum nie ganz aus dem Bild schieben */
+  limits() {
+    const r = this.el.getBoundingClientRect(), b = this.box || { x0: -200, x1: 200, y0: -200, y1: 200 };
+    const W = r.width || innerWidth, H = r.height || innerHeight;
+    const fitK = Math.min(W / Math.max(1, b.x1 - b.x0), H / Math.max(1, b.y1 - b.y0));
+    return { W, H, b, kMin: Math.max(0.1, Math.min(0.45, fitK * 0.45)), kMax: 3 };
+  }
+  clampView() {
+    const v = this.view;
+    if (!v) return;
+    const { W, H, b, kMin, kMax } = this.limits();
+    const k = clamp(v.k, kMin, kMax);
+    if (k !== v.k) { const cx = W / 2, cy = H / 2; v.x = cx - ((cx - v.x) * k) / v.k; v.y = cy - ((cy - v.y) * k) / v.k; v.k = k; }
+    // mindestens 120 px des Baums bleiben sichtbar
+    const m = Math.min(120, W / 3, H / 3);
+    const sx0 = v.x + b.x0 * v.k, sx1 = v.x + b.x1 * v.k, sy0 = v.y + b.y0 * v.k, sy1 = v.y + b.y1 * v.k;
+    if (sx1 < m) v.x += m - sx1; else if (sx0 > W - m) v.x -= sx0 - (W - m);
+    if (sy1 < m) v.y += m - sy1; else if (sy0 > H - m) v.y -= sy0 - (H - m);
+  }
   apply() {
     if (!this.layer || !this.view) return;
-    const v = this.view;
-    this.layer.setAttribute('transform', `translate(${v.x} ${v.y}) scale(${v.k})`);
+    this.clampView();
+    // höchstens einmal pro Bild neu setzen (iPad: viele Zeigerereignisse pro Frame)
+    if (this.raf) return;
+    this.raf = requestAnimationFrame(() => {
+      this.raf = 0;
+      const v = this.view;
+      if (this.layer && v) this.layer.setAttribute('transform', `translate(${v.x} ${v.y}) scale(${v.k})`);
+    });
   }
 
   zoomAt(x, y, f) {
     this.userMoved = true;
     const v = this.view;
-    const k = clamp(v.k * f, 0.15, 3);
+    const { kMin, kMax } = this.limits();
+    const k = clamp(v.k * f, kMin, kMax);
     v.x = x - ((x - v.x) * k) / v.k;
     v.y = y - ((y - v.y) * k) / v.k;
     v.k = k;
@@ -215,6 +241,7 @@ export class World {
       if (!this.view) return;
       try { this.el.setPointerCapture(e.pointerId); } catch (x) { /* */ }
       pts.set(e.pointerId, pos(e));
+      this.el.classList.add('moving');
       if (pts.size === 1) start = { ...pos(e), vx: this.view.x, vy: this.view.y, moved: false, target: e.target, t: e.timeStamp };
       if (pts.size === 2) {
         const [a, b] = [...pts.values()];
@@ -229,7 +256,8 @@ export class World {
       if (pinch && pts.size >= 2) {
         const [a, b] = [...pts.values()];
         const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-        const k = clamp(pinch.k * (d / pinch.d), 0.15, 3);
+        const { kMin, kMax } = this.limits();
+        const k = clamp(pinch.k * (d / pinch.d), kMin, kMax);
         const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
         this.view.k = k;
         this.view.x = cx - ((pinch.cx - pinch.vx) * k) / pinch.k;
@@ -249,7 +277,12 @@ export class World {
     const up = (e) => {
       if (!pts.has(e.pointerId)) return;
       pts.delete(e.pointerId);
-      if (pts.size < 2) pinch = null;
+      if (pinch && pts.size < 2) {
+        pinch = null;
+        // ein Finger bleibt liegen: von hier aus weiter verschieben – sonst springt die Ansicht auf den Stand vor dem Zoomen zurück
+        if (pts.size === 1 && start) { const q = [...pts.values()][0]; Object.assign(start, { x: q.x, y: q.y, vx: this.view.x, vy: this.view.y, moved: true }); }
+      }
+      if (pts.size === 0) this.el.classList.remove('moving');
       if (pts.size === 0 && start) {
         if (!start.moved && e.type === 'pointerup') {
           const node = start.target.closest && start.target.closest('.wnode');

@@ -1159,3 +1159,23 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .lib-cat .lib-n { margin-left: auto; font-size: 11px; font-weight: 650; opacity: .55; padding: 1px 7px; border-radius: 99px; background: var(--glass-soft, rgba(0,0,0,.05)); }
 .lib-sub { font-size: 11px; font-weight: 700; letter-spacing: .02em; opacity: .6; margin: 8px 4px 4px; }
 .sym-ph { display: inline-block; width: 58px; height: 58px; }
+.ed-ctx[hidden] { display: none; }
+
+/* Werkzeugleiste: selten gebrauchte Werkzeuge (Lernband, Laser, Bild, Lineal) erst nach Tipp auf ⌄ – aktive bleiben sichtbar */
+.ed-tools .tb-extra { display: none; }
+.ed-tools.expanded .tb-extra, .ed-tools .tb-extra.on { display: inline-flex; }
+.ed-tools .tb-moretools svg { transition: transform .2s; }
+.ed-tools.expanded .tb-moretools svg { transform: rotate(180deg); }
+.pick-btn { display: inline-flex; align-items: center; gap: 4px; }
+.pick-btn .pick-chev svg { width: 13px; height: 13px; opacity: .6; }
+.opt-pop { display: flex; flex-direction: column; gap: 4px; padding: 10px; min-width: 190px; }
+.opt-row { text-align: left; padding: 9px 12px; border-radius: 10px; font-weight: 600; }
+.opt-row:hover { background: var(--glass-soft, rgba(0,0,0,.05)); }
+.opt-row.on { background: var(--accent-soft); color: var(--accent); }
+/* Startseite: Sortieren nur in Listen, in „Meine Welt“ ausgeblendet; Legende nur als kleiner Knopf */
+#library.world-mode .lib-sort { display: none; }
+.world-legend.mini { padding: 4px; left: auto; right: calc(var(--sar, 0px) + 18px); transform: none; }
+/* 3D: Bedienhinweis nur kurz zeigen, danach ausblenden – das Bild bleibt frei */
+.c3d-hint { animation: c3dhint .6s ease 7s forwards; }
+@keyframes c3dhint { to { opacity: 0; visibility: hidden; } }
+.c3d-menu .c3d-slider { padding: 6px 10px; }

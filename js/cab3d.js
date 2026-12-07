@@ -115,7 +115,16 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     viewMenu.hidden = !viewMenu.hidden; viewBtn.classList.toggle('on', !viewMenu.hidden);
     if (!viewMenu.hidden) { const r = viewBtn.getBoundingClientRect(); viewMenu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 240))}px`; viewMenu.style.top = `${r.bottom + 6}px`; }
   });
-  const onDocDown = (e) => { if (!viewMenu.hidden && !viewMenu.contains(e.target) && !viewBtn.contains(e.target)) { viewMenu.hidden = true; viewBtn.classList.remove('on'); } };
+  // „Mehr ▾“: seltener Gebrauchtes (Wärme, Material, Foto, Video, Biegeradius) – die Leiste bleibt schlicht
+  const moreMenu = el('div', { class: 'c3d-menu glass', hidden: true, role: 'menu' });
+  const moreBtn = btn('Mehr ▾', () => {
+    moreMenu.hidden = !moreMenu.hidden; moreBtn.classList.toggle('on', !moreMenu.hidden);
+    if (!moreMenu.hidden) { const r = moreBtn.getBoundingClientRect(); moreMenu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - moreMenu.offsetWidth - 8))}px`; moreMenu.style.top = `${r.bottom + 6}px`; }
+  });
+  const onDocDown = (e) => {
+    if (!viewMenu.hidden && !viewMenu.contains(e.target) && !viewBtn.contains(e.target)) { viewMenu.hidden = true; viewBtn.classList.remove('on'); }
+    if (!moreMenu.hidden && !moreMenu.contains(e.target) && !moreBtn.contains(e.target)) { moreMenu.hidden = true; moreBtn.classList.remove('on'); }
+  };
   document.addEventListener('pointerdown', onDocDown, true);
   root.append(el('div', { class: 'c3d-bar glass' },
     el('div', { class: 'c3d-row' },
@@ -125,17 +134,18 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
       viewSeg, simBtn, meta.onUndo ? el('button', { class: 'c3d-btn', type: 'button', title: 'Letzte Änderung am Aufbauplan rückgängig machen', 'aria-label': 'Rückgängig', onclick: () => reopen(() => meta.onUndo()) }, '↶') : null, placeBtn),
     el('div', { class: 'c3d-row sub' },
       viewBtn,
-      btn('Wärme', () => heatCard()),
-      btn('Material', () => materialCard()),
       btn('✓ Prüfen', () => cabCheck()),
-      meta.makeSim ? toggleBtn('Prüfer', false, (v) => probeMode(v)) : null,
-      btn('📷 Foto', () => photo()),
-      (recBtn = btn('🎬 Video', () => rec && rec.toggle())),
       btn('🔧 Aufbau', () => assemble()),
+      meta.makeSim ? toggleBtn('Prüfer', false, (v) => probeMode(v)) : null,
       el('span', { class: 'c3d-sep' }),
       doorSeg, doorWrap,
-      el('span', { class: 'c3d-sep' }),
-      el('label', { class: 'c3d-slider' }, el('span', { class: 'c3d-lab' }, 'Biegeradius'), bend, bendLab))), stage, palette, card, viewMenu,
+      moreBtn)), stage, palette, card, viewMenu,
+  (moreMenu.append(
+    btn('Wärme', () => heatCard()),
+    btn('Material', () => materialCard()),
+    btn('📷 Foto', () => photo()),
+    (recBtn = btn('🎬 Video', () => rec && rec.toggle())),
+    el('label', { class: 'c3d-slider' }, el('span', { class: 'c3d-lab' }, 'Biegeradius'), bend, bendLab)), moreMenu),
   el('div', { class: 'c3d-hint' }, 'Ziehen = drehen · zwei Finger / Mausrad = zoomen · zwei Finger ziehen = verschieben · Leitung oder Gerät antippen = Infos'));
   document.body.append(root);
   requestAnimationFrame(() => root.classList.add('show'));
@@ -684,7 +694,7 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     return { L, strip };
   });
   // Tür zeigen, sobald Türbauteile vorhanden sind
-  const hasDoorParts = !openBase && door.children.length > 3;
+  const hasDoorParts = !openBase && (allParts.some((p) => mountOf(p) === 'door') || (meta.sheets || []).some((sh) => sh.meta && /^door/.test(sh.meta.mount || '') && (sh.parts || []).length > 0));
   setDoorMode(hasDoorParts ? 'open' : 'none');
   if (openBase) { housing.visible = false; outside.visible = false; doorSeg.hidden = true; doorWrap.hidden = true; viewMenu.querySelectorAll('button').forEach((b) => { if (/Gehäuse/.test(b.textContent)) b.hidden = true; }); }
   if (meta.face && meta.face.startsWith('door')) setDoorMode('open');
@@ -1377,7 +1387,17 @@ export async function openCabinet3D(sheet, scale, meta = {}) {
     const cam = new THREE.Vector3(c.x + dist * (0.35 - u * 0.5), c.y + dist * 0.28, c.z + dist);
     controls.target.lerp(c, Math.min(1, dt * 3)); camera.position.lerp(cam, Math.min(1, dt * 2.2));
   }
-  const loop = () => { if (!anim) return; asmStep(); tourStep(); for (const r of fanRotors) r.rotation.z -= 0.35; controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); };
+  // Ruhe-Modus: ohne Bedienung, Film, Kamerafahrt oder Simulation nur ca. 8 Bilder/s zeichnen (iPad: Akku und Wärme)
+  let lastAct = performance.now(), idleN = 0;
+  const poke = () => { lastAct = performance.now(); };
+  for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'input', 'click']) root.addEventListener(ev, poke, { passive: true, capture: true });
+  controls.addEventListener('change', poke);
+  const loop = () => {
+    if (!anim) return;
+    const busy = asm || tour || sim || controls.autoRotate || (rec && rec.on) || performance.now() - lastAct < 2000;
+    if (!busy && (++idleN % 8)) { requestAnimationFrame(loop); return; }
+    asmStep(); tourStep(); for (const r of fanRotors) r.rotation.z -= busy ? 0.35 : 2.8; controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop);
+  };
   window.addEventListener('resize', resize);
   const onKey = (e) => { if (e.key === 'Escape' && tour && tourBtn) { tourBtn.click(); return; } if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
