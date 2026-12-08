@@ -1311,7 +1311,7 @@ export class GrafcetEditor {
       { label: 'Zuordnungstabelle (CSV)', icon: 'list', run: () => this.exportVarsCsv() },
       { sep: true },
       { label: 'Kommentare im Plan', icon: 'text', checked: o.comments !== false, run: () => { o.comments = o.comments === false; this.change(() => {}); this.L = null; this.draw(); } },
-      { label: 'Bedingungen im Kästchen', icon: 'shapes', checked: o.condBox !== false, run: () => { o.condBox = o.condBox === false; this.restyle(); } },
+      { label: 'Bedingungen im Kästchen', icon: 'shapes', checked: o.condBox === true, run: () => { o.condBox = !o.condBox; this.restyle(); } },
       { label: 'UND als * (statt ·)', icon: 'text', checked: o.andSym !== '·', run: () => { o.andSym = o.andSym === '·' ? '*' : '·'; this.restyle(); } },
       { label: 'Rücksprünge als Linie', icon: 'undo', checked: o.jumpLines !== false, run: () => { o.jumpLines = o.jumpLines === false; this.L = null; this.saveSoon(); this.draw(); } },
       { label: 'Schritte neu nummerieren', icon: 'list', run: () => this.renumberAll() },

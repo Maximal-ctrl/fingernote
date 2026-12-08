@@ -165,8 +165,8 @@ export function varsOf(ast, out = new Set()) {
 }
 
 /** Darstellung: UND-Zeichen ('*' oder '·') und Kästchen um Übergangsbedingungen */
-export const condStyle = { and: '*', box: true };
-export function setCondStyle(o = {}) { condStyle.and = o.andSym === '·' ? '·' : '*'; condStyle.box = o.condBox !== false; }
+export const condStyle = { and: '*', box: false };
+export function setCondStyle(o = {}) { condStyle.and = o.andSym === '·' ? '·' : '*'; condStyle.box = o.condBox === true; }
 /** Baum → Anzeige-Segmente mit Überstrich-Ebenen (DIN: Negation als Überstrich) */
 export function segs(ast, ol = 0) {
   const S = (s, o = ol) => [{ s, ol: o }];
