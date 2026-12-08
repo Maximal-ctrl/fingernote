@@ -907,6 +907,7 @@ export class GrafcetEditor {
       c.fillStyle = th.paper; c.fillRect(0, 0, part.L.w, L.h);
       c.shadowColor = 'transparent';
       drawGraph(pen, part.g, part.L, th, { sim: this.sim, sel: part.g === this.g ? this.sel : null, issues: this.issues, head: true });
+      if (part.g === this.g) this.drawLinks(pen, th, v.s);
       c.restore();
     }
     c.restore();
@@ -914,9 +915,67 @@ export class GrafcetEditor {
 
   // ------------------------------------------------------------ Bedienung im Plan
   toWorld(e) { const r = this.canvas.getBoundingClientRect(); const ox = (this.L && this.L.ox) || 0; return { x: (e.clientX - r.left - this.view.x) / this.view.s - ox, y: (e.clientY - r.top - this.view.y) / this.view.s, sx: e.clientX - r.left, sy: e.clientY - r.top }; }
+  /** Zieh-Griffe zum Verbinden (Rücksprung/Sprung per Linie ziehen) */
+  linkHandles() {
+    if (this.sim || !this.L) return [];
+    const L = this.L, out = [];
+    for (const n of L.nodes) {
+      if (n.kind === 'T') {
+        const f = find(this.g.seq, n.id); if (!f) continue;
+        const open = !f.arr[f.i + 1] && f.arr === this.g.seq;
+        if (open || this.sel === n.id) out.push({ src: n.id, x: n.cx, y: n.cy + 15, open });
+      } else if (n.kind === 'S' && this.sel === n.id) {
+        const f = find(this.g.seq, n.id);
+        if (f && !f.arr[f.i + 1] && !(f.ctx.owner && f.ctx.owner.t === 'AND')) out.push({ src: n.id, x: n.x + n.w / 2, y: n.y + n.h + 14 });
+      }
+    }
+    for (const j of L.jumps) if (this.sel === j.id) out.push({ src: j.id, x: j.x, y: j.y + 16 });
+    return out;
+  }
+  drawLinks(pen, th, s) {
+    const c = this.ctx, r = 10 / s;
+    const k = this.link;
+    if (k) {
+      if (k.tgt) { const n = this.L.nodes.find((q) => q.kind === 'S' && q.id === k.tgt); if (n) pen.rect(n.x - 5, n.y - 5, n.w + 10, n.h + 10, null, th.sel, 2.4 / s, 6); }
+      pen.line([k.x0, k.y0, k.x, k.y], th.sel, 2 / s, [6 / s, 4 / s]);
+      pen.circle(k.x, k.y, 5 / s, th.sel);
+    }
+    for (const h of this.linkHandles()) {
+      if (k && k.src === h.src) continue;
+      pen.circle(h.x, h.y, r, th.sel, '#fff', 1.6 / s);
+      c.save(); c.translate(h.x, h.y); c.scale(1 / s, 1 / s);
+      pen.line([0, 4.5, 0, -4], '#fff', 1.8); pen.line([-3.5, -0.5, 0, -4.5, 3.5, -0.5], '#fff', 1.8);
+      c.restore();
+    }
+  }
+  async connect(src, to) {
+    const f = find(this.g.seq, src); if (!f) return;
+    const tgt = stepsOf(this.g.seq).find((x) => x.id === to);
+    const done = () => toast(`Verbunden mit Schritt ${tgt ? tgt.n : ''}`);
+    if (f.it.t === 'J') { this.change(() => { f.it.to = to; }); done(); return; }
+    if (f.ctx.owner && f.ctx.owner.t === 'AND') { toast('Aus einer UND-Verzweigung darf nicht herausgesprungen werden.'); return; }
+    const nx = f.arr[f.i + 1];
+    if (f.it.t === 'S') {
+      if (nx) return;
+      const t = newTrans('');
+      this.change(() => { f.arr.push(t, { t: 'J', id: 'j' + uid(), to }); });
+      this.select(t.id); toast('Verbunden – jetzt die Übergangsbedingung eintragen'); return;
+    }
+    if (nx && nx.t === 'J') { this.change(() => { nx.to = to; }); done(); return; }
+    if (nx) {
+      const ok = await confirm('Verbinden', 'Nach dieser Transition folgen noch Elemente. Die Verbindung beendet die Folge hier – die nachfolgenden Elemente werden entfernt.', 'Ersetzen', true);
+      if (!ok) return;
+    }
+    this.change(() => { f.arr.splice(f.i + 1, f.arr.length, { t: 'J', id: 'j' + uid(), to }); });
+    done();
+  }
   onDown(e) {
     this.canvas.setPointerCapture(e.pointerId);
     const p = this.toWorld(e);
+    if (!this.pointers.size && !this.sim) {
+      const h = this.linkHandles().find((q) => Math.hypot(q.x - p.x, q.y - p.y) * this.view.s < 22);
+      if (h) { this.link = { src: h.src, x0: h.x, y0: h.y, x: p.x, y: p.y, moved: false, id: e.pointerId }; this.drawSoon(); return; }
+    }
     this.pointers.set(e.pointerId, p);
     if (this.pointers.size === 1) this.drag = { sx: p.sx, sy: p.sy, vx: this.view.x, vy: this.view.y, moved: false, t: Date.now() };
     else if (this.pointers.size === 2) {
@@ -926,6 +985,14 @@ export class GrafcetEditor {
     }
   }
   onMove(e) {
+    if (this.link && this.link.id === e.pointerId) {
+      const p = this.toWorld(e), k = this.link;
+      k.x = p.x; k.y = p.y;
+      if (Math.hypot(k.x - k.x0, k.y - k.y0) * this.view.s > 8) k.moved = true;
+      const h = hitTest(this.L, p.x, p.y);
+      k.tgt = h && h.kind === 'S' ? h.id : null;
+      this.drawSoon(); return;
+    }
     if (!this.pointers.has(e.pointerId)) return;
     const p = this.toWorld(e);
     this.pointers.set(e.pointerId, p);
@@ -944,6 +1011,14 @@ export class GrafcetEditor {
     if (D.moved) { this.view.x = D.vx + p.sx - D.sx; this.view.y = D.vy + p.sy - D.sy; this.userView = true; this.drawSoon(); }
   }
   onUp(e, cancel) {
+    if (this.link && this.link.id === e.pointerId) {
+      const k = this.link; this.link = null; this.draw();
+      if (cancel) return;
+      if (k.tgt) this.connect(k.src, k.tgt);
+      else if (!k.moved) toast('Zum Verbinden den Punkt auf einen Schritt ziehen');
+      else toast('Bitte auf einem Schritt loslassen');
+      return;
+    }
     const p = this.pointers.get(e.pointerId);
     this.pointers.delete(e.pointerId);
     if (this.pointers.size < 2) this.pinch = null;
@@ -1259,7 +1334,7 @@ export class GrafcetEditor {
       el('p', null, 'Ein GRAFCET wechselt immer ab: Schritt → Transition → Schritt … Der Initialschritt (doppelter Rahmen) ist beim Start aktiv. Eine Transition schaltet, wenn alle Schritte davor aktiv sind und ihre Bedingung wahr ist – dann werden die Schritte davor inaktiv und die Schritte danach aktiv.'),
       R('ODER-Verzweigung', 'mehrere Wege, genau einer wird gewählt – Bedingungen gegenseitig verriegeln (z. B. S2 und ¬S2)'),
       R('UND-Verzweigung', 'Doppellinie: alle Zweige laufen gleichzeitig; danach wartet die Synchronisation, bis alle Zweige fertig sind'),
-      R('Sprung', 'Rücksprung oder Wiederholung zu einem früheren Schritt'),
+      R('Sprung', 'Rücksprung oder Wiederholung zu einem früheren Schritt – im Plan den blauen Pfeil-Punkt unter einer Transition auf den Ziel-Schritt ziehen'),
       H('Bedingungen'),
       R('S1 · B1   oder   S1 * B1', 'UND'), R('S1 + S2', 'ODER'), R('¬B1   oder   !B1', 'NICHT – wird mit Überstrich gezeichnet'),
       R('↑B1  /  ↓B1', 'steigende / fallende Flanke'), R('5s/X2', '5 Sekunden, nachdem Schritt 2 aktiv wurde (Einschaltverzögerung)'), R('B1/3s', 'Ausschaltverzögerung von B1'),

@@ -771,7 +771,10 @@ export function layoutGraph(g, pen, opt = {}) {
     const tgt = stepPos.get(j.to);
     const tStep = tgt && find(g.seq, j.to);
     const canLine = tgt && leftmost(j.id) && leftmost(j.to) && opt.jumpLines !== false;
-    if (canLine) {
+    if (tgt && !canLine && opt.jumpLines !== false) {
+      // Sprung aus/in einer Verzweigung: als Linie rechts herum
+      j.rline = { lane: 0, ty: tgt.y - 9, tx: tgt.x };
+    } else if (canLine) {
       const lane = jLanes.length;
       jLanes.push(j);
       const lx = 14 + 0; // wird unten nach links verschoben
@@ -784,12 +787,22 @@ export function layoutGraph(g, pen, opt = {}) {
     for (const n of nodes) { n.x += shift; if (n.cx != null) n.cx += shift; }
     for (const l of lines) for (let i = 0; i < l.length; i += 2) l[i] += shift;
     for (const d of dbl) { d.x1 += shift; d.x2 += shift; }
-    for (const j of jumps) { j.x += shift; if (j.line) j.line.tx += shift; }
+    for (const j of jumps) { j.x += shift; if (j.line) j.line.tx += shift; if (j.rline) j.rline.tx += shift; }
     for (const [k, v] of stepPos) stepPos.set(k, { x: v.x + shift, y: v.y });
     w += shift;
   }
+  // rechte Sprunglinien: Bahnen rechts neben dem Plan
+  const rj = jumps.filter((j) => j.rline);
+  rj.forEach((j, k) => {
+    const R = j.rline;
+    const rx = w - 6 + k * 12;
+    R.pts = [j.x, j.y - 6, j.x, j.y + 4, rx, j.y + 4, rx, R.ty, R.tx, R.ty, R.tx, R.ty + 9];
+    j.line = R;
+    h = Math.max(h, j.y + 14);
+  });
+  if (rj.length) w += rj.length * 12 + 8;
   jumps.forEach((j) => {
-    if (!j.line) return;
+    if (!j.line || j.rline) return;
     const L = j.line;
     const lx = left + shift - M.L - 6 - L.lane * 12 - 8;
     L.pts = [j.x, j.y - 6, j.x, j.y + 4, lx, j.y + 4, lx, L.ty, L.tx, L.ty, L.tx, L.ty + 9];
