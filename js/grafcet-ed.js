@@ -7,7 +7,7 @@ import { buildPdf } from './pdfio.js';
 import {
   tryCond, tryAssign, parseForce, condText, newStep, newTrans, newAct, newGraph, walk, find, stepsOf, nextStepNo,
   compile, GcRuntime, checkProgram, guessVar, autoAddr, CanvasPen, SvgPen, layoutGraph, drawGraph, hitTest,
-  THEME_LIGHT, THEME_DARK, toST, examples, segs as segsOf,
+  THEME_LIGHT, THEME_DARK, toST, examples, segs as segsOf, condStyle, setCondStyle,
 } from './grafcet.js';
 
 const KIND = { in: 'Eingang', out: 'Ausgang', mem: 'Merker', cnt: 'Zähler/Wert' };
@@ -106,6 +106,7 @@ export class GrafcetEditor {
     this.pages.forEach((p, i) => { if (!p.gc) p.gc = newGraph(`G${i + 1}`, i * 10); });
     this.nb.gcVars = this.nb.gcVars || [];
     this.nb.gcOpt = this.nb.gcOpt || { comments: true, jumpLines: true, addr: 'de' };
+    setCondStyle(this.nb.gcOpt);
     this.gi = 0;
     this.sel = null;
     this.hist = []; this.redoStack = [];
@@ -312,7 +313,7 @@ export class GrafcetEditor {
   }
 
   transRow(it, depth, no) {
-    const cond = el('input', { class: 'gc-in gc-cond', value: it.cond || '', placeholder: 'Bedingung, z. B. S1 · B1', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' });
+    const cond = el('input', { class: 'gc-in gc-cond', value: it.cond || '', placeholder: `Bedingung, z. B. S1 ${condStyle.and} B1`, autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' });
     const err = el('div', { class: 'gc-err' });
     const prev = el('div', { class: 'gc-prev' });
     const show = () => {
@@ -376,7 +377,7 @@ export class GrafcetEditor {
     const ins = (s, label = s, cls = '') => el('button', { type: 'button', class: `gc-k ${cls}`, dataset: { ins: s } }, label);
     const varsIn = this.vars.filter((v) => v.kind === 'in' || v.kind === 'mem');
     this.kbd.replaceChildren(
-      ins(' · ', '·', 'op'), ins(' + ', '+', 'op'), ins('¬', '¬', 'op'), ins('(', '('), ins(')', ')'), ins('↑', '↑'), ins('↓', '↓'),
+      ins(` ${condStyle.and} `, condStyle.and, 'op'), ins(' + ', '+', 'op'), ins('¬', '¬', 'op'), ins('(', '('), ins(')', ')'), ins('↑', '↑'), ins('↓', '↓'),
       ins(`2s/X${prevStep ? prevStep.n : '1'}`, `t/X${prevStep ? prevStep.n : ''}`, 'wide'), ins('[C1≥3]', '[ ≥ ]', 'wide'), ins('1', '=1'),
       el('span', { class: 'gc-ksep' }),
       ...varsIn.map((v) => ins(v.name, v.name, `var${v.nc ? ' nc' : ''}`)),
@@ -391,7 +392,7 @@ export class GrafcetEditor {
     if (!inp) return;
     const a = inp.selectionStart ?? inp.value.length, b = inp.selectionEnd ?? a;
     let txt = s;
-    if (/^[A-Za-z0-9_]/.test(s) && a > 0 && /[A-Za-z0-9_)\]]$/.test(inp.value.slice(0, a).trimEnd()) && !/[·+*(]\s*$/.test(inp.value.slice(0, a))) txt = ' · ' + s;
+    if (/^[A-Za-z0-9_]/.test(s) && a > 0 && /[A-Za-z0-9_)\]]$/.test(inp.value.slice(0, a).trimEnd()) && !/[·+*(]\s*$/.test(inp.value.slice(0, a))) txt = ` ${condStyle.and} ` + s;
     inp.value = inp.value.slice(0, a) + txt + inp.value.slice(b);
     const p = a + txt.length;
     inp.setSelectionRange(p, p);
@@ -1022,7 +1023,7 @@ export class GrafcetEditor {
     const row = this.pane.querySelector(`.gc-row[data-id="${id}"]`);
     if (row && this.root.dataset.tab === 'ablauf' && !this.narrow) { const i = row.querySelector(k === 'T' ? '.gc-cond' : '.gc-cmt'); if (i) { i.focus(); i.select && i.select(); } return; }
     if (k === 'T') {
-      const inp = el('input', { class: 'inp gc-cond', value: f.it.cond || '', autocapitalize: 'off', spellcheck: 'false', placeholder: 'z. B. S1 · B1' });
+      const inp = el('input', { class: 'inp gc-cond', value: f.it.cond || '', autocapitalize: 'off', spellcheck: 'false', placeholder: `z. B. S1 ${condStyle.and} B1` });
       const prev = el('div', { class: 'gc-prev big' });
       const err = el('div', { class: 'gc-err' });
       const cmt = el('input', { class: 'inp', value: f.it.c || '', placeholder: 'Kommentar' });
@@ -1220,11 +1221,14 @@ export class GrafcetEditor {
       { label: 'Zuordnungstabelle (CSV)', icon: 'list', run: () => this.exportVarsCsv() },
       { sep: true },
       { label: 'Kommentare im Plan', icon: 'text', checked: o.comments !== false, run: () => { o.comments = o.comments === false; this.change(() => {}); this.L = null; this.draw(); } },
+      { label: 'Bedingungen im Kästchen', icon: 'shapes', checked: o.condBox !== false, run: () => { o.condBox = o.condBox === false; this.restyle(); } },
+      { label: 'UND als * (statt ·)', icon: 'text', checked: o.andSym !== '·', run: () => { o.andSym = o.andSym === '·' ? '*' : '·'; this.restyle(); } },
       { label: 'Rücksprünge als Linie', icon: 'undo', checked: o.jumpLines !== false, run: () => { o.jumpLines = o.jumpLines === false; this.L = null; this.saveSoon(); this.draw(); } },
       { label: 'Schritte neu nummerieren', icon: 'list', run: () => this.renumberAll() },
       { label: 'Kurzanleitung GRAFCET', icon: 'info', run: () => this.help() },
     ]);
   }
+  restyle() { setCondStyle(this.nb.gcOpt); this.L = null; this.saveSoon(); this.refresh(); this.draw(); }
   async loadExample() {
     const ex = examples();
     const list = el('div', { class: 'move-list' });

@@ -164,6 +164,9 @@ export function varsOf(ast, out = new Set()) {
   return out;
 }
 
+/** Darstellung: UND-Zeichen ('*' oder '·') und Kästchen um Übergangsbedingungen */
+export const condStyle = { and: '*', box: true };
+export function setCondStyle(o = {}) { condStyle.and = o.andSym === '·' ? '·' : '*'; condStyle.box = o.condBox !== false; }
 /** Baum → Anzeige-Segmente mit Überstrich-Ebenen (DIN: Negation als Überstrich) */
 export function segs(ast, ol = 0) {
   const S = (s, o = ol) => [{ s, ol: o }];
@@ -172,7 +175,7 @@ export function segs(ast, ol = 0) {
     case 'var': return S(ast.n);
     case 'num': return S(String(ast.v).replace('.', ','));
     case 'not': return segs(ast.a, ol + 1);
-    case 'and': return ast.a.flatMap((x, i) => [...(i ? S(' · ') : []), ...(x.op === 'or' ? [...S('('), ...segs(x, ol), ...S(')')] : segs(x, ol))]);
+    case 'and': return ast.a.flatMap((x, i) => [...(i ? S(` ${condStyle.and} `) : []), ...(x.op === 'or' ? [...S('('), ...segs(x, ol), ...S(')')] : segs(x, ol))]);
     case 'or': return ast.a.flatMap((x, i) => [...(i ? S(' + ') : []), ...segs(x, ol)]);
     case 're': case 'fe': return [...S(ast.op === 're' ? '↑' : '↓'), ...(comp(ast.a) ? [...S('('), ...segs(ast.a, ol), ...S(')')] : segs(ast.a, ol))];
     case 'ton': return [...S(ast.ts + '/'), ...(comp(ast.a) ? [...S('('), ...segs(ast.a, ol), ...S(')')] : segs(ast.a, ol))];
@@ -666,7 +669,8 @@ export function layoutGraph(g, pen, opt = {}) {
       if (it.t === 'T') {
         const C = condSegs(it.cond);
         const cw = drawSegs(pen, 0, 0, C.sg, '#000', FS, true);
-        return { it, L: 12 + cmtW(it.c), R: 18 + cw + 6, h: GAPV * 2 + 2, C };
+        C.w = cw; C.box = condStyle.box;
+        return { it, L: 12 + cmtW(it.c), R: 18 + cw + (C.box ? 14 : 6), h: GAPV * 2 + 2, C };
       }
       if (it.t === 'J') return { it, L: 10, R: 30, h: 22 };
       if (it.t === 'OR' || it.t === 'AND') {
@@ -844,7 +848,12 @@ export function drawGraph(pen, g, L, th, opt = {}) {
       }
       pen.rect(n.x, n.cy - 1.6, n.w, 3.2, c2);
       if (on) pen.rect(n.x - 4, n.cy - 7, n.w + 8, 14, null, th.sel, 1.2, 4);
-      drawSegs(pen, n.cx + 18, n.cy, n.C.sg, n.C.err ? th.err : sim ? c2 : th.text);
+      if (n.C.box) {
+        const oh = olH(n.C.sg), bx = n.cx + 18;
+        pen.line([n.x + n.w, n.cy, bx, n.cy], c2, 1.2);
+        pen.rect(bx, n.cy - 10 - oh, n.C.w + 12, 19 + oh, th.box, sim ? c2 : th.line, 1.2);
+        drawSegs(pen, bx + 6, n.cy, n.C.sg, n.C.err ? th.err : sim ? c2 : th.text);
+      } else drawSegs(pen, n.cx + 18, n.cy, n.C.sg, n.C.err ? th.err : sim ? c2 : th.text);
     } else if (n.kind === 'A') {
       const on = sel === n.a.id || sel === n.step;
       const a = n.a;
@@ -879,7 +888,7 @@ export function drawGraph(pen, g, L, th, opt = {}) {
 export function hitTest(L, x, y) {
   for (const n of L.nodes) if (n.kind === 'A' && x >= n.x && x <= n.x + n.w && y >= n.y - (n.L.cond ? 12 : 0) && y <= n.y + n.h) return { id: n.a.id, kind: 'A', step: n.step };
   for (const n of L.nodes) if (n.kind === 'S' && x >= n.x - 4 && x <= n.x + n.w + 4 && y >= n.y - 4 && y <= n.y + n.h + 4) return { id: n.id, kind: 'S' };
-  for (const n of L.nodes) if (n.kind === 'T' && x >= n.x - 8 && x <= n.cx + 18 + Math.max(30, n.C.sg.reduce((s, q) => s + q.s.length * 7, 0)) && Math.abs(y - n.cy) <= 11) return { id: n.id, kind: 'T' };
+  for (const n of L.nodes) if (n.kind === 'T' && x >= n.x - 8 && x <= n.cx + 30 + Math.max(30, n.C.w || 0) && Math.abs(y - n.cy) <= 11) return { id: n.id, kind: 'T' };
   for (const n of L.nodes) if ((n.kind === 'SC' || n.kind === 'TC') && x <= n.x + 4 && x >= n.x - 150 && Math.abs(y - n.y) <= 9) return { id: n.id, kind: n.kind === 'SC' ? 'S' : 'T' };
   for (const j of L.jumps) if (Math.abs(x - j.x) <= 12 && y >= j.y - 8 && y <= j.y + 14) return { id: j.id, kind: 'J' };
   return null;
