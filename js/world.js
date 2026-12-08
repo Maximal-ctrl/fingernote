@@ -15,6 +15,7 @@ const ICON = {
   folder: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z',
   pages: 'M7 3h11a2 2 0 012 2v12a2 2 0 01-2 2H7zM4 7v12a2 2 0 002 2h10',
   schematic: 'M3 12h4l2-5 3 10 2-5h7',
+  grafcet: 'M9 3h6v5H9zM12 8v3M8 11h8M12 11v3M9 14h6v5H9z',
   install: 'M4 4h16v16H4zM4 12h7v8M14 4v5',
   cabinet: 'M5 3h14v18H5zM5 9h14M5 15h14',
   plant: 'M3 18h18M5 18v-5h5v5M14 18V8l3-3 3 3v10',
@@ -315,7 +316,7 @@ export class World {
 
 function initials(n) { return (n || '?').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase(); }
 function short(s) { return s.length > 21 ? s.slice(0, 20) + '…' : s; }
-const MODE = { canvas: 'Leinwand', schematic: 'Stromlaufplan', install: 'Installationsplan', cabinet: 'Aufbauplan', plant: 'Anlage' };
+const MODE = { canvas: 'Leinwand', schematic: 'Stromlaufplan', install: 'Installationsplan', cabinet: 'Aufbauplan', plant: 'Anlage', grafcet: 'GRAFCET' };
 function meta(it, kids) {
   if (it.kind === 'folder') return kids ? `${kids} ${kids === 1 ? 'Eintrag' : 'Einträge'}` : 'leer';
   return `${MODE[it.mode] || 'Notizbuch'} · ${relTime(it.updated)}`;

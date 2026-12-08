@@ -47,6 +47,11 @@ export async function createNotebook({ name, parent = null, color = COVER_COLORS
     nb.schMeta = { project: nb.name, author: '', company: '' };
     pageObjs.forEach((p, i) => { p.sch = p.sch || { size: nb.schSize, parts: [], wires: [], texts: [], ink: [], walls: [], meta: { title: mode === 'install' ? 'Erdgeschoss' : mode === 'cabinet' ? 'Montageplatte' : mode === 'plant' ? 'Anlagenlayout' : i ? `Blatt ${i + 1}` : 'Hauptstromkreis', date: new Date().toLocaleDateString('de-DE'), rev: '', scale: mode === 'install' ? '1:50' : mode === 'cabinet' || mode === 'plant' ? `1:${nb.cabScale}` : '' } }; });
   }
+  if (mode === 'grafcet') {
+    nb.gcVars = [];
+    nb.gcOpt = { comments: true, jumpLines: true, addr: 'de' };
+    pageObjs.forEach((p) => { p.template = 'blank'; });
+  }
   for (const p of pageObjs) { p.nb = nb.id; p.sec = sec.id; }
   nb.pages = pageObjs.map((p) => p.id);
   await db.batch([{ store: 'items', put: nb }, ...pageObjs.map((p) => ({ store: 'pages', put: p }))]);

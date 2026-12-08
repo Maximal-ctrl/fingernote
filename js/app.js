@@ -155,12 +155,13 @@ class App {
     }
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden' && (this.editor.isOpen || this.sch.isOpen)) this.rememberPage();
+      if (document.visibilityState === 'hidden' && (this.editor.isOpen || this.sch.isOpen || (this.gc && this.gc.isOpen))) this.rememberPage();
     });
   }
 
   rememberPage() {
     if (this.sch.isOpen) { localStorage.setItem(accounts.accountKey('last'), JSON.stringify({ nb: this.sch.nb.id, page: this.sch.pages[this.sch.idx].id })); return; }
+    if (this.gc && this.gc.isOpen) { localStorage.setItem(accounts.accountKey('last'), JSON.stringify({ nb: this.gc.nb.id, page: null })); return; }
     const ed = this.editor;
     if (!ed.isOpen || !ed.nb) return;
     const p = ed.pages[ed.currentIndex()];
@@ -170,6 +171,7 @@ class App {
   /** Aus einem offenen Buch direkt in ein anderes wechseln (ohne Umweg über die Bibliothek). */
   async switchNotebook(id, pageId) {
     if (this.sch.isOpen) await this.sch.close();
+    if (this.gc && this.gc.isOpen) await this.gc.close();
     if (this.editor.isOpen) await this.editor.close();
     this.edEl.hidden = true;
     const ok = await this.openNotebook(id, pageId);
@@ -185,6 +187,14 @@ class App {
     localStorage.setItem(accounts.accountKey('opened'), JSON.stringify([id, ...this.recentOpened().filter((x) => x !== id)].slice(0, 12)));
     setTimeout(() => window.dispatchEvent(new Event('fingernote:opened')), 800);
     const item = await store.getItem(id);
+    if (item && item.mode === 'grafcet') {
+      this.libEl.hidden = true;
+      if (!this.gc) { const { GrafcetEditor } = await import('./grafcet-ed.js'); this.gc = new GrafcetEditor(this); }
+      const ok = await this.gc.open(id);
+      if (!ok) { this.libEl.hidden = false; return false; }
+      localStorage.setItem(accounts.accountKey('last'), JSON.stringify({ nb: id, page: null }));
+      return true;
+    }
     if (item && ['schematic', 'install', 'cabinet', 'plant'].includes(item.mode)) {
       this.libEl.hidden = true;
       const ok = await this.sch.open(id, pageId);
@@ -206,6 +216,7 @@ class App {
 
   async closeEditor() {
     if (this.sch.isOpen) await this.sch.close();
+    if (this.gc && this.gc.isOpen) await this.gc.close();
     if (this.editor.isOpen) await this.editor.close();
     localStorage.removeItem(accounts.accountKey('last'));
     this.edEl.hidden = true;
@@ -218,6 +229,7 @@ class App {
   async lock() {
     if (this.editor && this.editor.isOpen) await this.editor.close();
     if (this.sch && this.sch.isOpen) await this.sch.close();
+    if (this.gc && this.gc.isOpen) await this.gc.close();
     await fr.goOffline();
     accounts.logout();
   }

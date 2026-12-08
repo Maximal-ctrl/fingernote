@@ -89,6 +89,7 @@ const P = {
   tag: '<path d="M3 12V5a2 2 0 012-2h7l9 9-9 9z"/><circle cx="8" cy="8" r="1.5"/>',
   flip: '<path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 6L4 18h5zM15 6l5 12h-5z"/>',
   checkCircle: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>',
+  grafcet: '<rect x="8.5" y="2.5" width="7" height="6" rx=".6"/><path d="M12 8.5v3M8 11.5h8M12 11.5v3.5"/><rect x="8.5" y="15" width="7" height="6" rx=".6"/><path d="M15.5 5.5h3M15.5 18h3"/>',
   circuit: '<path d="M3 12h4l2-5 3 10 2-5h7"/><circle cx="3" cy="12" r="1"/><circle cx="21" cy="12" r="1"/>',
   rail: '<rect x="2" y="8" width="20" height="8" rx="1"/><path d="M2 10h20M2 14h20"/><path d="M6 12h2M11 12h2M16 12h2"/>',
   duct: '<rect x="2" y="7" width="20" height="10" rx="1"/><path d="M5 7v2.5M8 7v2.5M11 7v2.5M14 7v2.5M17 7v2.5M20 7v2.5M5 17v-2.5M8 17v-2.5M11 17v-2.5M14 17v-2.5M17 17v-2.5M20 17v-2.5"/>',
@@ -119,7 +120,7 @@ export function treeFolderSvg() {
   return '<svg viewBox="0 0 20 20" aria-hidden="true"><path class="fb" d="M2 5.2A1.7 1.7 0 013.7 3.5h4l1.8 2h6.8A1.7 1.7 0 0118 7.2v7.6a1.7 1.7 0 01-1.7 1.7H3.7A1.7 1.7 0 012 14.8z"/><path class="ff" d="M2 8.2h16v6.6a1.7 1.7 0 01-1.7 1.7H3.7A1.7 1.7 0 012 14.8z"/></svg>';
 }
 export function treeBookSvg(mode) {
-  const glyph = { canvas: '<circle cx="11.5" cy="10" r="2.6"/>', schematic: '<path d="M8.5 7v3h3v3h3"/>', install: '<path d="M8.5 7h6v6h-6z"/>', cabinet: '<path d="M8.5 6.5h6v7h-6zM11.5 6.5v7"/>', plant: '<path d="M11.5 6.2l3 1.7v3.4l-3 1.7-3-1.7V7.9z"/>' }[mode] || '<path d="M8.5 7.5h6M8.5 10h6M8.5 12.5h4"/>';
+  const glyph = { canvas: '<circle cx="11.5" cy="10" r="2.6"/>', schematic: '<path d="M8.5 7v3h3v3h3"/>', install: '<path d="M8.5 7h6v6h-6z"/>', cabinet: '<path d="M8.5 6.5h6v7h-6zM11.5 6.5v7"/>', plant: '<path d="M11.5 6.2l3 1.7v3.4l-3 1.7-3-1.7V7.9z"/>', grafcet: '<path d="M9.5 5.5h4v3h-4zM11.5 8.5v1.5M9 10h5M11.5 10v1.5M9.5 11.5h4v3h-4z"/>' }[mode] || '<path d="M8.5 7.5h6M8.5 10h6M8.5 12.5h4"/>';
   return `<svg viewBox="0 0 20 20" aria-hidden="true"><rect class="bk" x="4" y="2.5" width="13" height="15" rx="2"/><rect class="bs" x="4" y="2.5" width="3" height="15" rx="1.2"/><g class="bg">${glyph}</g></svg>`;
 }
 
