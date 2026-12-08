@@ -63,6 +63,8 @@ export class GrafcetEditor {
         <section class="gc-plan">
           <canvas class="gc-canvas"></canvas>
           <div class="gc-legend glass" hidden></div>
+          <button class="glass gc-linkbtn" data-a="linkmode" aria-label="Verbinden">${icon('wire')}<span>Verbinden</span></button>
+          <div class="gc-linkhint glass" hidden>Blauen Punkt auf einen Schritt ziehen</div>
           <div class="float-bar glass gc-zoom">
             <button class="ib sm" data-a="zout" aria-label="Verkleinern">${icon('minus')}</button>
             <button class="ib sm" data-a="fit" aria-label="Ganzer Plan">${icon('fit')}</button>
@@ -923,17 +925,23 @@ export class GrafcetEditor {
       if (n.kind === 'T') {
         const f = find(this.g.seq, n.id); if (!f) continue;
         const open = !f.arr[f.i + 1] && f.arr === this.g.seq;
-        if (open || this.sel === n.id) out.push({ src: n.id, x: n.cx, y: n.cy + 15, open });
+        if (open || this.linkAll || this.sel === n.id) out.push({ src: n.id, x: n.cx, y: n.cy + 15, open });
       } else if (n.kind === 'S' && this.sel === n.id) {
         const f = find(this.g.seq, n.id);
         if (f && !f.arr[f.i + 1] && !(f.ctx.owner && f.ctx.owner.t === 'AND')) out.push({ src: n.id, x: n.x + n.w / 2, y: n.y + n.h + 14 });
       }
     }
-    for (const j of L.jumps) if (this.sel === j.id) out.push({ src: j.id, x: j.x, y: j.y + 16 });
+    for (const j of L.jumps) if (this.linkAll || this.sel === j.id) out.push({ src: j.id, x: j.x, y: j.y + 16 });
     return out;
   }
+  setLinkAll(on) {
+    this.linkAll = on;
+    this.root.querySelector('.gc-linkbtn').classList.toggle('on', on);
+    this.root.querySelector('.gc-linkhint').hidden = !on;
+    this.draw();
+  }
   drawLinks(pen, th, s) {
-    const c = this.ctx, r = 10 / s;
+    const c = this.ctx, r = 13 / s;
     const k = this.link;
     if (k) {
       if (k.tgt) { const n = this.L.nodes.find((q) => q.kind === 'S' && q.id === k.tgt); if (n) pen.rect(n.x - 5, n.y - 5, n.w + 10, n.h + 10, null, th.sel, 2.4 / s, 6); }
@@ -942,9 +950,16 @@ export class GrafcetEditor {
     }
     for (const h of this.linkHandles()) {
       if (k && k.src === h.src) continue;
-      pen.circle(h.x, h.y, r, th.sel, '#fff', 1.6 / s);
       c.save(); c.translate(h.x, h.y); c.scale(1 / s, 1 / s);
-      pen.line([0, 4.5, 0, -4], '#fff', 1.8); pen.line([-3.5, -0.5, 0, -4.5, 3.5, -0.5], '#fff', 1.8);
+      c.shadowColor = 'rgba(80,60,255,.45)'; c.shadowBlur = 10;
+      pen.circle(0, 0, 13, th.sel, '#fff', 2.2);
+      c.shadowColor = 'transparent';
+      pen.line([0, 6, 0, -5], '#fff', 2.2); pen.line([-4.5, -0.5, 0, -6, 4.5, -0.5], '#fff', 2.2);
+      if (h.open && !this.linkAll) {
+        const t = 'ziehen = verbinden', tw = pen.measure(t, 12, 600) + 16;
+        pen.rect(-tw / 2, 18, tw, 22, th.sel, null, 0, 11);
+        pen.text(0, 29, t, 12, '#fff', 'center', 600);
+      }
       c.restore();
     }
   }
@@ -973,7 +988,7 @@ export class GrafcetEditor {
     this.canvas.setPointerCapture(e.pointerId);
     const p = this.toWorld(e);
     if (!this.pointers.size && !this.sim) {
-      const h = this.linkHandles().find((q) => Math.hypot(q.x - p.x, q.y - p.y) * this.view.s < 22);
+      const h = this.linkHandles().find((q) => Math.hypot(q.x - p.x, q.y - p.y) * this.view.s < 26);
       if (h) { this.link = { src: h.src, x0: h.x, y0: h.y, x: p.x, y: p.y, moved: false, id: e.pointerId }; this.drawSoon(); return; }
     }
     this.pointers.set(e.pointerId, p);
@@ -1478,6 +1493,7 @@ export class GrafcetEditor {
       case 'zin': this.zoom(1.25); break;
       case 'zout': this.zoom(0.8); break;
       case 'fit': this.fit(); break;
+      case 'linkmode': this.setLinkAll(!this.linkAll); break;
       default: break;
     }
   }
