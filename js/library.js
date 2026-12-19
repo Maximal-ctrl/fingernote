@@ -25,6 +25,7 @@ const TABS = [
   ['fav', 'star', 'Favoriten'],
   ['recent', 'clock', 'Zuletzt'],
   ['friends', 'users', 'Freunde'],
+  ['archive', 'archive', 'Archiv'],
   ['trash', 'trash', 'Papierkorb'],
 ];
 
@@ -178,8 +179,10 @@ export class Library {
   }
 
   async render() {
-    const live = this.items.filter((i) => !i.deleted);
-    this.root.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x.dataset.tab === this.tab));
+    const live = this.items.filter((i) => !i.deleted && !i.archived);
+    const archived = this.items.filter((i) => !i.deleted && i.archived);
+    if (this.tab === 'archive' && !archived.length) this.tab = 'all';
+    this.root.querySelectorAll('[data-tab]').forEach((x) => { x.classList.toggle('on', x.dataset.tab === this.tab); if (x.dataset.tab === 'archive') x.hidden = !archived.length; });
     this.renderBanners(live);
     this.renderNavFolders(live);
     this.renderSync();
@@ -187,7 +190,7 @@ export class Library {
     const inFolder = !!f && this.tab === 'all' && !this.query;
     this.backBtn.hidden = !inFolder;
     this.crumb.hidden = !inFolder;
-    const titles = { world: 'Meine Welt', all: 'Bibliothek', fav: 'Favoriten', recent: 'Zuletzt bearbeitet', trash: 'Papierkorb', friends: 'Freunde' };
+    const titles = { world: 'Meine Welt', all: 'Bibliothek', fav: 'Favoriten', recent: 'Zuletzt bearbeitet', trash: 'Papierkorb', friends: 'Freunde', archive: 'Archiv' };
     this.h1.textContent = this.query ? 'Suche' : inFolder ? f.name : titles[this.tab];
     if (inFolder) {
       // Klickbarer Pfad: Bibliothek › Ordner › Unterordner
@@ -221,6 +224,7 @@ export class Library {
     if (this.tab === 'all') list = this.sorted(live.filter((i) => (i.parent || null) === (this.folder || null)));
     else if (this.tab === 'fav') list = this.sorted(live.filter((i) => i.fav));
     else if (this.tab === 'recent') list = live.filter((i) => i.kind === 'notebook').sort((a, b) => b.updated - a.updated).slice(0, 40);
+    else if (this.tab === 'archive') list = this.sorted(archived);
     else list = this.items.filter((i) => i.deleted && !(i.parent && this.get(i.parent) && this.get(i.parent).deleted)).sort((a, b) => b.deleted - a.deleted);
 
     if (this.tab === 'trash' && list.length) {
@@ -305,17 +309,17 @@ export class Library {
       el('button', { class: 'tree-ib', title: 'Baum: suchen, zuklappen', 'aria-label': 'Baum-Optionen', html: icon('more'), onclick: (e) => menu(e.currentTarget, [
         { label: 'Im Baum suchen', icon: 'search', run: () => {
           const f = this.treeFilter; f.hidden = !f.hidden;
-          if (f.hidden) { f.value = ''; this.treeQ = ''; this.renderNavFolders(this.items.filter((i) => !i.deleted)); } else f.focus();
+          if (f.hidden) { f.value = ''; this.treeQ = ''; this.renderNavFolders(this.items.filter((i) => !i.deleted && !i.archived)); } else f.focus();
         } },
-        { label: 'Alle zuklappen', icon: 'minus', run: () => { open.clear(); this.saveTreeOpen(); this.renderNavFolders(this.items.filter((i) => !i.deleted)); } },
+        { label: 'Alle zuklappen', icon: 'minus', run: () => { open.clear(); this.saveTreeOpen(); this.renderNavFolders(this.items.filter((i) => !i.deleted && !i.archived)); } },
       ]) }),
       el('button', { class: 'tree-ib', title: 'Neu', 'aria-label': 'Neu', html: icon('plus'), onclick: (e) => this.newMenu(e.currentTarget, null) }));
     const tree = el('div', { class: 'tree', role: 'tree', 'aria-label': 'Notizbücher' });
     this.tree = tree;
     const filter = el('input', { class: 'tree-filter', type: 'search', placeholder: 'Ordner, Bücher, Kapitel …', autocomplete: 'off', spellcheck: 'false', hidden: true, 'aria-label': 'Im Baum suchen' });
-    filter.addEventListener('input', () => { this.treeQ = filter.value.trim().toLowerCase(); this.renderNavFolders(this.items.filter((i) => !i.deleted)); });
+    filter.addEventListener('input', () => { this.treeQ = filter.value.trim().toLowerCase(); this.renderNavFolders(this.items.filter((i) => !i.deleted && !i.archived)); });
     filter.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { filter.value = ''; filter.hidden = true; this.treeQ = ''; this.renderNavFolders(this.items.filter((i) => !i.deleted)); }
+      if (e.key === 'Escape') { filter.value = ''; filter.hidden = true; this.treeQ = ''; this.renderNavFolders(this.items.filter((i) => !i.deleted && !i.archived)); }
       if (e.key === 'ArrowDown' || e.key === 'Enter') { const r = tree.querySelector('.tr-row.hit') || tree.querySelector('.tr-row'); if (r) { e.preventDefault(); if (e.key === 'Enter') r.click(); else { this.focusRow(r); r.focus(); } } }
     });
     this.treeFilter = filter;
@@ -604,6 +608,7 @@ export class Library {
       all: this.folder ? ['Dieser Ordner ist leer', 'Lege hier ein Buch oder einen Unterordner an.'] : ['Noch keine Bücher', 'Erstelle dein erstes Buch – mit Seiten oder als unendliche Leinwand.'],
       fav: ['Noch keine Favoriten', 'Markiere Bücher oder Ordner mit dem Stern, um sie hier schnell zu finden.'],
       recent: ['Noch nichts bearbeitet', 'Zuletzt geöffnete Bücher erscheinen hier.'],
+      archive: ['Das Archiv ist leer', 'Archivierte Bücher verschwinden aus der Bibliothek, bleiben aber erhalten.'],
       trash: ['Der Papierkorb ist leer', 'Gelöschte Bücher bleiben hier 30 Tage, bevor sie endgültig verschwinden.'],
     };
     const [h, p] = msgs[this.tab];
@@ -618,7 +623,7 @@ export class Library {
   }
 
   folderCard(f) {
-    const live = this.items.filter((i) => !i.deleted);
+    const live = this.items.filter((i) => !i.deleted && !i.archived);
     const kids = live.filter((i) => i.parent === f.id);
     const nB = kids.filter((k) => k.kind === 'notebook').length, nF = kids.length - nB;
     const sub = this.tab === 'trash' ? `gelöscht ${relTime(f.deleted)}` :
@@ -697,6 +702,8 @@ export class Library {
       { label: it.fav ? 'Aus Favoriten entfernen' : 'Zu Favoriten', icon: 'star', run: () => this.update(it, { fav: !it.fav }) },
       { label: 'Farbe ändern', icon: 'palette', run: () => this.recolor(it) },
       { label: 'Verschieben …', icon: 'move', run: () => this.move(it) },
+      nb ? (it.archived ? { label: 'Aus dem Archiv holen', icon: 'archive', run: async () => { await this.update(it, { archived: false }); toast(`„${it.name}“ ist wieder in der Bibliothek`); } }
+        : { label: 'Archivieren', icon: 'archive', run: async () => { await this.update(it, { archived: true }); toast(`„${it.name}“ archiviert`, { action: { label: 'Rückgängig', run: () => this.update(it, { archived: false }) } }); } }) : null,
       nb ? { label: 'Duplizieren', icon: 'duplicate', run: async () => { await store.duplicateNotebook(it.id); await this.refresh(); toast('Kopie erstellt'); } } : null,
       { sep: true },
       nb ? { label: 'Als PDF exportieren', icon: 'pdf', run: () => this.exportPdf(it) } : null,
