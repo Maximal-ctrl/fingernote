@@ -3998,7 +3998,7 @@ export class SchematicEditor {
       { title: 'Exportieren' },
       { label: 'PDF – alle Blätter', icon: 'pdf', run: () => this.exportPdf() },
       ...(this.kind === 'schematic' ? [{ label: 'PDF – alle Blätter + Legende', icon: 'pdf', run: () => this.exportPdf(true) },
-        { label: 'PDF – Gesamtdoku (Blätter, Klemmenplan, Legende)', icon: 'pdf', run: () => this.exportPdf(true, true) }] : []),
+        { label: 'PDF – Gesamtdoku (Deckblatt, Inhalt, Blätter, Klemmenplan, Legende)', icon: 'pdf', run: () => this.exportPdf(true, true) }] : []),
       { label: 'SVG – dieses Blatt (Vektor)', icon: 'image', run: () => this.exportSvg() },
       { label: 'PNG – dieses Blatt', icon: 'image', run: () => this.exportPng() },
       { sep: true },
@@ -4018,6 +4018,9 @@ export class SchematicEditor {
     try {
       const imgs = [];
       const c = document.createElement('canvas');
+      const terms = withTerminals ? this.terminalPlanSvgs() : [];
+      const leg = withLegend && this.legendSvg();
+      if (withTerminals) for (const svg of this.coverAndTocSvgs(terms.length, !!leg)) imgs.push(await svgPage(svg));
       for (let i = 0; i < this.pages.length; i++) {
         prog.set(i / this.pages.length, `Blatt ${i + 1} von ${this.pages.length}`);
         const S = SHEET_SIZES[this.pages[i].sch.size] || SHEET_SIZES.A4;
@@ -4026,8 +4029,7 @@ export class SchematicEditor {
         const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
         imgs.push({ bytes: new Uint8Array(await blob.arrayBuffer()), pxW: c.width, pxH: c.height, ptW: S.w * 2.8346, ptH: S.h * 2.8346 });
       }
-      if (withTerminals) for (const svg of this.terminalPlanSvgs()) imgs.push(await svgPage(svg));
-      const leg = withLegend && this.legendSvg();
+      for (const svg of terms) imgs.push(await svgPage(svg));
       if (leg) {
         // Legende (A4 hoch) als letzte Seite
         imgs.push(await svgPage(leg));
@@ -4036,6 +4038,41 @@ export class SchematicEditor {
       prog.close();
       await offerFile(buildPdf(imgs, this.nb.name), `${safeFileName(this.nb.name)}.pdf`, 'PDF ist fertig');
     } catch (e) { console.error(e); prog.close(); toast('Export fehlgeschlagen.'); }
+  }
+
+  /** Deckblatt + Inhaltsverzeichnis für die Gesamtdoku (A4 hoch) */
+  coverAndTocSvgs(nTerm, hasLeg) {
+    const M = this.nb.schMeta || {};
+    const sheets = this.sheets();
+    const date = new Date().toLocaleDateString('de-DE');
+    const W = 210, H = 297, GREY = '#6c6c75';
+    // Deckblatt
+    const c = new SvgPen();
+    c.poly([15, 15, W - 15, 15, W - 15, H - 15, 15, H - 15], true, null, FRAME, 0.5);
+    c.text(25, 110, this.nb.name, 11, 'left', INK, 'alphabetic', true);
+    if (M.project && M.project !== this.nb.name) c.text(25, 122, M.project, 6, 'left', INK);
+    c.text(25, 134, 'Elektrotechnische Dokumentation', 5, 'left', GREY);
+    c.line(25, 142, W - 25, 142, FRAME);
+    const rows = [['Firma / Schule', M.company], ['Zeichner', M.author], ['Datum', date], ['Blätter', String(sheets.length)]].filter((r) => r[1]);
+    rows.forEach(([k, v], i) => { c.text(25, 154 + i * 10, k, 3.4, 'left', GREY); c.text(75, 154 + i * 10, v, 3.8, 'left', INK); });
+    c.text(25, H - 24, 'Schaltzeichen nach DIN EN 60617 · Kennbuchstaben nach DIN EN 81346-2', 2.8, 'left', GREY);
+    // Inhaltsverzeichnis
+    const t = new SvgPen();
+    t.text(20, 28, 'Inhaltsverzeichnis', 8, 'left', INK, 'alphabetic', true);
+    t.text(20, 36, this.nb.name, 4, 'left', GREY);
+    const list = [['', 'Deckblatt', 1], ['', 'Inhaltsverzeichnis', 2]];
+    sheets.forEach((sh, i) => list.push([`Blatt ${i + 1}`, sh.meta.title || 'Blatt', 3 + i]));
+    let pg = 3 + sheets.length;
+    if (nTerm) { list.push(['', 'Klemmenplan', pg]); pg += nTerm; }
+    if (hasLeg) list.push(['', 'Schaltzeichen-Legende', pg]);
+    t.text(20, 50, 'Blatt', 3, 'left', GREY); t.text(45, 50, 'Inhalt', 3, 'left', GREY); t.text(W - 20, 50, 'Seite', 3, 'right', GREY);
+    t.line(20, 52.5, W - 20, 52.5, FRAME);
+    list.slice(0, 40).forEach(([no, name, p], i) => {
+      const y = 60 + i * 5.8;
+      t.text(20, y, no, 3.4, 'left', INK); t.text(45, y, name, 3.4, 'left', INK); t.text(W - 20, y, String(p), 3.4, 'right', INK);
+      t.line(20, y + 1.8, W - 20, y + 1.8, '#e4e4ea');
+    });
+    return [c.svg(W, H), t.svg(W, H)];
   }
 
   exportSvg() {
