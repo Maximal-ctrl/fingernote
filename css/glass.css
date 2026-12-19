@@ -2,102 +2,71 @@
    Wird nach app.css geladen und verfeinert dessen Bausteine (keine neuen Funktionen). */
 
 :root {
-  --glass: rgba(255, 255, 255, 0.62);
-  --glass-2: rgba(255, 255, 255, 0.78);
-  --glass-soft: rgba(255, 255, 255, 0.42);
-  --glass-line: rgba(255, 255, 255, 0.75);
-  --glass-shade: rgba(20, 20, 40, 0.07);
-  --glass-blur: blur(26px) saturate(1.9);
-  /* Lichtkante oben, leichte Schattenkante unten, feiner Rand */
-  --edge: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(20, 20, 40, 0.05), inset 0 0 0 1px rgba(255, 255, 255, 0.45);
-  --lift: 0 1px 2px rgba(20, 20, 40, 0.05), 0 8px 24px rgba(30, 30, 70, 0.08);
-  --lift-2: 0 2px 6px rgba(20, 20, 40, 0.06), 0 24px 60px rgba(30, 30, 70, 0.16);
-  --amb-1: #e4e2f3; --amb-2: #dde8f3; --amb-3: #efe6ec; --amb-4: #e2efea;
-  --bg: #f2f2f5;
-  --bg-2: rgba(255, 255, 255, 0.5);
-  --radius: 18px;
+  /* 5.0 „Schlicht“: deckende, ruhige Flächen – kein Weichzeichner, feine Haarlinien, leichte Schatten */
+  --glass: #ffffff;
+  --glass-2: #ffffff;
+  --glass-soft: rgba(110, 110, 130, 0.09);
+  --glass-line: rgba(20, 20, 40, 0.08);
+  --glass-shade: rgba(20, 20, 40, 0.06);
+  --glass-blur: none;
+  --edge: inset 0 0 0 1px rgba(20, 20, 40, 0.07);
+  --lift: 0 1px 2px rgba(20, 20, 40, 0.05), 0 4px 14px rgba(20, 20, 40, 0.05);
+  --lift-2: 0 2px 6px rgba(20, 20, 40, 0.06), 0 16px 40px rgba(20, 20, 40, 0.12);
+  --amb-1: #f5f5f7; --amb-2: #f5f5f7; --amb-3: #f5f5f7; --amb-4: #f5f5f7;
+  --bg: #f5f5f7;
+  --bg-2: #efeff2;
+  --desk: #ececef;
+  --radius: 14px;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --glass: rgba(38, 38, 48, 0.56); --glass-2: rgba(44, 44, 56, 0.8); --glass-soft: rgba(40, 40, 52, 0.38);
-    --glass-line: rgba(255, 255, 255, 0.14); --glass-shade: rgba(0, 0, 0, 0.25);
-    --edge: inset 0 1px 0 rgba(255, 255, 255, 0.13), inset 0 -1px 0 rgba(0, 0, 0, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-    --lift: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.3);
-    --lift-2: 0 2px 8px rgba(0, 0, 0, 0.4), 0 24px 60px rgba(0, 0, 0, 0.5);
-    --amb-1: #1b1a2b; --amb-2: #121b26; --amb-3: #1f1720; --amb-4: #121d1a;
-    --bg: #0c0c12; --bg-2: rgba(30, 30, 40, 0.5);
+    --glass: #1d1d22; --glass-2: #232329; --glass-soft: rgba(255, 255, 255, 0.07);
+    --glass-line: rgba(255, 255, 255, 0.08); --glass-shade: rgba(0, 0, 0, 0.25);
+    --edge: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+    --lift: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.25);
+    --lift-2: 0 2px 8px rgba(0, 0, 0, 0.4), 0 16px 40px rgba(0, 0, 0, 0.45);
+    --amb-1: #111114; --amb-2: #111114; --amb-3: #111114; --amb-4: #111114;
+    --bg: #111114; --bg-2: #16161a; --desk: #1a1a1f;
   }
 }
 :root[data-theme="dark"] {
-  --glass: rgba(38, 38, 48, 0.56); --glass-2: rgba(44, 44, 56, 0.8); --glass-soft: rgba(40, 40, 52, 0.38);
-  --glass-line: rgba(255, 255, 255, 0.14); --glass-shade: rgba(0, 0, 0, 0.25);
-  --edge: inset 0 1px 0 rgba(255, 255, 255, 0.13), inset 0 -1px 0 rgba(0, 0, 0, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-  --lift: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.3);
-  --lift-2: 0 2px 8px rgba(0, 0, 0, 0.4), 0 24px 60px rgba(0, 0, 0, 0.5);
-  --amb-1: #1b1a2b; --amb-2: #121b26; --amb-3: #1f1720; --amb-4: #121d1a;
-  --bg: #0c0c12; --bg-2: rgba(30, 30, 40, 0.5);
+  --glass: #1d1d22; --glass-2: #232329; --glass-soft: rgba(255, 255, 255, 0.07);
+  --glass-line: rgba(255, 255, 255, 0.08); --glass-shade: rgba(0, 0, 0, 0.25);
+  --edge: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --lift: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.25);
+  --lift-2: 0 2px 8px rgba(0, 0, 0, 0.4), 0 16px 40px rgba(0, 0, 0, 0.45);
+  --amb-1: #111114; --amb-2: #111114; --amb-3: #111114; --amb-4: #111114;
+  --bg: #111114; --bg-2: #16161a; --desk: #1a1a1f;
 }
-
-/* ---------- Umgebungslicht hinter allem ---------- */
-body {
-  background:
-    radial-gradient(60vmax 50vmax at 8% 4%, var(--amb-1), transparent 62%),
-    radial-gradient(55vmax 45vmax at 96% 10%, var(--amb-2), transparent 60%),
-    radial-gradient(60vmax 50vmax at 85% 100%, var(--amb-3), transparent 62%),
-    radial-gradient(50vmax 40vmax at 10% 96%, var(--amb-4), transparent 60%),
-    var(--bg);
-}
-/* iPad: feste Hintergründe (background-attachment: fixed) zwingen Safari bei jedem Scrollen zum Neuzeichnen –
-   das Umgebungslicht liegt deshalb auf einer eigenen, fixierten Ebene */
-@supports (-webkit-touch-callout: none) {
-  body { background: var(--bg); }
-  body::before {
-    content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-    background:
-      radial-gradient(60vmax 50vmax at 8% 4%, var(--amb-1), transparent 62%),
-      radial-gradient(55vmax 45vmax at 96% 10%, var(--amb-2), transparent 60%),
-      radial-gradient(60vmax 50vmax at 85% 100%, var(--amb-3), transparent 62%),
-      radial-gradient(50vmax 40vmax at 10% 96%, var(--amb-4), transparent 60%),
-      var(--bg);
-    transform: translateZ(0);
-  }
-}
+body { background: var(--bg); }
 
 /* ---------- Glas-Material ---------- */
 .glass, .pop, .dlg, .login-card {
   background: var(--glass);
-  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   border: 0;
   box-shadow: var(--edge), var(--lift-2);
 }
-.dlg { background: var(--glass-2); border-radius: 30px; }
-.pop { background: var(--glass-2); border-radius: 20px; }
-.float-bar.glass { border-radius: 22px; box-shadow: var(--edge), var(--lift); }
-.dlg-back { background: rgba(14, 14, 28, 0.22); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.dlg { background: var(--glass-2); border-radius: 22px; }
+.pop { background: var(--glass-2); border-radius: 16px; }
+.float-bar.glass { border-radius: 18px; box-shadow: var(--edge), var(--lift); }
+.dlg-back { background: rgba(14, 14, 24, 0.32); }
 
 /* ---------- Bausteine ---------- */
-.btn {
-  background: var(--glass-soft); box-shadow: var(--edge), 0 1px 2px var(--glass-shade);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-  border-radius: 14px;
-}
-.btn:hover { background: var(--glass); }
-.btn.primary {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--text) 86%, #fff), var(--text));
-  color: var(--bg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 16px var(--glass-shade);
-}
-.btn.danger { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.btn.sm { border-radius: 11px; }
-.btn.wide { border-radius: 16px; }
-.ib { border-radius: 13px; transition: background .15s, color .15s, transform .12s; }
+.btn { background: var(--glass-soft); box-shadow: none; border-radius: 12px; }
+.btn:hover { background: color-mix(in srgb, var(--glass-soft) 100%, var(--glass-shade)); }
+.btn.primary { background: var(--text); color: var(--bg); box-shadow: none; }
+.btn.danger { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
+.btn.sm { border-radius: 10px; }
+.btn.wide { border-radius: 14px; }
+.ib { border-radius: 11px; transition: background .15s, color .15s, transform .12s; }
 .ib:hover { background: var(--glass-soft); }
 .ib:active { transform: scale(.94); }
 .ib.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); }
 .chip { background: var(--glass-soft); box-shadow: var(--edge); }
 .seg { background: var(--glass-shade); border-radius: 13px; padding: 3px; }
 .seg button { border-radius: 10px; }
-.seg button.on { background: var(--glass-2); box-shadow: var(--edge), 0 2px 8px var(--glass-shade); }
-.inp { background: var(--glass); border: 0; box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 1px 2px var(--glass-shade); border-radius: 14px; }
+.seg button.on { background: var(--glass-2); box-shadow: 0 1px 3px var(--glass-shade), var(--edge); }
+.inp { background: var(--glass); border: 0; box-shadow: inset 0 0 0 1px var(--line-strong); border-radius: 12px; }
 .inp:focus { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 4px var(--accent-soft); }
 .switch { background: var(--glass-shade); box-shadow: inset 0 0 0 1px var(--line); }
 .switch::after { box-shadow: 0 2px 6px rgba(0, 0, 0, .22), inset 0 -1px 0 rgba(0, 0, 0, .06); }
@@ -107,41 +76,34 @@ body {
 
 /* ---------- Anmeldung ---------- */
 .login-bg { background: transparent; }
-.login-card { border-radius: 32px; background: var(--glass); }
+.login-card { border-radius: 24px; background: var(--glass); }
 
 /* ---------- Bibliothek ---------- */
 #library { background: transparent; }
-.lib-nav {
-  margin: calc(var(--sat) + 10px) 0 calc(var(--sab) + 10px) calc(var(--sal) + 10px);
-  padding: 16px 12px 12px; border-radius: 28px; border: 0;
-  background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-  box-shadow: var(--edge), var(--lift);
-}
+.lib-nav { background: var(--bg-2); border: 0; border-right: 1px solid var(--line); box-shadow: none; }
 .brand { padding: 2px 8px 16px; }
-.nav-tabs button { border-radius: 14px; height: 40px; }
+.nav-tabs button { border-radius: 10px; height: 38px; }
 .nav-tabs button:hover { background: var(--glass-soft); }
-.nav-tabs button.on { background: var(--glass-2); box-shadow: var(--edge), 0 4px 14px var(--glass-shade); }
+.nav-tabs button.on { background: var(--glass-soft); color: var(--text); box-shadow: none; }
 .tr-row { border-radius: 12px; }
 .tr-row:hover { background: var(--glass-soft); }
-.tr-row.on { background: var(--glass-2); box-shadow: var(--edge), 0 3px 10px var(--glass-shade); }
+.tr-row.on { background: var(--glass-soft); box-shadow: none; }
 .tr-count { background: var(--glass-shade); }
 .me { border-radius: 16px; }
 .me:hover { background: var(--glass-soft); }
 .sync-pill { background: var(--glass-soft); box-shadow: var(--edge); border-radius: 12px; }
 .lib-head { padding-top: calc(var(--sat) + 22px); }
-.search { background: var(--glass); box-shadow: var(--edge), var(--lift); border-radius: 16px; -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
-.lib-actions > .ib { background: var(--glass); box-shadow: var(--edge), var(--lift); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); width: 42px; height: 42px; border-radius: 15px; }
-.new-btn { border-radius: 16px; box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 8px 22px rgba(124, 92, 255, .32) !important; }
-.banner { background: var(--glass); box-shadow: var(--edge), var(--lift); border-radius: 20px; -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.search { background: var(--glass-soft); box-shadow: none; border-radius: 12px; }
+.lib-actions > .ib { background: var(--glass-soft); box-shadow: none; width: 42px; height: 42px; border-radius: 12px; }
+.new-btn { border-radius: 12px; }
+.banner { background: var(--glass); box-shadow: var(--edge); border-radius: 16px; }
 .folder-tile {
-  background: var(--glass); box-shadow: var(--edge), var(--lift); border-radius: 22px;
-  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); transition: transform .18s, box-shadow .18s;
+  background: var(--glass); box-shadow: var(--edge), var(--lift); border-radius: 16px; transition: box-shadow .18s;
 }
-.card.folder:hover .folder-tile { box-shadow: var(--edge), var(--lift-2); transform: translateY(-2px); }
+.card.folder:hover .folder-tile { box-shadow: var(--edge), var(--lift-2); }
 .folder-ic { border-radius: 15px !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.6); }
-.cover { border-radius: 8px 16px 16px 8px; box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 14px 32px rgba(30, 30, 70, .16), inset 0 0 0 1px rgba(0,0,0,.04); transition: transform .2s cubic-bezier(.3,.7,.3,1), box-shadow .2s; }
-.card.nb:hover .cover { transform: translateY(-4px) rotate(-.4deg); box-shadow: 0 2px 4px rgba(0,0,0,.08), 0 22px 44px rgba(30, 30, 70, .22); }
-.cover::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: linear-gradient(115deg, rgba(255,255,255,.35), transparent 32%, transparent 70%, rgba(255,255,255,.12)); mix-blend-mode: soft-light; }
+.cover { border-radius: 6px 12px 12px 6px; box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 6px 18px rgba(20, 20, 40, .08), inset 0 0 0 1px rgba(0,0,0,.05); transition: box-shadow .2s; }
+.card.nb:hover .cover { box-shadow: 0 2px 4px rgba(0,0,0,.07), 0 12px 28px rgba(20, 20, 40, .14); }
 .mode-badge { background: rgba(20, 20, 30, .5); box-shadow: inset 0 1px 0 rgba(255,255,255,.2); }
 .card-more { border-radius: 12px; }
 .card-more:hover { background: var(--glass-soft); }
@@ -150,11 +112,10 @@ body {
 
 /* Schublade auf schmalen Bildschirmen */
 @media (max-width: 900px) {
-  .lib-nav { margin: calc(var(--sat) + 8px) 0 calc(var(--sab) + 8px) calc(var(--sal) + 8px); border-radius: 24px; padding: 14px 8px 10px; }
-  #library.drawer .lib-nav { margin: 0; border-radius: 0 28px 28px 0; background: var(--glass-2); }
+  #library.drawer .lib-nav { background: var(--glass-2); }
 }
 @media (max-width: 680px) {
-  .lib-nav { margin: 0 10px calc(var(--sab) + 10px); border-radius: 24px; padding: 6px 8px; }
+  .lib-nav { border-right: 0; background: var(--glass); }
 }
 
 /* ---------- Editor ---------- */
@@ -164,14 +125,14 @@ body {
 .sec-row.on { background: var(--glass-2); box-shadow: var(--edge), 0 3px 10px var(--glass-shade); }
 .thumb.on .thumb-img { box-shadow: 0 0 0 2.5px var(--accent), 0 6px 16px var(--accent-soft); }
 .thumb-img { border-radius: 10px; }
-#editor { background: radial-gradient(70vmax 50vmax at 0% 0%, color-mix(in srgb, var(--amb-1) 45%, transparent), transparent 60%), radial-gradient(60vmax 50vmax at 100% 100%, color-mix(in srgb, var(--amb-2) 45%, transparent), transparent 60%), var(--desk); }
+#editor { background: var(--desk); }
 .pg-ind.glass, .zoom-ind.glass { box-shadow: var(--edge), var(--lift); }
 
 /* ---------- Dialoge & Einstellungen ---------- */
 .set-row { border-bottom-color: var(--line); }
 .settings .set-account { background: var(--glass-soft); box-shadow: var(--edge); border-radius: 20px; padding: 14px 16px; }
 .mode-card { box-shadow: var(--edge), 0 2px 8px var(--glass-shade) !important; }
-.toast { background: rgba(24, 24, 34, 0.78); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 14px 36px rgba(0,0,0,.25); border-radius: 18px; }
+.toast { background: rgba(28, 28, 34, 0.94); box-shadow: 0 10px 30px rgba(0,0,0,.22); border-radius: 14px; }
 
 /* Bewegung reduzieren, wenn gewünscht */
 @media (prefers-reduced-motion: reduce) {
@@ -212,7 +173,7 @@ body {
 
 /* ---------- Freunde ---------- */
 .fr { max-width: 760px; display: flex; flex-direction: column; gap: 12px; padding-bottom: 30px; }
-.fr-card { background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--edge), var(--lift); border-radius: 22px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.fr-card { background: var(--glass); box-shadow: var(--edge); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .fr-hero { display: flex; gap: 16px; align-items: center; padding: 8px 4px 6px; }
 .fr-hero > div { display: flex; flex-direction: column; gap: 4px; }
 .fr-hero b { font: 700 20px var(--font-d); }
@@ -271,7 +232,7 @@ body {
 .c3d-btn.on { background: var(--glass-2); color: var(--text); box-shadow: var(--edge), 0 2px 8px var(--glass-shade); }
 .c3d-row.sub .c3d-btn.on, .c3d-seg:not(.views) .c3d-btn.on { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent); }
 .c3d-seg { background: var(--glass-shade); border-radius: 13px; padding: 3px; }
-.c3d-hint { background: rgba(24, 24, 34, .72); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
+.c3d-hint { background: rgba(24, 24, 34, .86); }
 .c3d-card.glass { border-radius: 20px; box-shadow: var(--edge), var(--lift-2); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .c3d-root { background: radial-gradient(80vmax 60vmax at 20% 0%, #1d2740, transparent 70%), #12131a; } }
 :root[data-theme="dark"] .c3d-root { background: radial-gradient(80vmax 60vmax at 20% 0%, #1d2740, transparent 70%), #12131a; }
@@ -303,7 +264,7 @@ body {
 @media (max-width: 680px) { .resume { left: 10px; right: 10px; width: auto; max-width: none; flex-direction: row; flex-wrap: wrap; padding: 8px; } .resume-hi { width: 100%; padding-bottom: 2px; } .resume-b { flex: 1 1 140px; padding: 6px; } .resume-c { width: 22px; height: 30px; } }
 
 /* ---------- Schaltplan-Editor: gleiche Glas-Umgebung wie der Editor ---------- */
-#schematic, #grafcet { background: radial-gradient(70vmax 50vmax at 0% 0%, color-mix(in srgb, var(--amb-1) 40%, transparent), transparent 60%), radial-gradient(60vmax 50vmax at 100% 100%, color-mix(in srgb, var(--amb-3) 40%, transparent), transparent 60%), var(--desk); }
+#schematic, #grafcet { background: var(--desk); }
 @media (max-width: 680px) { .ctx-hint:only-child { white-space: normal; font-size: 12px; line-height: 1.3; text-align: center; padding: 4px 0; } }
 
 /* ---------- Umschlag für Elektro-Bücher (Bauplan-Look in Buchfarbe) ---------- */
@@ -337,7 +298,7 @@ body {
 
 
 /* ---------- Meine Welt: schlichter Baum mit Glas-Karten ---------- */
-.world { background-image: radial-gradient(circle, color-mix(in srgb, var(--text) 9%, transparent) 1px, transparent 1.4px); background-size: 24px 24px; }
+.world { background: none; }
 .wlink { fill: none; stroke: color-mix(in srgb, var(--text) 22%, transparent); stroke-width: 1.6; stroke-linecap: round; }
 .wlink.tint { stroke: color-mix(in srgb, var(--lc) 55%, color-mix(in srgb, var(--text) 22%, transparent)); }
 .wxlink { fill: none; stroke: color-mix(in srgb, var(--accent, #6a5cff) 55%, transparent); stroke-width: 1.5; stroke-dasharray: 5 5; stroke-linecap: round; }
@@ -347,7 +308,7 @@ body {
 .wn-in { transform-box: fill-box; transform-origin: left center; transition: transform .18s cubic-bezier(.3,1.3,.5,1); }
 .wnode:hover .wn-in { transform: translateX(2px); }
 .wnode:active .wn-in { transform: scale(.97); }
-.wcard { fill: var(--glass-2); stroke: color-mix(in srgb, var(--text) 8%, transparent); stroke-width: 1; filter: drop-shadow(0 1px 1px rgba(20,20,40,.04)) drop-shadow(0 6px 16px rgba(20,20,40,.07)); transition: stroke .15s; }
+.wcard { fill: var(--glass-2); stroke: color-mix(in srgb, var(--text) 10%, transparent); stroke-width: 1; transition: stroke .15s; }
 .wnode:hover .wcard { stroke: color-mix(in srgb, var(--text) 18%, transparent); }
 .wnode:focus-visible .wcard { stroke: var(--accent); stroke-width: 2.5; }
 .root .wcard { fill: var(--glass-2); }
@@ -373,14 +334,14 @@ body {
 @media (prefers-reduced-motion: reduce) { .world-svg.enter .wn-in, .world-svg.enter .wlinks { animation: none; } }
 
 /* ---------- Ruhiger Haupt-Knopf „Neu“ (statt Farbverlauf) ---------- */
-.new-btn { background: var(--text) !important; color: var(--bg) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 6px 16px rgba(20,20,40,.18) !important; }
+.new-btn { background: var(--text) !important; color: var(--bg) !important; box-shadow: none !important; }
 .new-btn:hover { filter: brightness(1.15); }
 
 /* ---------- Menübaum: ruhiger – Ordner neutral, Farbe nur am Buch ---------- */
 .tr-ic .fb { fill: color-mix(in srgb, color-mix(in srgb, var(--c) 45%, var(--text) 16%) 40%, var(--bg)); }
 .tr-ic .ff { fill: color-mix(in srgb, color-mix(in srgb, var(--c) 55%, var(--text) 30%) 62%, var(--bg)); }
 .tr-row.on::before { background: var(--text); opacity: .7; }
-.tr-row.on { background: var(--glass-2); box-shadow: var(--edge), 0 2px 8px rgba(20,20,40,.06); }
+.tr-row.on { background: var(--glass-soft); box-shadow: none; }
 .tr-ic.sec i { box-shadow: none; width: 8px; height: 8px; border-radius: 50%; }
 .tr-count { background: color-mix(in srgb, var(--text) 7%, transparent); }
 
@@ -444,8 +405,6 @@ body {
 /* ---------- Leistung: über Zeichenflächen (Notizbuch, Pläne, 3D) kein Live-Weichzeichner ----------
    Der Glas-Weichzeichner muss bei jedem Strich/Bild neu gerechnet werden – auf dem iPad kostet das spürbar Zeit.
    Dort sind die Leisten deshalb fast deckend, ohne Blur. */
-:root { --glass-solid: rgba(250, 250, 252, 0.95); --glass-solid-2: rgba(252, 252, 254, 0.97); --glass-solid-soft: rgba(244, 244, 248, 0.92); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --glass-solid: rgba(34, 34, 44, 0.95); --glass-solid-2: rgba(40, 40, 52, 0.97); --glass-solid-soft: rgba(46, 46, 58, 0.9); } }
-:root[data-theme="dark"] { --glass-solid: rgba(34, 34, 44, 0.95); --glass-solid-2: rgba(40, 40, 52, 0.97); --glass-solid-soft: rgba(46, 46, 58, 0.9); }
-#editor, #schematic, #grafcet, .c3d-root, .p3d { --glass: var(--glass-solid); --glass-2: var(--glass-solid-2); --glass-soft: var(--glass-solid-soft); }
-#editor *, #schematic *, #grafcet *, .c3d-root *, .p3d * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+/* ---------- 5.0 Schlicht: nirgends Live-Weichzeichner (spart auf dem iPad viel Rechenzeit) ---------- */
+*, *::before, *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }

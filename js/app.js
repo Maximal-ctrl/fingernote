@@ -3,7 +3,6 @@ import { applyTheme, getSettings, saveSettings } from './util.js';
 import * as store from './store.js';
 import { Library } from './library.js';
 import { Editor } from './editor.js';
-import { SchematicEditor } from './schematic.js';
 import { toast } from './ui.js';
 import * as accounts from './accounts.js';
 import * as ms from './msnotes.js';
@@ -22,7 +21,7 @@ class App {
     applyTheme();
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); this.editor && this.editor.themeChanged(); });
     if ('serviceWorker' in navigator && window.isSecureContext) {
-      navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service Worker', e));
+      this.initUpdates();
     }
     // Safari: Zoomen der ganzen Seite verhindern (die App zoomt selbst)
     document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -98,10 +97,10 @@ class App {
 
     this.library = new Library(this);
     this.editor = new Editor(this);
-    this.sch = new SchematicEditor(this);
     this.libEl.hidden = false;
     window.fingernoteStarted = true;
     await this.library.refresh();
+    this.applyUpdate();
     gd.startAutoSync();
     installInbox(this);
     fr.start(this);
@@ -155,12 +154,39 @@ class App {
     }
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden' && (this.editor.isOpen || this.sch.isOpen || (this.gc && this.gc.isOpen))) this.rememberPage();
+      if (document.visibilityState === 'hidden' && (this.editor.isOpen || (this.sch && this.sch.isOpen) || (this.gc && this.gc.isOpen))) this.rememberPage();
     });
   }
 
+  /** Neue Version: im Hintergrund laden, aktivieren erst in einem ruhigen Moment (Bibliothek oder App im Hintergrund). */
+  initUpdates() {
+    const sw = navigator.serviceWorker;
+    const hadController = !!sw.controller;
+    sw.addEventListener('controllerchange', () => { if (!hadController || this.reloading) return; this.reloading = true; location.reload(); });
+    sw.register('sw.js').then((reg) => {
+      const ready = (w) => { this.waitingSW = w; this.applyUpdate(); };
+      if (reg.waiting && sw.controller) ready(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        if (w) w.addEventListener('statechange', () => { if (w.state === 'installed' && sw.controller) ready(w); });
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') this.applyUpdate();
+        else reg.update().catch(() => {});
+      });
+    }).catch((e) => console.warn('Service Worker', e));
+  }
+  applyUpdate() {
+    const w = this.waitingSW;
+    if (!w) return;
+    const busy = (this.editor && this.editor.isOpen) || (this.sch && this.sch.isOpen) || (this.gc && this.gc.isOpen) || document.querySelector('.dlg-back');
+    if (busy || !this.library || this.libEl.hidden) return; // nie mitten in der Arbeit neu laden
+    this.waitingSW = null;
+    w.postMessage('skip');
+  }
+
   rememberPage() {
-    if (this.sch.isOpen) { localStorage.setItem(accounts.accountKey('last'), JSON.stringify({ nb: this.sch.nb.id, page: this.sch.pages[this.sch.idx].id })); return; }
+    if (this.sch && this.sch.isOpen) { localStorage.setItem(accounts.accountKey('last'), JSON.stringify({ nb: this.sch.nb.id, page: this.sch.pages[this.sch.idx].id })); return; }
     if (this.gc && this.gc.isOpen) { localStorage.setItem(accounts.accountKey('last'), JSON.stringify({ nb: this.gc.nb.id, page: null })); return; }
     const ed = this.editor;
     if (!ed.isOpen || !ed.nb) return;
@@ -170,7 +196,7 @@ class App {
 
   /** Aus einem offenen Buch direkt in ein anderes wechseln (ohne Umweg über die Bibliothek). */
   async switchNotebook(id, pageId) {
-    if (this.sch.isOpen) await this.sch.close();
+    if (this.sch && this.sch.isOpen) await this.sch.close();
     if (this.gc && this.gc.isOpen) await this.gc.close();
     if (this.editor.isOpen) await this.editor.close();
     this.edEl.hidden = true;
@@ -197,6 +223,7 @@ class App {
     }
     if (item && ['schematic', 'install', 'cabinet', 'plant'].includes(item.mode)) {
       this.libEl.hidden = true;
+      if (!this.sch) { const { SchematicEditor } = await import('./schematic.js'); this.sch = new SchematicEditor(this); }
       const ok = await this.sch.open(id, pageId);
       if (!ok) { this.libEl.hidden = false; return false; }
       localStorage.setItem(accounts.accountKey('last'), JSON.stringify({ nb: id, page: pageId || null }));
@@ -215,7 +242,7 @@ class App {
   }
 
   async closeEditor() {
-    if (this.sch.isOpen) await this.sch.close();
+    if (this.sch && this.sch.isOpen) await this.sch.close();
     if (this.gc && this.gc.isOpen) await this.gc.close();
     if (this.editor.isOpen) await this.editor.close();
     localStorage.removeItem(accounts.accountKey('last'));
@@ -223,6 +250,7 @@ class App {
     this.libEl.hidden = false;
     window.fingernoteStarted = true;
     await this.library.refresh();
+    this.applyUpdate();
   }
 
   /** Abmelden: offenes Buch speichern, dann Anmeldebildschirm. */

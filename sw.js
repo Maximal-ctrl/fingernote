@@ -1,13 +1,14 @@
 /*
  * Service Worker von FingerNote: speichert alle Programmdateien auf dem Gerät,
- * damit die App auch ohne Internet startet. Notizen liegen NICHT hier, sondern
+ * damit die App sofort (und auch ohne Internet) startet. Notizen liegen NICHT hier, sondern
  * im App-Speicher (IndexedDB) – sie verlassen das Gerät nie (außer zur eigenen Google Drive).
  *
- * Online wird immer zuerst die aktuelle Datei vom Server geholt (so mischen sich nie
- * alte und neue Programmteile), offline kommt sie aus dem Gerätespeicher.
+ * Schnellstart: Dateien kommen zuerst aus dem Gerätespeicher dieser Version. Eine neue Version
+ * wird im Hintergrund komplett geladen und erst aktiviert, wenn die App es erlaubt
+ * (Nachricht 'skip') – danach lädt die Seite neu. So mischen sich nie alte und neue Programmteile.
  * Bei jeder Veröffentlichung VERSION erhöhen.
  */
-const VERSION = 'fingernote-v4.85';
+const VERSION = 'fingernote-v5.0';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/glass.css', 'js/boot.js',
   'js/app.js', 'js/util.js', 'js/db.js', 'js/store.js', 'js/ink.js', 'js/shapes.js', 'js/tools.js',
@@ -19,9 +20,11 @@ const FILES = [
 
 self.addEventListener('install', (event) => {
   // cache: 'reload' umgeht den Browser-Zwischenspeicher – sonst landen alte Dateien im neuen Speicher
-  event.waitUntil(caches.open(VERSION)
-    .then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))
-    .then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'skip') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -38,14 +41,15 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
   event.respondWith((async () => {
     const cache = await caches.open(VERSION);
+    const nav = req.mode === 'navigate';
+    const hit = await cache.match(nav ? 'index.html' : req, { ignoreSearch: true });
+    if (hit) return hit;
     try {
-      const res = await fetch(req, { cache: 'no-cache' });
-      if (res.ok) cache.put(req, res.clone());
+      const res = await fetch(req);
+      if (res.ok && res.type === 'basic') cache.put(req, res.clone());
       return res;
     } catch (e) {
-      const cached = await cache.match(req, { ignoreSearch: true });
-      if (cached) return cached;
-      return (req.mode === 'navigate' && (await cache.match('index.html'))) || Response.error();
+      return (nav && (await cache.match('./'))) || Response.error();
     }
   })());
 });

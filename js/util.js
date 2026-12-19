@@ -1,6 +1,6 @@
 // Kleine Hilfsfunktionen, die überall gebraucht werden.
 
-export const APP_VERSION = '4.85';
+export const APP_VERSION = '5.0';
 
 export function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -93,7 +93,7 @@ const DEFAULTS = {
   eraserBack: false,        // Radierer springt nach dem Radieren zum Stift zurück
   darkPages: false,         // Seiten im Dunkelmodus abdunkeln
   smoothing: 0.5,           // Strichglättung 0..1
-  libView: 'world',         // world | grid
+  libView: 'grid',          // world | grid
   odAuto: true,             // (alt, OneDrive – nicht mehr benutzt)
   odClientId: '',           // eigene App-ID (Azure), optional
   presets: [],              // Lieblingsstifte

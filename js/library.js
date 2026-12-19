@@ -20,8 +20,8 @@ const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/
 const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
 const TABS = [
-  ['world', 'network', 'Meine Welt'],
   ['all', 'book', 'Bibliothek'],
+  ['world', 'network', 'Meine Welt'],
   ['fav', 'star', 'Favoriten'],
   ['recent', 'clock', 'Zuletzt'],
   ['friends', 'users', 'Freunde'],
@@ -33,7 +33,7 @@ export class Library {
     this.app = app;
     this.root = document.getElementById('library');
     this.folder = null;
-    this.tab = getSettings().libView === 'grid' ? 'all' : 'world';
+    this.tab = getSettings().libView === 'world' ? 'world' : 'all';
     this.query = '';
     this.items = [];
     this.world = new World({
@@ -643,7 +643,8 @@ export class Library {
     if (nb.thumb) cover.append(el('img', { src: nb.thumb, alt: '', draggable: 'false' }));
     else if (['schematic', 'install', 'cabinet', 'plant', 'grafcet'].includes(nb.mode)) cover.append(el('div', { class: 'cover-art', html: icon(MODE_IC[nb.mode]) }));
     else cover.append(el('div', { class: 'cover-blank' }));
-    cover.append(el('span', { class: 'spine' }),
+    cover.append(el('span', { class: 'spine' }));
+    if (nb.mode && nb.mode !== 'pages') cover.append(
       el('span', { class: 'mode-badge', html: icon({ canvas: 'canvas', schematic: 'circuit', install: 'layout', cabinet: 'cabinet', plant: 'cube', grafcet: 'grafcet' }[nb.mode] || 'pages') + `<span>${{ canvas: 'Leinwand', schematic: 'Stromlaufplan', install: 'Installationsplan', cabinet: 'Aufbauplan', plant: 'Anlage', grafcet: 'GRAFCET' }[nb.mode] || 'Seiten'}</span>` }));
     const n = (nb.pages || []).length;
     const ns = (nb.sections || []).length;

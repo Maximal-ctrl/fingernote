@@ -75,7 +75,7 @@ input, textarea { font: inherit; color: inherit; -webkit-user-select: text; user
 .logo { display: block; flex: none; }
 .glass {
   background: var(--glass);
-  -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7);
+ 
   border: 1px solid var(--line); box-shadow: var(--shadow-float);
 }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
@@ -141,16 +141,13 @@ input, textarea { font: inherit; color: inherit; -webkit-user-select: text; user
 #login { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 24px; overflow-y: auto; transition: opacity .25s; }
 #login.leaving { opacity: 0; }
 .login-bg { position: fixed; inset: 0; background: var(--bg); z-index: -1; }
-.login-bg::before, .login-bg::after { content: ""; position: absolute; border-radius: 50%; filter: blur(80px); opacity: .55; }
-.login-bg::before { width: 60vmax; height: 60vmax; left: -20vmax; top: -25vmax; background: radial-gradient(circle, #8b5cf6, transparent 65%); }
-.login-bg::after { width: 55vmax; height: 55vmax; right: -20vmax; bottom: -25vmax; background: radial-gradient(circle, #5b8cff, transparent 65%); opacity: .4; }
 .login-card {
   width: min(400px, 100%); display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center;
   padding: 34px 28px 26px; border-radius: 28px; background: var(--glass);
-  -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6);
+ 
   border: 1px solid var(--line); box-shadow: var(--shadow-2); animation: pop .3s ease both;
 }
-.login-logo .logo { filter: drop-shadow(0 10px 20px rgba(91, 70, 255, .35)); }
+.login-logo .logo { filter: none; }
 .login-h { margin: 6px 0 0; font: 700 26px/1.15 var(--font-d); letter-spacing: -0.02em; }
 .login-sub { margin: -6px 0 4px; color: var(--text-2); font-size: 14.5px; }
 .acc-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; margin: 8px 0; }
@@ -369,7 +366,7 @@ input, textarea { font: inherit; color: inherit; -webkit-user-select: text; user
 .cover img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
 .cover-blank { position: absolute; inset: 0; background: repeating-linear-gradient(transparent 0 15px, rgba(60,95,140,.12) 15px 16px), #fff; }
 .cover .spine { position: absolute; left: 0; top: 0; bottom: 0; width: 11px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 80%, #000), var(--c) 60%, color-mix(in srgb, var(--c) 75%, #fff)); background-color: var(--c); }
-.mode-badge { position: absolute; left: 18px; bottom: 10px; display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 650; color: #fff; background: rgba(20,20,26,.62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.mode-badge { position: absolute; left: 18px; bottom: 10px; display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 650; color: #fff; background: rgba(20,20,26,.62); }
 .mode-badge .ic { width: 14px; height: 14px; }
 .folder-tile { display: flex; align-items: center; gap: 14px; padding: 14px 44px 14px 14px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line); transition: transform .18s; }
 .folder-ic { width: 50px; height: 50px; border-radius: 15px; display: flex; align-items: center; justify-content: center; flex: none; color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); }
@@ -468,7 +465,7 @@ input, textarea { font: inherit; color: inherit; -webkit-user-select: text; user
   position: absolute; left: 0; top: 0; transform-origin: 50% 50%; pointer-events: none; z-index: 1;
   background: rgba(238, 240, 246, 0.66);
   border-top: 1.5px solid rgba(0,0,0,.4); border-bottom: 1.5px solid rgba(0,0,0,.4);
-  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+ 
   display: flex; align-items: center; justify-content: center;
 }
 .ruler-scale { position: absolute; left: 0; top: 0; }
@@ -599,7 +596,7 @@ input, textarea { font: inherit; color: inherit; -webkit-user-select: text; user
 .tpl.on { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
 .tpl.on canvas { box-shadow: 0 0 0 2px var(--accent); }
 
-.pop { position: fixed; z-index: 60; border-radius: 18px; box-shadow: var(--shadow-2); border: 1px solid var(--line); background: var(--glass); -webkit-backdrop-filter: blur(26px) saturate(1.7); backdrop-filter: blur(26px) saturate(1.7); opacity: 0; transform: translateY(-4px) scale(0.98); transition: opacity 0.14s, transform 0.14s; max-height: calc(100vh - 20px); overflow-y: auto; }
+.pop { position: fixed; z-index: 60; border-radius: 18px; box-shadow: var(--shadow-2); border: 1px solid var(--line); background: var(--glass); opacity: 0; transform: translateY(-4px) scale(0.98); transition: opacity 0.14s, transform 0.14s; max-height: calc(100vh - 20px); overflow-y: auto; }
 .pop.show { opacity: 1; transform: none; }
 .menu { padding: 6px; min-width: 250px; }
 .menu-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 0 12px; height: 42px; border-radius: 11px; text-align: left; font-size: 15px; }
@@ -624,7 +621,7 @@ input, textarea { font: inherit; color: inherit; -webkit-user-select: text; user
 .slider-head { display: flex; justify-content: space-between; font-size: 13px; font-weight: 650; color: var(--text-2); margin-bottom: 10px; }
 .slider { width: 100%; accent-color: var(--accent); }
 
-.toast { position: fixed; left: 50%; bottom: calc(var(--sab) + 66px); transform: translate(-50%, 16px); z-index: 70; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px); background: rgba(20, 20, 26, 0.92); color: #fff; padding: 12px 18px; border-radius: 16px; font-size: 14.5px; font-weight: 500; box-shadow: 0 12px 30px rgba(0,0,0,.25); opacity: 0; transition: opacity 0.22s, transform 0.22s cubic-bezier(.2,1.2,.4,1); pointer-events: auto; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.toast { position: fixed; left: 50%; bottom: calc(var(--sab) + 66px); transform: translate(-50%, 16px); z-index: 70; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px); background: rgba(20, 20, 26, 0.92); color: #fff; padding: 12px 18px; border-radius: 16px; font-size: 14.5px; font-weight: 500; box-shadow: 0 12px 30px rgba(0,0,0,.25); opacity: 0; transition: opacity 0.22s, transform 0.22s cubic-bezier(.2,1.2,.4,1); pointer-events: auto; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast-btn { color: #b3a9ff; font-weight: 700; white-space: nowrap; }
 
@@ -1107,7 +1104,7 @@ select.inp { -webkit-appearance: none; appearance: none; }
 .circ-list .nav-h { margin: 12px 0 6px; }
 /* Rundgang: Steuerkreuz unten mittig (gut mit dem Daumen erreichbar) */
 .p3d-walk { position: absolute; z-index: 4; left: 50%; bottom: calc(var(--sab, 0px) + 64px); transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 52px); gap: 6px; }
-.p3d-walkbtn { border: 0; border-radius: 14px; background: rgba(255,255,255,.72); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); box-shadow: 0 4px 16px rgba(0,0,0,.14), inset 0 0 0 1px rgba(255,255,255,.6); font-size: 20px; color: #1f2937; touch-action: none; user-select: none; -webkit-user-select: none; }
+.p3d-walkbtn { border: 0; border-radius: 14px; background: rgba(255,255,255,.72); box-shadow: 0 4px 16px rgba(0,0,0,.14), inset 0 0 0 1px rgba(255,255,255,.6); font-size: 20px; color: #1f2937; touch-action: none; user-select: none; -webkit-user-select: none; }
 .p3d-walkbtn.on { background: rgba(59,130,246,.85); color: #fff; }
 @media (prefers-color-scheme: dark) { .p3d-walkbtn { background: rgba(40,44,52,.75); color: #e5e7eb; box-shadow: 0 4px 16px rgba(0,0,0,.4), inset 0 0 0 1px rgba(255,255,255,.08); } }
 /* Linien-Assistent */
@@ -1124,7 +1121,7 @@ select.inp { -webkit-appearance: none; appearance: none; }
 /* Kamerafahrt: Bauteilliste und Bedienhinweis ausblenden – freie Sicht */
 .p3d.touring .p3d-side, .c3d-root.touring .c3d-hint { display: none; }
 .p3d-tourcap { position: absolute; left: 50%; transform: translateX(-50%); bottom: 64px; white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; z-index: 3; pointer-events: none; padding: 8px 16px 8px 14px; border-left: 3px solid var(--accent, #6a5cff); border-radius: 4px 12px 12px 4px;
-  background: color-mix(in srgb, #0b0d12 62%, transparent); color: #fff; font-size: 17px; font-weight: 650; letter-spacing: .01em; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  background: color-mix(in srgb, #0b0d12 62%, transparent); color: #fff; font-size: 17px; font-weight: 650; letter-spacing: .01em; }
 .p3d-tourcap.in { animation: tourcap .5s ease both; }
 @keyframes tourcap { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @media (prefers-reduced-motion: reduce) { .p3d-tourcap.in { animation: none; } }
