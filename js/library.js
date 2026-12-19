@@ -14,7 +14,7 @@ import { showLegal } from './legal.js';
 import * as ms from './msnotes.js';
 import * as gd from './gdrive.js';
 import { renderFriends, friendsTabVisible } from './friends-ui.js';
-import { importFiles, oneNoteTree, importOneNote } from './importers.js';
+const importers = () => import('./importers.js');
 
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
@@ -928,6 +928,7 @@ export class Library {
     if (!files || !files.length) return;
     const prog = progress('Wird importiert');
     try {
+      const { importFiles } = await importers();
       const r = await importFiles(files, parent, (f, t) => prog.set(f, t));
       prog.close();
       await this.refresh();
@@ -966,7 +967,7 @@ export class Library {
     }
     const prog = progress('OneNote wird gelesen');
     let tree;
-    try { tree = await oneNoteTree(); prog.close(); }
+    try { const { oneNoteTree } = await importers(); tree = await oneNoteTree(); prog.close(); }
     catch (e) {
       prog.close();
       if (e.needLogin) { ms.notesDisconnect(); if (!afterLogin) return this.importOneNote(parent); }
@@ -988,6 +989,7 @@ export class Library {
     if (!pick.length) return;
     const p2 = progress('Import aus OneNote');
     try {
+      const { importOneNote } = await importers();
       const res = await importOneNote(pick, parent, (f, t) => p2.set(f, t));
       p2.close();
       await this.refresh();
@@ -1313,8 +1315,8 @@ export class Library {
       el('div', { class: 'set-account' }, accounts.avatar(acc, 52), el('div', null, el('b', null, acc.name), el('small', { class: 'muted' }, gd.isLinked() ? `Mit Google verknüpft · ${gd.linked().email || ''}` : 'Anmeldung mit Name und Passwort')),
         el('button', { class: 'btn sm', onclick: later(() => this.accountDialog()) }, 'Bearbeiten')),
       el('h3', { class: 'set-h' }, 'Darstellung'),
-      row('Design', segmented([['system', 'System'], ['light', 'Hell'], ['dark', 'Dunkel']], st.theme, (v) => { saveSettings({ theme: v }); applyTheme(); this.app.editor.themeChanged(); })),
-      row('Seiten im Dunkelmodus abdunkeln', toggle(st.darkPages, (v) => { saveSettings({ darkPages: v }); this.app.editor.themeChanged(); }), 'Weißes Papier wird dunkel, schwarze Schrift hell – schont die Augen.'),
+      row('Design', segmented([['system', 'System'], ['light', 'Hell'], ['dark', 'Dunkel']], st.theme, (v) => { saveSettings({ theme: v }); applyTheme(); this.app.editor && this.app.editor.themeChanged(); })),
+      row('Seiten im Dunkelmodus abdunkeln', toggle(st.darkPages, (v) => { saveSettings({ darkPages: v }); this.app.editor && this.app.editor && this.app.editor.themeChanged(); }), 'Weißes Papier wird dunkel, schwarze Schrift hell – schont die Augen.'),
       el('h3', { class: 'set-h' }, 'Schreiben'),
       row('Mit dem Finger zeichnen', segmented([['auto', 'Automatisch'], ['draw', 'Immer'], ['pan', 'Nie']], st.finger, (v) => saveSettings({ finger: v })),
         'Automatisch: Der Finger zeichnet, bis ein Apple Pencil benutzt wird – danach scrollt der Finger.'),

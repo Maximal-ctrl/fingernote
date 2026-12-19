@@ -2,7 +2,6 @@
 import { applyTheme, getSettings, saveSettings } from './util.js';
 import * as store from './store.js';
 import { Library } from './library.js';
-import { Editor } from './editor.js';
 import { toast } from './ui.js';
 import * as accounts from './accounts.js';
 import * as ms from './msnotes.js';
@@ -96,11 +95,12 @@ class App {
     }
 
     this.library = new Library(this);
-    this.editor = new Editor(this);
     this.libEl.hidden = false;
     window.fingernoteStarted = true;
     await this.library.refresh();
     this.applyUpdate();
+    // Editor im Leerlauf vorladen, damit das erste Öffnen sofort geht
+    (window.requestIdleCallback || ((f) => setTimeout(f, 1200)))(() => import('./editor.js').catch(() => {}));
     gd.startAutoSync();
     installInbox(this);
     fr.start(this);
@@ -154,8 +154,14 @@ class App {
     }
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden' && (this.editor.isOpen || (this.sch && this.sch.isOpen) || (this.gc && this.gc.isOpen))) this.rememberPage();
+      if (document.visibilityState === 'hidden' && ((this.editor && this.editor.isOpen) || (this.sch && this.sch.isOpen) || (this.gc && this.gc.isOpen))) this.rememberPage();
     });
+  }
+
+  /** Notizbuch-Editor erst bei Bedarf laden (schnellerer Start). */
+  async getEditor() {
+    if (!this.editor) { const { Editor } = await import('./editor.js'); if (!this.editor) this.editor = new Editor(this); }
+    return this.editor;
   }
 
   /** Neue Version: im Hintergrund laden, aktivieren erst in einem ruhigen Moment (Bibliothek oder App im Hintergrund). */
@@ -189,7 +195,7 @@ class App {
     if (this.sch && this.sch.isOpen) { localStorage.setItem(accounts.accountKey('last'), JSON.stringify({ nb: this.sch.nb.id, page: this.sch.pages[this.sch.idx].id })); return; }
     if (this.gc && this.gc.isOpen) { localStorage.setItem(accounts.accountKey('last'), JSON.stringify({ nb: this.gc.nb.id, page: null })); return; }
     const ed = this.editor;
-    if (!ed.isOpen || !ed.nb) return;
+    if (!ed || !ed.isOpen || !ed.nb) return;
     const p = ed.pages[ed.currentIndex()];
     localStorage.setItem(accounts.accountKey('last'), JSON.stringify({ nb: ed.nb.id, page: p && p.id }));
   }
@@ -198,7 +204,7 @@ class App {
   async switchNotebook(id, pageId) {
     if (this.sch && this.sch.isOpen) await this.sch.close();
     if (this.gc && this.gc.isOpen) await this.gc.close();
-    if (this.editor.isOpen) await this.editor.close();
+    if (this.editor && this.editor.isOpen) await this.editor.close();
     this.edEl.hidden = true;
     const ok = await this.openNotebook(id, pageId);
     if (!ok) { this.libEl.hidden = false; await this.library.refresh(); }
@@ -229,6 +235,7 @@ class App {
       localStorage.setItem(accounts.accountKey('last'), JSON.stringify({ nb: id, page: pageId || null }));
       return true;
     }
+    await this.getEditor();
     this.libEl.hidden = true;
     this.edEl.hidden = false;
     const ok = await this.editor.open(id, pageId);
@@ -244,7 +251,7 @@ class App {
   async closeEditor() {
     if (this.sch && this.sch.isOpen) await this.sch.close();
     if (this.gc && this.gc.isOpen) await this.gc.close();
-    if (this.editor.isOpen) await this.editor.close();
+    if (this.editor && this.editor.isOpen) await this.editor.close();
     localStorage.removeItem(accounts.accountKey('last'));
     this.edEl.hidden = true;
     this.libEl.hidden = false;
