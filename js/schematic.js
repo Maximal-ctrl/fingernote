@@ -748,7 +748,7 @@ export function cabLabels(sh, cab) {
   const out = [];
   if (cab.pos !== false) for (const w of sh.walls || []) {
     if (!['plate', 'rail', 'duct'].includes(w.kind)) continue;
-    const t = wallPos(w); if (!t) continue;
+    const t = wallPos(w); if (!t || w.posHide) continue;
     const b = wallBox(w);
     const horiz = w.kind === 'plate' || (b.x1 - b.x0) >= (b.y1 - b.y0);
     const base = w.kind === 'plate' ? [b.x1, b.y0] : horiz ? [b.x1, b.y0] : [b.x1, b.y1];
@@ -765,7 +765,7 @@ export function cabLabels(sh, cab) {
     const tk = isTerm(p, sy) ? `${p.ref}|${p.pos}` : null; // Klemmleiste: Position nur einmal
     if (tk && seenT.has(tk)) continue;
     if (tk) seenT.add(tk);
-    if (cab.pos !== false && p.pos) { const o = p.posOff || [Math.max(2.5, (b.x1 - b.x0) / 2 - 1.5), -6.5]; out.push({ key: 'posOff', obj: p, kind: 'pos', text: String(p.pos), x: cx + o[0], y: b.y0 + o[1], o, box, size: 2.4 }); }
+    if (cab.pos !== false && p.pos && !p.posHide) { const o = p.posOff || [Math.max(2.5, (b.x1 - b.x0) / 2 - 1.5), -6.5]; out.push({ key: 'posOff', obj: p, kind: 'pos', text: String(p.pos), x: cx + o[0], y: b.y0 + o[1], o, box, size: 2.4 }); }
     const narrow = sy.din && (b.x1 - b.x0) / (p.k || 0.2) < 12; // schmale Geräte: BMK bleibt senkrecht über dem Gerät
     if (cab.refTop && p.ref && !sy.sign && !isTerm(p, sy) && !p.rot && !narrow) {
       const o = p.refOff || [0, -1.2];
@@ -2609,7 +2609,10 @@ export class SchematicEditor {
         const mv = (d) => el('button', { type: 'button', class: 'gl-b', 'aria-label': d < 0 ? 'Nach oben' : 'Nach unten', html: icon(d < 0 ? 'chevronUp' : 'chevronDown'),
           disabled: x.r.wallRow ? true : null,
           onclick: () => { let j = i + d; while (rows[j] && rows[j].del) j += d; if (!rows[j] || rows[j].r.wallRow) return; [rows[i], rows[j]] = [rows[j], rows[i]]; render(); } });
-        const tools = el('div', { class: 'gl-tools' }, mv(-1), mv(1),
+        const objs = x.r.walls || x.r.parts || [];
+        if (x.hide == null) x.hide0 = x.hide = objs.length ? objs.every((o) => o.posHide) : false;
+        const eye = objs.length ? el('button', { type: 'button', class: `gl-b${x.hide ? ' off' : ''}`, title: x.hide ? 'Position in der Zeichnung ausgeblendet' : 'Position in der Zeichnung sichtbar', 'aria-label': 'Position in der Zeichnung zeigen', html: icon(x.hide ? 'eyeOff' : 'eye'), onclick: () => { x.hide = !x.hide; render(); } }) : null;
+        const tools = el('div', { class: 'gl-tools' }, eye, mv(-1), mv(1),
           x.r.extra != null ? el('button', { type: 'button', class: 'gl-b danger', 'aria-label': 'Zeile löschen', html: icon('trash'), onclick: () => { x.del = true; render(); } }) : null);
         table.append(el('div', { class: `gl-row${x.r.head ? ' head' : ''}` }, mk('pos'), mk('ref'), mk('qty'), mk('name'), mk('typ'), tools));
       });
@@ -2636,6 +2639,7 @@ export class SchematicEditor {
       if (x.del) continue;
       const r = x.r, v = { pos: x.v.pos.trim(), ref: x.v.ref.trim(), qty: x.v.qty.trim(), name: x.v.name.trim(), typ: x.v.typ.trim() };
       if (r.extra != null) { extra.push(v); order.push('x' + (extra.length - 1)); continue; }
+      if (x.hide != null && x.hide !== x.hide0) for (const o of r.walls || r.parts || []) { if (x.hide) o.posHide = true; else delete o.posHide; }
       if (r.wallRow) {
         // Montageplatte / Hutschienen / Kanal: Position, Benennung, Typ
         for (const w of r.walls) {
@@ -3346,6 +3350,8 @@ export class SchematicEditor {
       f = { L: num(m.len, 10), B: num(m.wid, 5), ...(w.kind === 'duct' ? { T: num(m.h, 10) } : {}), X: num(P ? (b.x0 - P.x0) / k : 0, -5000), Y: num(P ? (b.y0 - P.y0) / k : 0, -5000) };
     }
     const posW = ['plate', 'rail', 'duct'].includes(w.kind) ? el('input', { class: 'inp', type: 'text', value: wallPos(w), placeholder: 'leer = keine' }) : null;
+    let posShowW = !w.posHide;
+    const posTgW = posW ? el('label', { class: 'row-toggle' }, el('span', null, 'Positionsnummer in der Zeichnung zeigen'), toggle(posShowW, (v) => { posShowW = v; })) : null;
     const r = await dialog({
       title: w.kind === 'plate' ? `${baseName(baseOf(w))} – Maße` : `${w.kind === 'duct' ? 'Kabelkanal' : 'Hutschiene'} – Maße`,
       body: el('div', null,
@@ -3353,12 +3359,12 @@ export class SchematicEditor {
           fld('Länge (mm)', f.L), fld(w.kind === 'duct' ? 'Breite (mm)' : 'Schienenbreite (mm)', f.B, w.kind === 'rail' ? 'TS35 oder TS15' : 'z. B. 25, 40, 60, 80'),
           ...(f.T ? [fld('Höhe (mm)', f.T, 'Kanaltiefe, z. B. 60')] : []),
           ...(P ? [fld('Abstand von links (mm)', f.X, 'Plattenkante bis Anfang'), fld('Abstand von oben (mm)', f.Y, 'Plattenkante bis Oberkante')] : [])]),
-          ...(posW ? [fld('Positionsnummer', posW)] : []))),
+          ...(posW ? [fld('Positionsnummer', posW), posTgW] : []))),
       buttons: [{ label: 'Abbrechen', value: null }, { label: 'Übernehmen', primary: true, value: 'ok' }],
     });
     if (r !== 'ok') return;
     this.setWall(w, (x) => {
-      if (posW) { const pv = posW.value.trim(); if (pv === (POS_DEF[x.kind] || '')) delete x.pos; else x.pos = pv; }
+      if (posW) { const pv = posW.value.trim(); if (pv === (POS_DEF[x.kind] || '')) delete x.pos; else x.pos = pv; if (posShowW) delete x.posHide; else x.posHide = true; }
       if (x.kind === 'plate') { const x0 = b.x0, y0 = b.y0; x.pts = [x0, y0, x0 + Math.max(50, +f.W.value) * K, y0 + Math.max(50, +f.H.value) * K]; return; }
       const L = Math.max(10, +f.L.value || m.len) * k, B = Math.max(5, +f.B.value || m.wid) * k;
       x.t = B;
@@ -3986,11 +3992,13 @@ export class SchematicEditor {
     const numI = isT ? inp(part.num || '', 'automatisch') : null;
     const autoN = isT ? termLayout(this.sh.parts).num.get(part.id) : '';
     const posI = sym.kind === 'cab' ? inp(part.pos || '', 'z. B. 4.22') : null;
+    let posShow = !part.posHide;
+    const posTg = posI ? el('label', { class: 'row-toggle' }, el('span', null, 'Positionsnummer in der Zeichnung zeigen'), toggle(posShow, (v) => { posShow = v; })) : null;
     const r = await dialog({
       title: sym.name, wide: true,
       body: el('div', null, NORM[part.type] ? el('p', { class: 'field-hint' }, `Schaltzeichen nach DIN EN 60617, Nr. ${NORM[part.type]}`) : null, el('div', { class: 'form-grid' },
         fld(sym.sign ? 'Gruppenname (z. B. -X1, -X2)' : isT ? 'Klemmleiste (BMK)' : 'Betriebsmittelkennzeichen (BMK)', ref, ['no', 'nc', 'co'].includes(sym.kind) ? 'Gleiches BMK wie die Spule → Kontaktspiegel und Querverweis entstehen automatisch.' : sym.sign ? 'Steht auf dem Schild. Alle Klemmen rechts davon bis zum nächsten Schild gehören zu diesem Abschnitt und werden ab 1 nummeriert.' : ''),
-        ...(posI ? [fld('Positionsnummer', posI, 'Mit Hinweislinie am Gerät und in der Geräteliste. Im Plan frei verschiebbar.')] : []),
+        ...(posI ? [fld('Positionsnummer', posI, 'Mit Hinweislinie am Gerät und in der Geräteliste. Im Plan frei verschiebbar.'), posTg] : []),
         ...(numI ? [fld('Klemmennummer', numI, `Leer lassen = automatisch (jetzt ${autoN || '–'}). Eine Zahl setzt die Zählung ab hier fort.`)] : []),
         fld(sym.sign ? 'Zusatztext (z. B. 24 V DC, Motoren)' : 'Wert / Typ', val), fld('Bemerkung / Artikel', note), mountSel ? fld('Einbauort (3D)', mountSel, 'Wo das Gerät im 3D-Schrank sitzt – z. B. CEE-Steckdose an der Seitenwand, Taster in der Tür.') : null), pinBox, showRef, hideLab),
       buttons: [{ label: 'Abbrechen', value: null }, ...(sym.kind === 'plc' ? [{ label: 'Programm (FUP) …', value: 'prog' }] : []), ...(sym.kind !== 'cab' && sym.ops ? [{ label: 'Symbol zeichnen …', value: 'sym' }] : []), { label: 'Übernehmen', value: true, primary: true }],
@@ -4004,7 +4012,7 @@ export class SchematicEditor {
     if (rv && !rv.startsWith('-') && /^[A-Za-z]/.test(rv)) rv = '-' + rv;
     Object.assign(part, { ref: rv, val: val.value.trim(), note: note.value.trim() });
     if (numI) { const nv = numI.value.trim(); if (nv) part.num = nv; else delete part.num; }
-    if (posI) { const pv = posI.value.trim(); if (pv) part.pos = pv; else delete part.pos; }
+    if (posI) { const pv = posI.value.trim(); if (pv) part.pos = pv; else delete part.pos; if (posShow) delete part.posHide; else part.posHide = true; }
     if (sym.sign && rv) {
       // Klemmen des Abschnitts übernehmen den Gruppennamen als BMK
       const sc = termLayout(this.sh.parts).sections.find((x) => x.sign === part);

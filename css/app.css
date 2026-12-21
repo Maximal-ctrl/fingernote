@@ -1379,7 +1379,7 @@ select.gc-in { -webkit-appearance: none; appearance: none; padding-right: 6px; }
 /* Aufbauplan: Geräteliste als bearbeitbare Tabelle */
 .gl { display: flex; flex-direction: column; gap: 12px; }
 .gl-table { display: flex; flex-direction: column; gap: 4px; max-height: 52vh; overflow: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; padding: 0 4px; }
-.gl-row { display: grid; grid-template-columns: 58px minmax(60px, .8fr) 58px minmax(120px, 2.4fr) minmax(90px, 1.5fr) 92px; gap: 6px; align-items: center; }
+.gl-row { display: grid; grid-template-columns: 58px minmax(60px, .8fr) 58px minmax(120px, 2.4fr) minmax(90px, 1.5fr) 100px; gap: 6px; align-items: center; }
 .gl-row .inp { height: 38px; padding: 0 10px; font-size: 14.5px; min-width: 0; width: 100%; }
 .gl-row .gl-qty { text-align: right; }
 .gl-row .inp:disabled { opacity: .55; }
@@ -1400,3 +1400,4 @@ select.gc-in { -webkit-appearance: none; appearance: none; padding-right: 6px; }
   .gl-head > :last-child { display: none; }
 }
 @media (max-width: 640px) { .gl-head .inp { padding: 0 4px; } }
+.gl-b.off { color: var(--text-2); opacity: .55; }
