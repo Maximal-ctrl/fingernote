@@ -1379,7 +1379,7 @@ select.gc-in { -webkit-appearance: none; appearance: none; padding-right: 6px; }
 /* Aufbauplan: Geräteliste als bearbeitbare Tabelle */
 .gl { display: flex; flex-direction: column; gap: 12px; }
 .gl-table { display: flex; flex-direction: column; gap: 4px; max-height: 52vh; overflow: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; padding: 0 4px; }
-.gl-row { display: grid; grid-template-columns: minmax(64px, .9fr) 64px minmax(120px, 2.4fr) minmax(90px, 1.5fr) 92px; gap: 6px; align-items: center; }
+.gl-row { display: grid; grid-template-columns: 58px minmax(60px, .8fr) 58px minmax(120px, 2.4fr) minmax(90px, 1.5fr) 92px; gap: 6px; align-items: center; }
 .gl-row .inp { height: 38px; padding: 0 10px; font-size: 14.5px; min-width: 0; width: 100%; }
 .gl-row .gl-qty { text-align: right; }
 .gl-row .inp:disabled { opacity: .55; }
@@ -1394,12 +1394,9 @@ select.gc-in { -webkit-appearance: none; appearance: none; padding-right: 6px; }
 .gl-foot { display: flex; align-items: center; gap: 12px; }
 .gl-foot .field-hint { margin: 0; }
 @media (max-width: 640px) {
-  .gl-row { grid-template-columns: 60px 54px 1fr 62px; }
-  .gl-row > .gl-name, .gl-head > :nth-child(3) { grid-column: 3 / 5; }
-  .gl-row > .gl-typ { grid-column: 1 / 4; }
-  .gl-head > :last-child { display: none; }
+  .gl-row { grid-template-columns: 46px 58px 48px 1fr; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .gl-row > .gl-typ, .gl-head > :nth-child(5) { grid-column: 1 / 4; }
   .gl-row .gl-tools { grid-column: 4; grid-row: 2; }
-  .gl-head > :nth-child(4) { grid-column: 1 / 4; }
-  .gl-row { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .gl-head > :last-child { display: none; }
 }
 @media (max-width: 640px) { .gl-head .inp { padding: 0 4px; } }
