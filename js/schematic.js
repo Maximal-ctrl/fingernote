@@ -517,6 +517,7 @@ export function holeOf(type) {
   return null;
 }
 
+const LIST_HEADS = ['BMK', 'Menge', 'Benennung', 'Typ / Nr. / Artikel'];
 function drawCabExtras(pen, sh, S, cab) {
   const k = cab.k || 0.2;
   const DIM = '#3a5fbf';
@@ -584,21 +585,30 @@ function drawCabExtras(pen, sh, S, cab) {
   if (!devs.length || tw < 55) return;
   const rh = 3.4, ty0 = 22;
   const maxRows = Math.floor((S.h - 40 - ty0) / rh) - 1;
-  pen.text(tx, ty0 - 2.5, `Geräte – ${faceName(sh.meta && sh.meta.mount)}${cab.group !== false ? ' (zusammengefasst)' : ''}`, 2.6, 'left', DIM, 'alphabetic', true);
+  const M = sh.meta || {};
+  const hit = (x0, y0, x1, y1, k) => { if (cab.hits) cab.hits.push({ x0, y0, x1, y1, ...k }); };
+  const title = M.listTitle || `Geräte – ${faceName(M.mount)}${cab.group !== false ? ' (zusammengefasst)' : ''}`;
+  pen.text(tx, ty0 - 2.5, title, 2.6, 'left', '#16161a', 'alphabetic', true);
+  hit(tx, ty0 - 6, tx + tw, ty0, { kind: 'title', val: title });
   const c1 = 14, cm = 9, c3 = Math.min(26, tw * 0.3);
-  pen.poly([tx, ty0, tx + tw, ty0, tx + tw, ty0 + rh, tx, ty0 + rh], true, '#eef2fb', '#9aa6c4', 0.2);
-  pen.text(tx + 1, ty0 + 2.4, 'BMK', 2, 'left', '#16161a', 'alphabetic', true);
-  pen.text(tx + c1 + cm - 1, ty0 + 2.4, 'Menge', 2, 'right', '#16161a', 'alphabetic', true);
-  pen.text(tx + c1 + cm + 1, ty0 + 2.4, 'Benennung', 2, 'left', '#16161a', 'alphabetic', true);
-  pen.text(tx + tw - c3 + 1, ty0 + 2.4, 'Typ / Nr. / Artikel', 2, 'left', '#16161a', 'alphabetic', true);
+  const heads = [...LIST_HEADS]; (M.listHeads || []).forEach((h, i) => { if (h) heads[i] = h; });
+  const cols = [[tx, tx + c1], [tx + c1, tx + c1 + cm], [tx + c1 + cm, tx + tw - c3], [tx + tw - c3, tx + tw]];
+  pen.poly([tx, ty0, tx + tw, ty0, tx + tw, ty0 + rh, tx, ty0 + rh], true, '#f2f3f7', '#b9bfcc', 0.2);
+  pen.text(tx + 1, ty0 + 2.4, heads[0], 2, 'left', '#16161a', 'alphabetic', true);
+  pen.text(tx + c1 + cm - 1, ty0 + 2.4, heads[1], 2, 'right', '#16161a', 'alphabetic', true);
+  pen.text(tx + c1 + cm + 1, ty0 + 2.4, heads[2], 2, 'left', '#16161a', 'alphabetic', true);
+  pen.text(tx + tw - c3 + 1, ty0 + 2.4, heads[3], 2, 'left', '#16161a', 'alphabetic', true);
+  cols.forEach(([a, b], ci) => hit(a, ty0, b, ty0 + rh, { kind: 'head', col: ci, val: heads[ci] }));
   const cut = (t, n) => (t.length > n ? t.slice(0, Math.max(1, n - 1)) + '…' : t);
   devs.slice(0, maxRows).forEach((r, i) => {
     const y = ty0 + rh * (i + 1);
-    pen.poly([tx, y, tx + tw, y, tx + tw, y + rh, tx, y + rh], true, r.head ? '#f3f6fc' : i % 2 ? '#fafbfe' : '#ffffff', '#c9d0e0', 0.15);
-    pen.text(tx + 1, y + 2.4, cut(r.ref || '–', Math.floor(c1 / 1.1)), 2, 'left', '#16161a', 'alphabetic', true);
+    pen.poly([tx, y, tx + tw, y, tx + tw, y + rh, tx, y + rh], true, r.head ? '#f5f6f9' : '#ffffff', '#d5d9e2', 0.15);
+    pen.text(tx + 1, y + 2.4, cut(String(r.ref || '–'), Math.floor(c1 / 1.1)), 2, 'left', '#16161a', 'alphabetic', true);
     pen.text(tx + c1 + cm - 1, y + 2.4, `${r.qty}`, 1.9, 'right', r.qty > 1 ? '#1d3f8f' : '#16161a', 'alphabetic', r.qty > 1);
-    pen.text(tx + c1 + cm + 1, y + 2.4, cut(r.name, Math.floor((tw - c1 - cm - c3) / 1.05)), 1.9, 'left', '#16161a', 'alphabetic', !!r.head);
-    pen.text(tx + tw - c3 + 1, y + 2.4, cut(r.typ || '', Math.floor(c3 / 1.05)), 1.9, 'left', '#555');
+    pen.text(tx + c1 + cm + 1, y + 2.4, cut(String(r.name), Math.floor((tw - c1 - cm - c3) / 1.05)), 1.9, 'left', '#16161a', 'alphabetic', !!r.head);
+    pen.text(tx + tw - c3 + 1, y + 2.4, cut(String(r.typ || ''), Math.floor(c3 / 1.05)), 1.9, 'left', '#555');
+    const field = ['ref', 'qty', 'name', 'typ'];
+    cols.forEach(([a, b], ci) => hit(a, y, b, y + rh, { kind: 'cell', row: r, col: ci, field: field[ci] }));
   });
   if (devs.length > maxRows) pen.text(tx, ty0 + rh * (maxRows + 1) + 2.6, `… und ${devs.length - maxRows} weitere`, 1.9, 'left', '#555');
 }
@@ -614,6 +624,9 @@ function numRanges(nums) {
   for (let i = 0; i < v.length; i++) { let j = i; while (j + 1 < v.length && v[j + 1] === v[j] + 1) j++; out.push(j > i ? `${v[i]}–${v[j]}` : `${v[i]}`); i = j; }
   return out.join(', ');
 }
+/** Stabiler Schlüssel einer Listenzeile (für die eigene Reihenfolge) */
+function listKey(r) { return r.extra != null ? 'x' + r.extra : `${r.head ? 'h' : 'p'}${(r.parts && r.parts[0] && r.parts[0].id) || r.ref}`; }
+const byRef = (a, b) => (a.ref || '~').localeCompare(b.ref || '~', 'de', { numeric: true }) || (b.head ? 1 : 0) - (a.head ? 1 : 0) || (a.n || 0) - (b.n || 0);
 /** Zeilen der Geräteliste (auch für die Stückliste nutzbar) */
 export function cabListRows(sh, group = true) {
   const TL = termLayout(sh.parts), rows = [];
@@ -623,32 +636,40 @@ export function cabListRows(sh, group = true) {
     const sy = getSym(p.type);
     if (isTerm(p, sy) || isMassPart(p, sy)) continue;
     if (!p.ref && !sy.sign) continue;
-    rows.push({ ref: p.ref || '', qty: 1, name: sy.name, typ: p.note || p.val || '' });
+    rows.push({ ref: p.ref || '', qty: p.qty || 1, name: p.desc || sy.name, typ: p.note || p.val || '', parts: [p] });
   }
   const terms = cabParts.filter((p) => isTerm(p)), mass = cabParts.filter((p) => isMassPart(p));
   if (!group) {
-    for (const p of terms) rows.push({ ref: `${stripOf(p)}:${TL.num.get(p.id) || '?'}`, qty: 1, name: getSym(p.type).name, typ: p.note || p.val || '', n: +TL.num.get(p.id) || 0 });
-    for (const p of mass) rows.push({ ref: p.ref || '', qty: 1, name: getSym(p.type).name, typ: p.note || p.val || '' });
+    for (const p of terms) rows.push({ ref: `${stripOf(p)}:${TL.num.get(p.id) || '?'}`, qty: 1, name: p.desc || getSym(p.type).name, typ: p.note || p.val || '', n: +TL.num.get(p.id) || 0, parts: [p], strip: true });
+    for (const p of mass) rows.push({ ref: p.ref || '', qty: p.qty || 1, name: p.desc || getSym(p.type).name, typ: p.note || p.val || '', parts: [p] });
   } else {
     // Klemmen: je Leiste eine Kopfzeile mit Gesamtzahl, darunter gleiche Klemmen zusammengefasst mit Nummernbereich
     const strips = new Map();
     for (const p of terms) {
       const st = stripOf(p);
       if (!strips.has(st)) strips.set(st, new Map());
-      const g = strips.get(st), k = `${p.type}|${p.val || ''}|${p.note || ''}`;
-      if (!g.has(k)) g.set(k, { p, nums: [], n: 0 });
-      const e = g.get(k); e.n++; const nn = +TL.num.get(p.id); if (!isNaN(nn)) e.nums.push(nn);
+      const g = strips.get(st), k = `${p.type}|${p.val || ''}|${p.note || ''}|${p.desc || ''}`;
+      if (!g.has(k)) g.set(k, { p, nums: [], n: 0, parts: [] });
+      const e = g.get(k); e.n++; e.parts.push(p); const nn = +TL.num.get(p.id); if (!isNaN(nn)) e.nums.push(nn);
     }
     for (const [st, g] of strips) {
       const all = [...g.values()], total = all.reduce((a, e) => a + e.n, 0), nums = all.flatMap((e) => e.nums);
-      if (g.size > 1) rows.push({ ref: st, qty: total, name: `Klemmleiste ${st} gesamt`, typ: nums.length ? `Nr. ${numRanges(nums)}` : '', head: true });
-      for (const e of all.sort((a, b) => Math.min(...a.nums) - Math.min(...b.nums))) rows.push({ ref: st, qty: e.n, name: getSym(e.p.type).name, typ: [e.nums.length ? `Nr. ${numRanges(e.nums)}` : '', e.p.val || ''].filter(Boolean).join(' · ') });
+      if (g.size > 1) rows.push({ ref: st, qty: total, name: ((sh.meta && sh.meta.headNames) || {})[st] || `Klemmleiste ${st} gesamt`, typ: nums.length ? `Nr. ${numRanges(nums)}` : '', head: true, parts: all.flatMap((e) => e.parts), strip: true });
+      for (const e of all.sort((a, b) => Math.min(...a.nums) - Math.min(...b.nums))) rows.push({ ref: st, qty: e.n, name: e.p.desc || getSym(e.p.type).name, typ: e.p.note || [e.nums.length ? `Nr. ${numRanges(e.nums)}` : '', e.p.val || ''].filter(Boolean).join(' · '), parts: e.parts, strip: true });
     }
     const mg = new Map();
-    for (const p of mass) { const k = `${p.type}|${p.val || ''}`; if (!mg.has(k)) mg.set(k, { p, n: 0, refs: new Set() }); const e = mg.get(k); e.n++; if (p.ref) e.refs.add(p.ref); }
-    for (const e of mg.values()) rows.push({ ref: [...e.refs].sort((a, b) => a.localeCompare(b, 'de', { numeric: true })).join(', '), qty: e.n, name: getSym(e.p.type).name, typ: e.p.val || '' });
+    for (const p of mass) { const k = `${p.type}|${p.val || ''}|${p.desc || ''}|${p.note || ''}`; if (!mg.has(k)) mg.set(k, { p, n: 0, refs: new Set(), parts: [] }); const e = mg.get(k); e.n++; e.parts.push(p); if (p.ref) e.refs.add(p.ref); }
+    for (const e of mg.values()) rows.push({ ref: [...e.refs].sort((a, b) => a.localeCompare(b, 'de', { numeric: true })).join(', '), qty: e.n, name: e.p.desc || getSym(e.p.type).name, typ: e.p.note || e.p.val || '', parts: e.parts, mass: true });
   }
-  return rows.sort((a, b) => (a.ref || '~').localeCompare(b.ref || '~', 'de', { numeric: true }) || (b.head ? 1 : 0) - (a.head ? 1 : 0) || (a.n || 0) - (b.n || 0));
+  const extra = ((sh.meta && sh.meta.listExtra) || []).map((r, i) => ({ ref: r.ref || '', qty: r.qty || '', name: r.name || '', typ: r.typ || '', extra: i }));
+  const order = sh.meta && sh.meta.listOrder;
+  if (order && order.length) {
+    // eigene Reihenfolge (in der Tabelle verschoben); neue Teile kommen sortiert ans Ende
+    const pos = new Map(order.map((k, i) => [k, i]));
+    const all = rows.sort(byRef).concat(extra);
+    return all.map((r, i) => [r, pos.has(listKey(r)) ? pos.get(listKey(r)) : 1e6 + i]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+  }
+  return rows.sort((a, b) => (a.ref || '~').localeCompare(b.ref || '~', 'de', { numeric: true }) || (b.head ? 1 : 0) - (a.head ? 1 : 0) || (a.n || 0) - (b.n || 0)).concat(extra);
 }
 
 /** Gerouteten Schrankverdrahtung zeichnen. */
@@ -1323,7 +1344,10 @@ export class SchematicEditor {
       for (let y = Math.max(GRID, snap(wy0)); y <= Math.min(S.h - GRID, wy1); y += GRID) for (let x = Math.max(GRID, snap(wx0)); x <= Math.min(S.w - GRID, wx1); x += GRID) c.fillRect(x - r / 2, y - r / 2, r, r);
     }
     const pen = new CanvasPen(c, 1 / v.s);
-    renderSheet(pen, this.sheets(), this.idx, this.analysis(), this.nb.schMeta, { sel: this.sim ? null : this.sel, hover: this.hover, edit: !this.sim, ...this.sheetOpt(this.idx) });
+    const so = this.sheetOpt(this.idx);
+    this.listHits = null;
+    if (so.cab) so.cab.hits = this.listHits = [];
+    renderSheet(pen, this.sheets(), this.idx, this.analysis(), this.nb.schMeta, { sel: this.sim ? null : this.sel, hover: this.hover, edit: !this.sim, ...so });
     if (this.kind === 'cabinet' && this.nb.cabWires !== false) { const W = this.cabWiring(this.idx); if (W) drawCabWires(pen, W, { mono: this.nb.cabMono }); }
     if (this.sim) { c.save(); this.sim.draw(c, this.idx, v.s); c.restore(); }
     if (this.sim && this.simMeasure && this.probe) {
@@ -2451,6 +2475,75 @@ export class SchematicEditor {
     this.goSheet(Math.min(this.idx, this.pages.length - 1));
   }
 
+  /** Geräteliste im Aufbauplan: Antippen öffnet die ganze Liste als große, bearbeitbare Tabelle */
+  async editListCell(cell) {
+    const M = (this.sh.meta = this.sh.meta || {});
+    const group = this.nb.cabGroup !== false;
+    const rows = cabListRows(this.sh, group).map((r) => ({ r, v: { ref: String(r.ref ?? ''), qty: String(r.qty ?? ''), name: String(r.name ?? ''), typ: String(r.typ ?? '') }, del: false }));
+    const heads = [...LIST_HEADS]; (M.listHeads || []).forEach((h, i) => { if (h) heads[i] = h; });
+    const defTitle = `Geräte – ${faceName(M.mount)}${group ? ' (zusammengefasst)' : ''}`;
+    const titleIn = el('input', { class: 'inp', type: 'text', value: M.listTitle || defTitle });
+    const headIns = heads.map((h) => el('input', { class: 'inp gl-h', type: 'text', value: h }));
+    const table = el('div', { class: 'gl-table' });
+    let focusEl = null;
+    const fixedQty = (r) => r.extra == null && (r.strip || r.mass || (r.parts || []).length !== 1);
+    const render = () => {
+      table.replaceChildren(el('div', { class: 'gl-row gl-head' }, ...headIns, el('span')));
+      rows.forEach((x, i) => {
+        if (x.del) return;
+        const mk = (k) => {
+          const ro = k === 'qty' && fixedQty(x.r);
+          const n = el('input', { class: `inp gl-c gl-${k}`, type: 'text', value: x.v[k], inputmode: k === 'qty' ? 'numeric' : null, disabled: ro ? true : null, title: ro ? 'Ergibt sich aus den gesetzten Teilen' : null });
+          n.addEventListener('input', () => { x.v[k] = n.value; });
+          if (cell.row && listKey(cell.row) === listKey(x.r) && ['ref', 'qty', 'name', 'typ'][cell.col] === k && !ro && !focusEl) focusEl = n;
+          return n;
+        };
+        const mv = (d) => el('button', { type: 'button', class: 'gl-b', 'aria-label': d < 0 ? 'Nach oben' : 'Nach unten', html: icon(d < 0 ? 'chevronUp' : 'chevronDown'),
+          onclick: () => { let j = i + d; while (rows[j] && rows[j].del) j += d; if (!rows[j]) return; [rows[i], rows[j]] = [rows[j], rows[i]]; render(); } });
+        const tools = el('div', { class: 'gl-tools' }, mv(-1), mv(1),
+          x.r.extra != null ? el('button', { type: 'button', class: 'gl-b danger', 'aria-label': 'Zeile löschen', html: icon('trash'), onclick: () => { x.del = true; render(); } }) : null);
+        table.append(el('div', { class: `gl-row${x.r.head ? ' head' : ''}` }, mk('ref'), mk('qty'), mk('name'), mk('typ'), tools));
+      });
+    };
+    render();
+    const add = el('button', { type: 'button', class: 'btn sm', onclick: () => { rows.push({ r: { extra: -1 }, v: { ref: '', qty: '1', name: '', typ: '' }, del: false }); render(); const ins = table.querySelectorAll('.gl-row:last-child .gl-c'); if (ins[2]) ins[2].focus(); } }, '+ Zeile');
+    const body = el('div', { class: 'gl' },
+      field('Titel', titleIn),
+      table,
+      el('div', { class: 'gl-foot' }, add, el('span', { class: 'field-hint' }, 'Alles antippen und ändern. Mit den Pfeilen Zeilen verschieben. Änderungen gelten auch für die Bauteile im Plan.')));
+    const res = await dialog({ title: 'Geräteliste bearbeiten', wide: true, body,
+      buttons: [{ label: 'Abbrechen', value: null }, { label: 'Übernehmen', value: true, primary: true }],
+      onOpen: () => { const t = cell.kind === 'title' ? titleIn : cell.kind === 'head' ? headIns[cell.col] : focusEl; if (t) { t.focus(); t.select && t.select(); } } });
+    if (!res) return;
+    const before = this.snap();
+    const t = titleIn.value.trim();
+    M.listTitle = t && t !== defTitle ? t : undefined;
+    const hs = headIns.map((n, i) => (n.value.trim() && n.value.trim() !== LIST_HEADS[i] ? n.value.trim() : ''));
+    M.listHeads = hs.some(Boolean) ? hs : undefined;
+    const extra = [], order = [];
+    for (const x of rows) {
+      if (x.del) continue;
+      const r = x.r, v = { ref: x.v.ref.trim(), qty: x.v.qty.trim(), name: x.v.name.trim(), typ: x.v.typ.trim() };
+      if (r.extra != null) { extra.push(v); order.push('x' + (extra.length - 1)); continue; }
+      const parts = r.parts || [];
+      order.push(listKey(r));
+      const strip = String(r.ref).split(':')[0];
+      for (const p of parts) {
+        const sy = getSym(p.type);
+        if (v.ref !== String(r.ref)) p.ref = r.strip ? v.ref.split(':')[0] : v.ref;
+        if (r.head) continue;
+        if (v.name !== String(r.name)) { if (!v.name || v.name === sy.name) delete p.desc; else p.desc = v.name; }
+        if (v.typ !== String(r.typ || '')) p.note = v.typ;
+        if (!fixedQty(r)) { const n = Math.max(1, Math.round(+v.qty || 1)); if (n > 1) p.qty = n; else delete p.qty; }
+      }
+      if (r.head && v.name !== String(r.name)) { M.headNames = { ...(M.headNames || {}) }; if (v.name) M.headNames[strip] = v.name; else delete M.headNames[strip]; }
+    }
+    M.listExtra = extra.length ? extra : undefined;
+    M.listOrder = order;
+    this.commit(before);
+    this.draw();
+  }
+
   async titleDialog() {
     const m = this.nb.schMeta, sm = this.sh.meta;
     const inp = (v, ph) => el('input', { class: 'inp', type: 'text', value: v || '', placeholder: ph || '' });
@@ -2629,6 +2722,8 @@ export class SchematicEditor {
       this.updateCtx(); this.draw();
       return;
     }
+    const cell = (this.listHits || []).find((h) => wx >= h.x0 && wx <= h.x1 && wy >= h.y0 && wy <= h.y1);
+    if (cell) { this.drag = { kind: 'pan', v: { ...this.view }, tapClear: true, cell }; return; }
     const tr = titleRect(this.sh);
     const inTitle = wx >= tr.x0 && wx <= tr.x1 && wy >= tr.y0 && wy <= tr.y1;
     if (finger) this.drag = { kind: 'pan', v: { ...this.view }, tapClear: true, title: inTitle };
@@ -2726,6 +2821,7 @@ export class SchematicEditor {
     switch (dr.kind) {
       case 'pan':
         if (dr.tapClear && !D.moved) {
+          if (dr.cell) { this.editListCell(dr.cell); break; }
           if (dr.title) { this.titleDialog(); break; }
           this.clearSel(); this.draw();
         }
@@ -4376,6 +4472,7 @@ export class SchematicEditor {
         { label: 'Geräte aus Stromlaufplan bestücken', icon: 'wand', run: () => this.autoEquip() },
         { label: this.nb.cabWires === false ? 'Leitungen einblenden' : 'Leitungen ausblenden', icon: 'wire', run: () => { this.nb.cabWires = this.nb.cabWires === false; this.saveSoon(); this.draw(); } },
         { label: this.nb.cabMono ? 'Leitungen in Aderfarben' : 'Leitungen einfarbig rot', icon: 'wire', run: () => { this.nb.cabMono = !this.nb.cabMono; this.saveSoon(); this.draw(); } },
+        ...(this.nb.cabList === false ? [] : [{ label: 'Geräteliste bearbeiten …', icon: 'pencil', run: () => this.editListCell({ kind: 'title' }) }]),
         { label: this.nb.cabList === false ? 'Geräteliste einblenden' : 'Geräteliste ausblenden', icon: 'list', run: () => { this.nb.cabList = this.nb.cabList === false; this.saveSoon(); this.draw(); } },
         { label: this.nb.cabGroup === false ? 'Geräteliste: Klemmen & Endhalter zusammenfassen' : 'Geräteliste: jedes Teil einzeln auflisten', icon: 'list', run: () => { this.nb.cabGroup = this.nb.cabGroup === false; this.saveSoon(); this.draw(); toast(this.nb.cabGroup === false ? 'Geräteliste: jedes Teil einzeln' : 'Geräteliste: gleiche Klemmen und Endhalter zusammengefasst'); } },
         { label: this.nb.cabDrill ? 'Bohrplan ausblenden' : 'Bohrplan einblenden (Tür/Wände)', icon: 'ruler', run: () => { this.nb.cabDrill = !this.nb.cabDrill; this.saveSoon(); this.draw(); if (this.nb.cabDrill && !(this.sh.meta.mount && this.sh.meta.mount !== 'plate')) toast('Der Bohrplan erscheint auf Tür und Wänden – oben über „Montageplatte ▾“ wechseln.', { ms: 4000 }); } },
